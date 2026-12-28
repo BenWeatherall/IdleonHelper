@@ -280,3 +280,49 @@ describe("where a Lens is on screen", () => {
     expect(Math.abs(at.x - 700)).toBeGreaterThan(34);
   });
 });
+
+// Seen live on 28 December (#796): the press at 713, 91 was to miss the first
+// Monocle by half a pixel, and took it.
+describe("a loose Lens right by one that lies on the Observation", () => {
+  const now: Lens[] = [
+    { ...lens("m1"), x: 678, y: 37 },
+    { ...lens("m-"), x: 681, y: 41 },
+  ];
+
+  test("is pressed well out of reach of the other", () => {
+    const at = sureGrabPoint(now, 1, othersUnder([now], 1, []))!;
+    const other = middleOf(now, 0);
+    expect(Math.hypot(at.x - other.x, at.y - other.y)).toBeGreaterThan(18.4);
+  });
+
+  test("has no sure press while the other was just dropped", () => {
+    const under = othersUnder([now], 1, [], 0);
+    expect(sureGrabPoint(now, 1, under)).toBeNull();
+    expect(under({ x: 713, y: 91 })).toEqual([{ slot: 0, way: now }]);
+  });
+});
+
+test("a Lens that only a press at the edge of another would take is freed first", () => {
+  // At 643, 34 every press that takes Lens 1 is within a pixel of Lens 0.
+  const now: Lens[] = [lens("g0"), { ...lens("m-"), x: 643, y: 34 }];
+  expect(grabPoint(now, 1)).not.toBeNull();
+  expect(sureGrabPoint(now, 1, othersUnder([now], 1, []))).toBeNull();
+  const steps = lensSteps(now, lenses("g0 m3"), 2);
+  expect(steps.map(({ aside }) => aside)).toEqual(["out", undefined, "back"]);
+});
+
+test("a full Lens panel leaves a sure press for each Lens, whichever was dropped last", () => {
+  for (const each of [1, 2, 3, 4]) {
+    const now = Array.from({ length: 43 * each }, (_, i) => lens(`g${i % 43}`));
+    for (const slot of now.keys()) {
+      const beside = now.flatMap(({ observation }, i) =>
+        i !== slot && observation === now[slot]!.observation ? [i] : []
+      );
+      for (const last of [null, ...beside]) {
+        expect(
+          sureGrabPoint(now, slot, othersUnder([now], slot, [], last))
+        ).not.toBeNull();
+      }
+    }
+  }
+});

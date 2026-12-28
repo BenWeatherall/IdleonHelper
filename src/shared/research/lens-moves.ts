@@ -86,6 +86,12 @@ const SHARED: readonly { scale: number; offsets: readonly Point[] }[] = [
 const MIDDLE = { x: 18, y: 18 + TITLE_BAR };
 /** The game takes a press this close to the middle of a full-sized Lens. */
 const REACH = 17;
+/** A press this close to the edge of a Lens's reach may take it or not: the
+ *  mouse can be a pixel off (#796). */
+const EDGE = 1.5;
+/** A Lens that was just dropped is still drawn larger, and is taken from as
+ *  much farther away: a press grows it to 135% (game code). */
+const JUST_DROPPED = 1.4;
 
 type Drawn = Point & { reach: number };
 
@@ -124,8 +130,17 @@ const BESIDE: readonly Point[] = [
   ]),
 ];
 
-const isIn = (at: Point, { x, y, reach }: Drawn): boolean =>
-  Math.hypot(at.x - x, at.y - y) < reach;
+/** Tried too for a press that takes no other Lens: farther from one that lies
+ *  askew of it. */
+const ASKEW: readonly Point[] = [11, 14].flatMap((by) =>
+  [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15].map((part) => ({
+    x: by * Math.cos((part * Math.PI) / 8),
+    y: by * Math.sin((part * Math.PI) / 8),
+  }))
+);
+
+const isIn = (at: Point, { x, y, reach }: Drawn, by = reach): boolean =>
+  Math.hypot(at.x - x, at.y - y) < by;
 
 const takenAt = (all: readonly Drawn[], at: Point): number | null => {
   const slot = all.findIndex((lens) => isIn(at, lens));
@@ -138,12 +153,18 @@ export const lensAt = (lenses: readonly Lens[], at: Point): number | null =>
 
 /** Whole points on the Lens panel in reach of the Lens of `slot`: a press is
  *  sent in whole numbers, and a Save's need not be. */
-const pointsOn = (lenses: readonly Lens[], slot: number): Point[] => {
+const pointsOn = (
+  lenses: readonly Lens[],
+  slot: number,
+  beside: readonly Point[] = BESIDE
+): Point[] => {
   const own = drawn(lenses)[slot]!;
-  return BESIDE.map(({ x, y }) => ({
-    x: Math.round(own.x + x),
-    y: Math.round(own.y + y),
-  })).filter((at) => isOnLensPanel(at) && isIn(at, own));
+  return beside
+    .map(({ x, y }) => ({
+      x: Math.round(own.x + x),
+      y: Math.round(own.y + y),
+    }))
+    .filter((at) => isOnLensPanel(at) && isIn(at, own));
 };
 
 /** Whether a press on the Lens panel can take the Lens of `slot` once no other
@@ -168,9 +189,15 @@ export const isOutOfReach = ({
 
 /** The points on the Lens panel where a press takes the Lens of `slot`: the
  *  game takes the first slot in reach. */
-const grabPoints = (lenses: readonly Lens[], slot: number): Point[] => {
+const grabPoints = (
+  lenses: readonly Lens[],
+  slot: number,
+  beside?: readonly Point[]
+): Point[] => {
   const all = drawn(lenses);
-  return pointsOn(lenses, slot).filter((at) => takenAt(all, at) === slot);
+  return pointsOn(lenses, slot, beside).filter(
+    (at) => takenAt(all, at) === slot
+  );
 };
 
 /** Where a press takes the Lens of `slot`; null when every press there takes
@@ -193,13 +220,31 @@ export type Taken = { slot: number; way: Lens[] };
  * The other Lenses that a press meant for the Lens of `slot` can take, at a
  * point. That Lens lies as in one of `places`, and at most one other lies at
  * one of `spots` in place of where it is taken to be: a press takes one Lens,
- * so two others elsewhere add nothing.
+ * so two others elsewhere add nothing. A Lens whose reach ends close to the
+ * point counts too, and `justDropped` reaches farther (#796).
  */
 export const othersUnder = (
   places: readonly Lens[][],
   slot: number,
-  spots: readonly { slot: number; lens: Lens }[]
+  spots: readonly { slot: number; lens: Lens }[],
+  justDropped: number | null = null
 ): ((at: Point) => Taken[]) => {
+  const canBeTaken = (
+    all: readonly Drawn[],
+    at: Point,
+    /** Whether the Lens of `slot` lies there for certain. */
+    isThere: boolean
+  ): number[] => {
+    const own = all[slot]!;
+    const isSure = isThere && isIn(at, own, own.reach - EDGE);
+    return all.flatMap((lens, i) =>
+      i !== slot &&
+      !(isSure && slot < i) &&
+      isIn(at, lens, lens.reach * (i === justDropped ? JUST_DROPPED : 1) + EDGE)
+        ? [i]
+        : []
+    );
+  };
   const known = places.map((way) => ({ way, all: drawn(way) }));
   const moved = spots
     .filter((spot) => spot.slot !== slot)
@@ -212,18 +257,22 @@ export const othersUnder = (
   return (at) => {
     const isAlwaysThere = known.every(({ all }) => isIn(at, all[slot]!));
     return [
-      ...known.flatMap(({ way, all }): Taken[] => {
-        const taken = takenAt(all, at);
-        return taken === null || taken === slot ? [] : [{ slot: taken, way }];
-      }),
-      ...moved.flatMap(({ way, all }): Taken[] => {
-        const other = all.findIndex((lens, i) => i !== slot && isIn(at, lens));
-        const isFirst = isAlwaysThere && slot < other && isIn(at, all[slot]!);
-        return other < 0 || isFirst ? [] : [{ slot: other, way }];
-      }),
+      ...known.flatMap(({ way, all }): Taken[] =>
+        canBeTaken(all, at, true).map((taken) => ({ slot: taken, way }))
+      ),
+      ...moved.flatMap(({ way, all }): Taken[] =>
+        canBeTaken(all, at, isAlwaysThere).map((taken) => ({
+          slot: taken,
+          way,
+        }))
+      ),
     ];
   };
 };
+
+/** The points where a press takes the Lens of `slot`, best first. */
+export const pressPoints = (lenses: readonly Lens[], slot: number): Point[] =>
+  grabPoints(lenses, slot, [...BESIDE, ...ASKEW]);
 
 /** A press that takes the Lens of `slot` as it lies in `lenses`, and no other
  *  however they lie; null when there is no such point. */
@@ -232,7 +281,7 @@ export const sureGrabPoint = (
   slot: number,
   others: (at: Point) => readonly Taken[]
 ): Point | null =>
-  grabPoints(lenses, slot).find((at) => others(at).length === 0) ?? null;
+  pressPoints(lenses, slot).find((at) => others(at).length === 0) ?? null;
 
 /** Rows and columns of the clipboard under the Observations. */
 const EMPTY_X = [900, 880, 850, 820, 790, 760, 730, 700, 670, 650];
@@ -532,11 +581,12 @@ const uncovered = (
   /** The Lens in the way of a press on `slot`; null for none, or when none can
    *  be told. */
   const overOf = (slot: number): number | null => {
-    if (grabPoint(now, slot) !== null) {
+    const others = othersUnder([now], slot, []);
+    if (sureGrabPoint(now, slot, others) !== null) {
       return null;
     }
-    const over = lensAt(now, middleOf(now, slot));
-    return over === slot ? null : over;
+    const over = others(middleOf(now, slot))[0]?.slot ?? null;
+    return over !== null && now[over]!.kind === null ? null : over;
   };
   const hasRoom = (to: number | null): boolean =>
     to === null ||

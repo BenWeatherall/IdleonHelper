@@ -23,7 +23,7 @@ import {
   othersUnder,
   placesAfterLoss,
   played,
-  sureGrabPoint,
+  pressPoints,
   type Taken,
   withPlaces,
 } from "../../../../shared/research/lens-moves";
@@ -55,6 +55,8 @@ const DROP_SETTLE_MS = 300;
  *  and from all of them. */
 const DROPS = 2;
 const MOST_DROPS = 8;
+/** Points tried for a press before the thread is given back (ADR 0014). */
+const POINTS_IN_ONE_GO = 4;
 
 const TOTAL: Line = { line: "total", observation: null };
 
@@ -79,7 +81,7 @@ const LINE_TEXT: Record<RateLine, string> = {
   insight: "the Insight rate",
 };
 
-const lineText = ({ line, observation }: Line): string =>
+export const lineText = ({ line, observation }: Line): string =>
   observation === null
     ? LINE_TEXT[line]
     : `${LINE_TEXT[line]} of ${nameOf(observation)}`;
@@ -87,7 +89,7 @@ const lineText = ({ line, observation }: Line): string =>
 const pointText = ({ x, y }: Point): string =>
   `${Math.round(x)}, ${Math.round(y)}`;
 
-const digits = (value: number | null): string =>
+export const digits = (value: number | null): string =>
   value === null ? "no number" : value.toLocaleString("en-US");
 
 /** The hard rule (ADR 0112): what the Lens job presses, drops or points at lies
@@ -213,6 +215,8 @@ export const createPlayer = (
   };
   /** Slots of the Lenses whose last move no line could tell. */
   const untold = new Set<number>();
+  /** The Lens dropped last: it is drawn larger for a while. */
+  let justDropped: number | null = null;
   /** After a move the lines told. A Lens that can lie elsewhere keeps the places
    *  unsure: a Run that is stopped here would leave the next one without this
    *  list. */
@@ -397,14 +401,18 @@ export const createPlayer = (
       (arrives === null || untold.has(other.slot));
     /** Whether a line, or the Save, tells an arrival from another Lens taken;
      *  when an alike one went and this one lies loose, it is all the same. */
-    const isSeen = (other: Other): boolean => {
+    const isSeen = async (other: Other): Promise<boolean> => {
+      if (isForSave(other)) {
+        return true;
+      }
       const good = placed(other.way, slot, step.to);
-      return (
-        isForSave(other) ||
-        other.afterIt.every(
-          (bad) => isAlike(good, bad) || apart(good, bad, other) !== null
-        )
-      );
+      for (const bad of other.afterIt) {
+        await rest();
+        if (!isAlike(good, bad) && apart(good, bad, other) === null) {
+          return false;
+        }
+      }
+      return true;
     };
     /** Whether no other Lens was taken, by the lines, after a drag that says it
      *  arrived or did nothing. */
@@ -419,6 +427,7 @@ export const createPlayer = (
         await rest();
         const good = hasArrived ? placed(other.way, slot, step.to) : other.way;
         for (const bad of other.afterIt) {
+          await rest();
           if (isAlike(good, bad)) {
             continue;
           }
@@ -459,22 +468,40 @@ export const createPlayer = (
      *  they can take too long (ADR 0014). No button is held here. */
     const rest = (): Promise<void> => wait(0);
 
+    /** The first point where a press takes no other Lens; null for none. */
+    const sureOn = async (
+      place: Lens[],
+      under: (at: Point) => Taken[]
+    ): Promise<Point | null> => {
+      for (const [i, at] of pressPoints(place, slot).entries()) {
+        if (i % POINTS_IN_ONE_GO === POINTS_IN_ONE_GO - 1) {
+          await rest();
+        }
+        if (under(at).length === 0) {
+          return at;
+        }
+      }
+      return null;
+    };
+
     type Press = { start: Point; others: Other[] };
     /** The press that takes it from one of the places; why there is none. */
     const pressOn = async (place: Lens[]): Promise<Press | string> => {
       const unseen = "a press there could take another Lens unseen";
-      const under = othersUnder(
-        places,
-        slot,
-        [...elsewhere].flatMap(([other, spots]) =>
-          spots.map((lens) => ({ slot: other, lens }))
-        )
+      const spots = [...elsewhere].flatMap(([other, all]) =>
+        all.map((lens) => ({ slot: other, lens }))
       );
-      const sure = sureGrabPoint(place, slot, under);
+      const under = othersUnder(places, slot, spots, justDropped);
+      const sure = await sureOn(place, under);
       if (sure !== null) {
         return { start: sure, others: [] };
       }
-      const start = grabPoint(place, slot);
+      await rest();
+      // Still as far as can be from one that was just dropped.
+      const isOther = justDropped !== null && justDropped !== slot;
+      const start =
+        (isOther && (await sureOn(place, othersUnder(places, slot, spots)))) ||
+        grabPoint(place, slot);
       if (start === null) {
         return isOnLensPanel(middleOf(place, slot))
           ? "another Lens lies over it"
@@ -490,11 +517,15 @@ export const createPlayer = (
       if (!isAlikeOnly) {
         return unseen;
       }
+      /** Lenses of a kind that lie alike are told by the same lines. */
+      const checked = new Set<string>();
       for (const other of others) {
-        await rest();
-        if (!isSeen(other)) {
+        const its = layoutOf([other.way[other.slot]!]);
+        const key = `${its} of ${layoutOf(other.way)}, ${other.afterIt.length}, ${isForSave(other)}`;
+        if (!checked.has(key) && !(await isSeen(other))) {
           return unseen;
         }
+        checked.add(key);
       }
       return { start, others };
     };
@@ -514,6 +545,7 @@ export const createPlayer = (
         ...others.flatMap(({ afterIt }) => afterIt.flat()),
       ]);
       onDrag(lenses, false);
+      justDropped = slot;
       await game.drag(start, drop, { instant: true });
       await wait(DROP_SETTLE_MS);
       let told = await tell(isOff);
@@ -665,11 +697,20 @@ export const createPlayer = (
 
   return {
     play,
+    /** Reads a line with the Lenses as they are believed to be. */
+    readLine: async (
+      line: TellingLine,
+      lenses: readonly Lens[]
+    ): Promise<number | null> => {
+      const lying = looseOf([...lenses, ...[...elsewhere.values()].flat()]);
+      return (await readRate(deps, line, line.value, lying)).value;
+    },
     /** Begins a plan: a newer Save said where the Lenses are. */
     begin: (now: RateBasis): void => {
       basis = now;
       elsewhere.clear();
       untold.clear();
+      justDropped = null;
     },
     /** A newer Save shows the moves no line could tell. The Save's place of a
      *  Lens on the clipboard is not taken over. */
