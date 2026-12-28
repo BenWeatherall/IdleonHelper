@@ -1,11 +1,11 @@
-// The Research Script's planning thread (ADR 0014, #411, #415, #420): Research
-// Auto's plan and forecast, and for a layout of the Lenses or the Grid shapes
-// the drags to it and what the screen should say after each, asked by
-// `planning-thread.ts` so the Bun main thread stays free to hear Stop.
+// The Research Script's planning thread (ADR 0014, #411, #415): for a
+// layout of the Lenses or the Grid shapes the drags to it and what the screen
+// should say after each, asked by `planning-thread.ts` so the Bun main thread
+// stays free to hear Stop.
 import { errorMessage } from "@/shared/error-message";
-import { forecastResearch } from "@/shared/research/forecast";
+import { planBuys } from "@/shared/research/buy-plan";
 import { planLensJob } from "@/shared/research/lens-job";
-import { planJob } from "@/shared/research/plan";
+import { researchLook } from "@/shared/research/look";
 import { planShapeJob } from "@/shared/research/shape-job";
 import type {
   PlanningMessage,
@@ -25,12 +25,12 @@ const answerOf = (request: ResearchRequest): unknown => {
     return planLensJob(request);
   }
   switch (request.job) {
+    case "look":
+      return researchLook(request);
+    case "buys":
+      return planBuys(request.input);
     case "shapes":
       return planShapeJob(request);
-    case "plan":
-      return planJob(request.input);
-    case "forecast":
-      return forecastResearch(request.input);
   }
 };
 

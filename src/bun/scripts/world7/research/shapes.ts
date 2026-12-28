@@ -1,8 +1,11 @@
 // The `shapes` mode (#415): moves the Grid shapes once. It takes the active
 // character to the World 7 town, opens the Research screen, makes sure the
-// Save is true, measures the Additive part when it is not known, plays the
-// plan's moves with a check after each, and leaves the character there.
-// Research Auto (#420) places a layout of its own by the same work.
+// Save is true, and plays the plan's moves with a check after each. With a move
+// to make, one shape goes away and back first: it measures the Additive part,
+// which the checks go by and no plan does. The character stays there.
+//
+// The layout is the best one over 7 days (ADR 0113). A Run goes by its own Save
+// and screen alone: of an earlier one it knows only when the last move was made.
 
 import {
   outsideFromRates,
@@ -12,7 +15,6 @@ import {
   expPerHour,
   lensSum,
   type OutsideMultiplier,
-  type ResearchAccount,
 } from "../../../../shared/research/rules";
 import {
   layoutFault,
@@ -73,22 +75,6 @@ const samePlaces = (
 ): boolean =>
   a.length === b.length && a.every((place, i) => samePlace(place, b[i]!));
 
-/** The multiplier outside a plan; null while the Additive part is not measured
- *  or no longer holds. */
-export const outsideNow = (
-  { shapes }: Memories,
-  { character }: ResearchNow,
-  account: ResearchAccount,
-  multiplier: number | null
-): OutsideMultiplier | null => {
-  const { outside, measured } = outsideOf(
-    account,
-    multiplier,
-    shapes.outside(character)
-  );
-  return measured ? outside : null;
-};
-
 /** What the Grid shapes need on the open Research screen. */
 export const createShapeWork = (
   deps: ShapeWorkDeps,
@@ -102,25 +88,28 @@ export const createShapeWork = (
   const memory = memories.shapes;
   const layoutNow = research.layout;
   const accountNow = research.account;
+  /** The multiplier outside a plan, as this Run measured it. */
+  let known: OutsideMultiplier | null = null;
+  /** null while the Additive part is not measured or no longer holds. */
+  const outsideNow = (multiplier: number | null): OutsideMultiplier | null => {
+    const { outside, measured } = outsideOf(accountNow(), multiplier, known);
+    return measured ? outside : null;
+  };
 
   const askPlan = (
     multiplier: number | null,
     mayMeasure: boolean
   ): Promise<ShapeJob> => {
     const { shapes, offeredAgain } = layoutNow();
-    const undone = memory.undone(character, now());
     return plan({
       job: "shapes",
       account: accountNow(),
       shapes,
       offeredAgain,
       multiplier,
-      known: memory.outside(character),
+      known,
       mayMeasure,
-      layout:
-        given === undefined
-          ? undone && { places: undone, given: false }
-          : { places: given as Point[], given: true },
+      layout: given === undefined ? null : (given as Point[]),
     });
   };
 
@@ -129,8 +118,6 @@ export const createShapeWork = (
   const presses = new Map<number, number[]>();
   /** Moves of the job not made yet, for the log. */
   let movesLeft = 0;
-  /** Grid shapes brought to where they should be. */
-  const moved = new Set<number>();
 
   /** `inSave`: a newer Save showed it, so there is none to wait for. */
   type Failure = MoveFailure & { inSave?: true };
@@ -141,8 +128,6 @@ export const createShapeWork = (
         total: Total;
         /** The last states that fit what was read. */
         possible: number[];
-        /** The Additive part was measured on the way. */
-        learned: boolean;
       }
     | MoveFailure;
 
@@ -150,8 +135,7 @@ export const createShapeWork = (
     { moves }: ShapeJob,
     multiplier: number | null
   ): Promise<Played> => {
-    let outside = outsideNow(memories, research, accountNow(), multiplier);
-    let learned = false;
+    let outside = outsideNow(multiplier);
     let possible = [0];
     let account = accountNow();
     let total: Total =
@@ -227,8 +211,7 @@ export const createShapeWork = (
         );
         if (measured !== null) {
           outside = measured;
-          learned = true;
-          memory.measured(character, measured, now());
+          known = measured;
           log(
             "info",
             `the Additive part is measured, from ${digits(total)} to ${digits(result.total)} EXP per hour: ${additiveText(measured)}`
@@ -238,7 +221,7 @@ export const createShapeWork = (
       account = after;
       ({ total } = result);
     }
-    return { ok: true, total, possible, learned };
+    return { ok: true, total, possible };
   };
 
   /** With the total too short to check by, only a Save tells the owners. */
@@ -294,19 +277,12 @@ export const createShapeWork = (
       const job = await askPlan(multiplier, measures);
       measures = false;
       if (job.moves.length === 0) {
-        memory.finished(character);
         log("info", "every Grid shape is where the plan wants it");
         return { ok: true };
       }
       const isMeasuring = job.kind === "measure";
-      const undone = memory.undone(character, now());
-      // Also while measuring: a stopped Run leaves a shape out of its place.
-      memory.startsOn(character, job.places, now());
       if (isMeasuring) {
-        log(
-          "info",
-          "the Additive part is not known: move one Grid shape away and back to measure it"
-        );
+        log("info", "move one Grid shape away and back to measure it");
       }
       const played = await playJob(job, multiplier);
       if (!played.ok) {
@@ -319,17 +295,7 @@ export const createShapeWork = (
         }
       }
       multiplier = takeRate(played.total);
-      if (!isMeasuring) {
-        for (const { shape } of job.moves) {
-          moved.add(shape);
-        }
-      }
       if (isMeasuring) {
-        if (undone === null) {
-          memory.finished(character);
-        } else {
-          memory.startsOn(character, undone, now());
-        }
         continue;
       }
       const planned = played.possible.filter((i) => job.planned.includes(i));
@@ -341,22 +307,17 @@ export const createShapeWork = (
         );
       }
       if (isPlanned || job.planned.length === 0) {
-        memory.finished(character);
-        if (!played.learned) {
-          log(
-            "info",
-            `every Grid shape is in its place${typeof played.total === "number" ? `: ${digits(played.total)} EXP per hour` : ""}${isPlanned ? "" : ". No order found gives every shared square to the shape with the larger bonus"}`
-          );
-          return { ok: true };
-        }
-      } else {
         log(
           "info",
-          "a shared Grid square went to another shape than planned: plan its way again"
+          `every Grid shape is in its place${typeof played.total === "number" ? `: ${digits(played.total)} EXP per hour` : ""}${isPlanned ? "" : ". No order found gives every shared square to the shape with the larger bonus"}`
         );
+        return { ok: true };
       }
+      log(
+        "info",
+        "a shared Grid square went to another shape than planned: plan its way again"
+      );
     }
-    memory.finished(character);
     log(
       "warn",
       `the Grid shapes stay as they are after ${MOST_JOBS} plans: some shared squares have another shape than planned`
@@ -392,7 +353,7 @@ export const createShapeWork = (
         otherAdditive: 0,
         otherFactors: 1,
       });
-      memory.doubted(character);
+      known = null;
       log(
         "warn",
         `the Save shows the Grid shapes as planned, so the formula is off: the layout stays, and the rate on screen is taken${missing.length > 0 ? `. Counted as 0: ${missing.join(", ")}` : ""}`
@@ -410,60 +371,30 @@ export const createShapeWork = (
     };
   };
 
-  /** One Grid shape goes away and back for the Additive part, and nothing is
-   *  placed. */
-  const measure = async (multiplier: number): Promise<void> => {
-    const job = await askPlan(multiplier, true);
-    if (job.kind !== "measure") {
-      return;
-    }
-    log(
-      "info",
-      "the Additive part is not known: move one Grid shape away and back to measure it"
-    );
-    const { shapes } = layoutNow();
-    // A stopped Run leaves a shape out of its place.
-    memory.startsOn(character, shapes, now());
-    const played = await playJob(job, multiplier);
-    if (!played.ok) {
-      const { off } = await recover(played, null);
-      throw new Error(
-        `${played.reason}: the Additive part stays unknown${off === null ? "" : ", and the formula is off"}`
-      );
-    }
-    if (played.total !== null) {
-      check.takeRate(played.total);
-    }
-    memory.finished(character);
-  };
-
   return {
     left: (): string =>
       movesLeft > 0
-        ? `${movesLeft} moves of the plan are left: the next Run goes on from there`
+        ? `${movesLeft} moves of the plan are left: the next Run plans anew`
         : "",
     askPlan,
-    measure,
-    moved: (): number => moved.size,
     /** Places the layout, with the total rate on screen before it. */
     place: async (
       total: Exclude<Total, null>,
       mayMeasure: boolean
     ): Promise<Placed> => {
       const multiplier = check.takeRate(total);
-      const before = outsideNow(memories, research, accountNow(), multiplier);
+      const before = outsideNow(multiplier);
       // From 1e9 up the screen is too short to measure by.
       const placed = await placeAll(
         multiplier,
         mayMeasure && multiplier !== null
       );
       if (placed.ok) {
-        return { moved: moved.size, off: null };
+        return { off: null };
       }
       const { multiplier: then, off } = await recover(placed, before);
       if (off !== null) {
-        memory.finished(character);
-        return { moved: moved.size, off };
+        return { off };
       }
       const again = await placeAll(then, false);
       if (!again.ok) {
@@ -471,7 +402,7 @@ export const createShapeWork = (
           `${again.reason}, after a second plan: the Grid shapes stay as they are`
         );
       }
-      return { moved: moved.size, off: null };
+      return { off: null };
     },
     /** For the log: how often the game took one press (#399). */
     logPresses: (): void => {
@@ -486,14 +417,12 @@ export const createShapeWork = (
 };
 
 export const runShapes = async (deps: ShapesDeps): Promise<void> => {
-  const { log, now, given, memories } = deps;
-  const memory = memories.shapes;
+  const { log, given } = deps;
   const research = researchNow(deps);
   if (typeof research === "string") {
     log("warn", `${NOTHING_DONE}: ${research}`);
     return;
   }
-  const { character } = research;
   let reopen = async (): Promise<void> => {};
   const check = createResearchCheck(deps, research, {
     reopen: () => reopen(),
@@ -501,7 +430,8 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
   });
   const work = createShapeWork(deps, research, check, given);
 
-  const nothingToDo = async (): Promise<string | null> => {
+  /** Why there is no way to any work; null when there may be some. */
+  const nothingToDo = (): string | null => {
     const owns = research.saved().shapes.length;
     if (owns === 0) {
       return "no Grid shape is owned yet, the first normally comes at Research level 20";
@@ -512,25 +442,11 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
         return `the layout given cannot be played: ${fault}`;
       }
     }
-    if (openWorlds(research.saved().whereabouts) < RESEARCH_WORLD) {
-      return "World 7 is not open to the active character";
-    }
-    const looked = memory.looked(character, now());
-    // Only the screen tells whether the Additive part still holds.
-    if (looked === null || !research.isSure()) {
-      return null;
-    }
-    const { moves } = await work.askPlan(
-      memories.lenses.multiplier(character, research.account()),
-      !looked.isShort
-    );
-    if (moves.length > 0) {
-      return null;
-    }
-    memory.finished(character);
-    return "every Grid shape is where the plan wants it, by the last Save";
+    return openWorlds(research.saved().whereabouts) < RESEARCH_WORLD
+      ? "World 7 is not open to the active character"
+      : null;
   };
-  const reason = await nothingToDo();
+  const reason = nothingToDo();
   if (reason !== null) {
     log("info", `${NOTHING_DONE}: ${reason}`);
     return;
@@ -543,8 +459,19 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
       async (openAnew) => {
         reopen = openAnew;
         // Before the shapes mode, which hides the Points left.
-        const { total } = await check.makeSure({ withPanels: false });
-        await work.place(total, true);
+        const known = await check.makeSure({
+          withLenses: false,
+          isDone: async (multiplier) =>
+            (await work.askPlan(multiplier, false)).moves.length === 0,
+        });
+        if (known === null) {
+          log(
+            "info",
+            `${NOTHING_DONE}: every Grid shape is where the plan wants it, by the last Save`
+          );
+          return;
+        }
+        await work.place(known.total, true);
       }
     );
   } finally {

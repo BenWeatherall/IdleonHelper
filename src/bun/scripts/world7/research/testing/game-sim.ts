@@ -10,6 +10,10 @@ import {
   worldOf,
   WORLDS,
 } from "../../../../../shared/research/world-map";
+import type {
+  ResearchRate,
+  ResearchTripState,
+} from "../../../../../types/scripts";
 import type { Point, ReadTextRequest } from "../../../../game/game";
 import type { RunSave } from "../../../../save/run-save";
 import type { SaveSnapshot } from "../../../../save/save-holder";
@@ -317,12 +321,22 @@ export const createSim = (
 
   const logs: string[] = [];
   const keptFrames: string[] = [];
-  const memories: Memories = {
-    trips: createTripMemory(),
+  /** What the page and the alerts are told. */
+  const published: {
+    rate: ResearchRate | null;
+    trip: ResearchTripState | null;
+  } = { rate: null, trip: null };
+  const newMemories = (): Memories => ({
+    trips: createTripMemory((trip) => {
+      published.trip = trip;
+    }),
     buys: createBuyMemory(),
-    lenses: createLensMemory(),
+    lenses: createLensMemory((rate) => {
+      published.rate = rate;
+    }),
     shapes: createShapeMemory(),
-  };
+  });
+  const memories = newMemories();
   const deps: TripDeps = {
     game: sim,
     save,
@@ -343,6 +357,7 @@ export const createSim = (
   return {
     deps,
     state,
+    published,
     logs,
     /** Why each Frame was kept. */
     keptFrames,
@@ -353,6 +368,10 @@ export const createSim = (
       fake.calls.filter(({ op }) =>
         ["click", "clickWhenSeen", "hover", "scroll", "key"].includes(op)
       ),
+    /** The app starts anew: the game and its last Save stay as they are. */
+    appRestarted: () => {
+      Object.assign(memories, newMemories());
+    },
     /** The last Save was made with the character elsewhere. */
     saveSays: (change: Partial<SimState>) => {
       latest = { ...latest, save: saveOf({ ...state, ...change }) };

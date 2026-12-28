@@ -11,7 +11,13 @@ import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { keepAuto, readAuto } from "../../game-nav/auto";
-import { isOnMap, teleportTo, type Teleporter } from "../../game-nav/teleport";
+import {
+  isOnMap,
+  lookOnMap,
+  type OnMap,
+  teleportTo,
+  type Teleporter,
+} from "../../game-nav/teleport";
 import { GameMenuOpen } from "../../game-nav/world-map";
 import { FrozenFrames } from "../back-off";
 import { UnfinishedGameStands } from "../unfinished-game";
@@ -42,10 +48,14 @@ export type Away = {
   /** The map it stands on: by the Save until the world map told. */
   map: () => number | null;
   /** Teleports it one step; null once it stands on `map`. Sends no TELEPORT when
-   *  it stood there already, or when the world map does not tell ("closed"). */
-  go: (map: number) => Promise<"closed" | "stayed" | null>;
+   *  it stood there already, when the map cannot be selected ("closed"), or
+   *  when the world map does not read ("unread"). */
+  go: (map: number) => Promise<"closed" | "unread" | "stayed" | null>;
   /** Whether the game has it on `map`, by the world map. */
-  isOn: (map: number) => Promise<boolean>;
+  lookOn: (map: number) => Promise<OnMap>;
+  /** A look had it elsewhere than `map` says: the next `go` teleports, or
+   *  sees by the world map that it is there. */
+  isLost: () => void;
   /** Takes it to the World 7 town. When that cannot be told the work goes on:
    *  its own screen, which opens only there, is the proof. */
   goToTown: () => Promise<void>;
@@ -130,7 +140,7 @@ export const goAway = async (
   let isSure = false;
   const named = (): string =>
     at === null
-      ? "a map the Save does not name"
+      ? "a map that is not known"
       : `${mapName(at)}${isSure ? "" : " by the Save"}`;
   /** Where a TELEPORT goes that is not seen to have worked. */
   let goesTo: number | null = null;
@@ -150,7 +160,7 @@ export const goAway = async (
     }
   };
 
-  const go = async (map: number): Promise<"closed" | "stayed" | null> => {
+  const go: Away["go"] = async (map) => {
     if (isSure && at === map) {
       await autoIsOff();
       return null;
@@ -160,7 +170,7 @@ export const goAway = async (
     }
     goesTo = map;
     const went = await teleportTo(teleporter, map);
-    if (went === "closed" || went === "stayed") {
+    if (went === "closed" || went === "unread" || went === "stayed") {
       goesTo = null;
       return went;
     }
@@ -174,7 +184,7 @@ export const goAway = async (
     if (went !== null) {
       log(
         "warn",
-        went === "closed"
+        went !== "stayed"
           ? `the world map does not tell whether the character is in ${mapName(TOWN)}: look for the way in there all the same`
           : `TELEPORT did not take the character to ${mapName(TOWN)}: look for the way in all the same`
       );
@@ -198,7 +208,11 @@ export const goAway = async (
       await work({
         map: () => at,
         go,
-        isOn: (map) => isOnMap(teleporter, map),
+        lookOn: (map) => lookOnMap(teleporter, map),
+        isLost: () => {
+          at = null;
+          isSure = false;
+        },
         goToTown,
       });
     } catch (error) {

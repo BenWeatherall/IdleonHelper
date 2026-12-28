@@ -1,5 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import type { GridShape } from "@/types/research";
+import { PLAN_MULTIPLIER } from "./lens-plan";
 import { expPerHour, lensSum, type ResearchAccount } from "./rules";
 import {
   layoutFault,
@@ -8,15 +9,14 @@ import {
   type ShapeJobRequest,
   withOwners as owning,
 } from "./shape-job";
-import { samePlace } from "./shape-moves";
 import {
   KNOWN,
   MULTIPLIER,
   RESEARCH,
   SCREEN_RATE,
-  withFewFound,
   withOwners,
 } from "./testing/known-account";
+import * as weekModule from "./week-plan";
 
 const FROM = RESEARCH.shapes.slice(0, 4);
 const MICROSQUARE = 2;
@@ -62,11 +62,8 @@ describe("measuring the Additive part", () => {
   });
 
   it("is left out when it is known, not asked for, or no shape tells it", () => {
-    // A given layout is played as it is, so no plan is searched for.
-    const layout = { places: FROM, given: true };
-    expect(ask({ layout, known: null }).kind).toBe("measure");
-    expect(ask({ layout }).kind).toBe("place");
-    expect(ask({ layout, known: null, mayMeasure: false }).kind).toBe("place");
+    expect(ask().kind).toBe("place");
+    expect(ask({ known: null, mayMeasure: false }).kind).toBe("place");
     const none: ResearchAccount = {
       ...KNOWN,
       squares: KNOWN.squares.map((square) => ({ ...square, shape: null })),
@@ -77,6 +74,11 @@ describe("measuring the Additive part", () => {
       places: [],
       planned: [],
     });
+  });
+
+  it("moves nothing when no shape has to move", () => {
+    const job = ask({ layout: FROM, known: null });
+    expect(job).toMatchObject({ kind: "place", moves: [] });
   });
 });
 
@@ -89,32 +91,44 @@ describe("placing the Grid shapes", () => {
     expect(job.planned).toEqual([0]);
   });
 
+  it("plays the moves of the plan itself, which was scored over the 7 days", () => {
+    const plan = weekModule.planWeekShapes({
+      account: KNOWN,
+      multiplier: PLAN_MULTIPLIER,
+      shapes: FROM,
+    });
+    const [move] = plan.moves;
+    // No account tried has a plan whose moves today's rate would choose anew.
+    const spy = spyOn(weekModule, "planWeekShapes").mockReturnValue({
+      ...plan,
+      moves: [{ ...move!, kind: "aside" }, move!],
+    });
+    try {
+      expect(ask().moves.map(({ kind }) => kind)).toEqual(["aside", "place"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("plays a given layout whatever it earns", () => {
     const places = moved({ 2: { x: 500, y: 300 } });
-    const job = ask({ layout: { places, given: true } });
+    const job = ask({ layout: places });
     expect(job.places).toEqual(places);
     expect(rateOf(job.moves.at(-1)!.states[0]!.owners)).toBeLessThan(
       SCREEN_RATE
     );
   });
 
-  it("finishes what an earlier Run left", () => {
-    const { places } = ask();
-    expect(ask({ layout: { places, given: false } }).places).toEqual(places);
+  it("moves nothing when it is planned again from its own places", () => {
+    const { places, moves } = ask();
+    const { owners } = moves.at(-1)!.states[0]!;
+    const account = { ...KNOWN, squares: owning(KNOWN.squares, owners) };
+    expect(ask({ account, shapes: places }).moves).toEqual([]);
   });
 
-  it("leaves what an earlier Run left when more can be had", () => {
-    const worse = moved({ 2: { x: 500, y: 300 } });
-    // Both layouts are planned, so on an account that is quick to plan.
-    const account = withFewFound(KNOWN);
-    const job = ask({
-      account,
-      multiplier:
-        expPerHour(account, MULTIPLIER).value / lensSum(account).value,
-      layout: { places: worse, given: false },
-    });
-    expect(job.kind).toBe("place");
-    expect(samePlace(job.places[2]!, FROM[2]!)).toBe(true);
+  it("plans with the assumed Additive part when none is measured", () => {
+    const { places } = ask();
+    expect(ask({ known: null, mayMeasure: false }).places).toEqual(places);
   });
 
   it("names every state a press before a drag can lead to", () => {
@@ -124,7 +138,7 @@ describe("placing the Grid shapes", () => {
     const [move] = ask({
       account,
       offeredAgain: [],
-      layout: { places: moved({ 1: { x: 184, y: 164 } }), given: true },
+      layout: moved({ 1: { x: 184, y: 164 } }),
     }).moves;
     expect(move!.states.length).toBeGreaterThan(1);
     expect(move!.states.every(({ after }) => after.includes(0))).toBe(true);

@@ -34,9 +34,7 @@ export const stateWith = (state: Partial<AppState> = {}): AppState =>
     constructionAuto: null,
     researchTrip: { rolls: null, notSeen: [], found: [] },
     researchRate: null,
-    researchAdditive: null,
     researchHiddenPoints: null,
-    researchAuto: null,
     minehead: {
       unfinished: null,
       buyingStoppedAt: null,
@@ -51,7 +49,6 @@ export const stateWith = (state: Partial<AppState> = {}): AppState =>
 
 export const CONSTRUCTION = "world3.construction.construction";
 export const SUSHI = "world7.sushiStation.sushi";
-export const RESEARCH = "world7.research.research";
 export const MINEHEAD = "world7.minehead.minehead";
 
 export const autoOn = (settings?: unknown): AutoFacts => ({

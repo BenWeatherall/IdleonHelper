@@ -7,6 +7,7 @@ import type { ConstructionSettings } from "@/shared/construction/settings";
 import type { Total } from "@/shared/construction/totals";
 import type { ListedCog } from "@/shared/construction/trash-list";
 import type { DailyAutoState } from "@/shared/daily-auto";
+import type { DashboardAlertsState } from "@/shared/dashboard-alerts";
 import type { DueListState } from "@/shared/due-list";
 import type { FreezeState } from "@/shared/freeze";
 import type {
@@ -17,11 +18,6 @@ import type {
 } from "@/shared/minehead/due";
 import type { MineheadAccount } from "@/shared/minehead/rules";
 import type { QueueNote } from "@/shared/queue-note";
-import type {
-  LastRuns,
-  ResearchJob,
-  ResearchSwitches,
-} from "@/shared/research/due";
 import type { LiveCycle } from "@/shared/sushi/live-cycle";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
@@ -78,13 +74,10 @@ export type GivenShapeLayout = { x: number; y: number }[];
 
 /** The Research Script's modes with their args; `observations` makes one
  *  Observation trip, `lenses` places the Lenses once, `shapes` the Grid shapes,
- *  and `buy` buys the list it is given, in its order and nothing else. `auto` is
- *  Research Auto (#420): it does every job that is due and comes back. */
+ *  and `buy` plans what the Research Points go to and buys that. Each runs once: nothing of Research starts by itself (ADR 0113). */
 export type ResearchArgs =
-  | ["observations" | "lenses"]
-  | ["auto", ResearchSwitches?]
-  | ["shapes", GivenShapeLayout?]
-  | ["buy", readonly ResearchBuy[]];
+  | ["observations" | "buy" | "lenses"]
+  | ["shapes", GivenShapeLayout?];
 
 /** A Building, by its index, and the level up to which its levels may be paid,
  *  one after another. */
@@ -195,50 +188,15 @@ export type ResearchRate = {
   at: number;
 };
 
-/** The Research multiplier outside a plan, as a Run measured it (#415,
- *  ADR 0051). */
-export type ResearchAdditive = {
-  /** The character it was measured with: its gear is a part of it. */
-  character: number;
-  /** Percent points in the Additive part from outside a plan. */
-  otherAdditive: number;
-  /** Every other factor, multiplied. */
-  otherFactors: number;
-  /** Epoch ms. */
-  at: number;
-};
-
 /** What an Observation trip saw in the game and a Save may not show yet.
  *  Times are epoch ms. */
 export type ResearchTripState = {
   /** The rolls left on the panel; the next daily reset sets them anew. */
   rolls: { left: number; seenAt: number; until: number } | null;
-  /** Sparkles that did not come into view: not tried again before `until`. */
+  /** Those a trip could not get to, see or roll for: left out before `until`,
+   *  the next daily reset. */
   notSeen: { observation: number; until: number }[];
   found: number[];
-};
-
-/** Research Auto as the page shows it (#420). Times are epoch ms. */
-export type ResearchAutoState = {
-  /** The Queue item's id. */
-  sessionId: string;
-  /** What it does now; null between two Runs. */
-  running: "look" | "check" | ResearchJob | null;
-  /** When it looks at the Save again; null while it runs. */
-  nextLookAt: number | null;
-  lastRuns: LastRuns | null;
-  /** The rate on screen that was more than 1% off the formula. */
-  formulaOff: { predicted: number; read: number } | null;
-  /** While the rate is lower on purpose: since when, and what it was. */
-  investment: { since: number; perHour: number } | null;
-  /** When the session's first forecast has it: days from its first plan. */
-  forecast: {
-    at: number;
-    rateBack: number | null;
-    totalAhead: number | null;
-  } | null;
-  /** What went wrong in the last Run; null when nothing did. */
-  failure: string | null;
 };
 
 /** Research Points on screen that the Save does not explain (#420). */
@@ -495,6 +453,7 @@ export type QueueSnapshot = {
 export type AppState = {
   /** What there is to do in the game now and next (#674). */
   dueList: DueListState;
+  dashboardAlerts: DashboardAlertsState;
   /** The Daily Auto and how the steps of the Game day went (#675). */
   dailyAuto: DailyAutoState;
   queue: QueueSnapshot;
@@ -535,13 +494,8 @@ export type AppState = {
   researchTrip: ResearchTripState;
   /** null until a Run has read it. */
   researchRate: ResearchRate | null;
-  /** null until a Run has measured it, and again once the screen contradicts
-   *  it. */
-  researchAdditive: ResearchAdditive | null;
   /** null until the screen has shown the Research Points. */
   researchHiddenPoints: ResearchHiddenPoints | null;
-  /** null until Research Auto was started. */
-  researchAuto: ResearchAutoState | null;
   minehead: MineheadState;
   /** null until Minehead Auto was started. */
   mineheadAuto: MineheadAutoState | null;

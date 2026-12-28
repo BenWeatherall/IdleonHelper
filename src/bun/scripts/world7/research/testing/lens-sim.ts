@@ -8,6 +8,7 @@ import {
   insightPerHour,
   lensesPerObservation,
   lensSum,
+  type PlacedLens,
   type ResearchAccount,
 } from "../../../../../shared/research/rules";
 import type { RawJson } from "../../../../../types/raw-json";
@@ -57,6 +58,10 @@ export type LensSimOptions = {
   level?: number;
   /** Steps to the left until the desk is in view; none by default. */
   stepsToDesk?: number;
+  /** The Research screen stays open on Escape (seen live, #550). */
+  ignoresEscape?: boolean;
+  /** What every plan of all the Lenses places; the real plan when left out. */
+  layout?: PlacedLens[];
   onCall?: (op: string, sim: LensSimState) => void;
 };
 
@@ -209,9 +214,15 @@ export const createLensSim = (options: LensSimOptions) => {
   let shown: { text: Map<number, string>; id: string } | null = null;
   const deps: LensesDeps = {
     ...base.deps,
-    plan: async (request) => planLensJob(structuredClone(request)),
+    plan: async (request) =>
+      planLensJob(
+        structuredClone({
+          ...request,
+          layout: request.layout ?? options.layout ?? null,
+        })
+      ),
     clearScreen: async () => {
-      state.open = false;
+      state.open &&= options.ignoresEscape === true;
       return base.deps.clearScreen();
     },
     game: {
@@ -238,6 +249,9 @@ export const createLensSim = (options: LensSimOptions) => {
         if (state.open && point.y !== EXIT_Y) {
           state.pointed.push(point);
           state.clickedLenses += slotAt(point) < 0 ? 0 : 1;
+        }
+        if (state.open && point.y === EXIT_Y) {
+          state.open = false;
         }
         if (stalled !== null) {
           drop(
@@ -326,6 +340,7 @@ export const createLensSim = (options: LensSimOptions) => {
   return {
     deps,
     state,
+    published: base.published,
     logs: base.logs,
     keptFrames: base.keptFrames,
     saves: base.saves,

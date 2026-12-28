@@ -4,12 +4,8 @@
  */
 import type { GridShape, GridSquare } from "@/types/research";
 import { additiveChange, outsideOf } from "./additive-part";
-import {
-  expPerHour,
-  type OutsideMultiplier,
-  owned,
-  type ResearchAccount,
-} from "./rules";
+import { PLAN_MULTIPLIER } from "./lens-plan";
+import { type OutsideMultiplier, owned, type ResearchAccount } from "./rules";
 import {
   findMoves,
   plannedOwners,
@@ -18,7 +14,7 @@ import {
   type ShapeMove,
   waitingPlaces,
 } from "./shape-moves";
-import { planShapesAlone } from "./shape-plan";
+import { scoreOf } from "./shape-plan";
 import {
   canPress,
   playSteps,
@@ -27,6 +23,7 @@ import {
   touchedSquares,
 } from "./shapes";
 import { type Point, SHAPES } from "./tables";
+import { planWeekShapes, type WeekShapes } from "./week-plan";
 
 /** The Grid shape of every square, by index. */
 export type Owners = readonly (number | null)[];
@@ -42,13 +39,14 @@ export type ShapeJobRequest = {
   offeredAgain: number[];
   /** The rate on screen divided by the Lenses' sum; null when not known. */
   multiplier: number | null;
-  /** The multiplier outside a plan, as an earlier measurement gave it. */
+  /** The multiplier outside a plan, as this Run measured it: a rate is checked
+   *  by it, and no plan goes by it. */
   known: OutsideMultiplier | null;
   /** Whether to measure the Additive part first when it is not known. */
   mayMeasure: boolean;
-  /** Where the shapes should lie. `given` is played whatever it earns; what an
-   *  earlier Run left undone, only while no better layout is open. */
-  layout: { places: Point[]; given: boolean } | null;
+  /** Where the shapes should lie, whatever it earns; null for the best layout
+   *  over 7 days. */
+  layout: Point[] | null;
 };
 
 /** A state the Research grid can be in after a move. */
@@ -281,50 +279,48 @@ export const planShapeJob = ({
     shapes,
     offeredAgain: new Set(offeredAgain),
   };
-  const { outside, measured } = outsideOf(account, multiplier, known);
-  const measuring =
-    mayMeasure && !measured ? planMeasuring(account, start) : null;
-  if (measuring !== null) {
-    return measuring;
-  }
-
-  const planFrom = (of: readonly GridSquare[], lying: readonly GridShape[]) =>
-    planShapesAlone({
-      account: { ...account, squares: of },
-      multiplier: outside,
-      shapes: lying,
-    });
-  /** What an earlier Run left is finished unless something better is open
-   *  from there. */
-  const isBest = (to: readonly GridShape[]): boolean => {
-    const owners = plannedOwners(squares, to);
-    const there = squares.map((square, i) => {
-      const may = owners.get(i);
-      return may ? { ...square, shape: may[0] ?? null } : square;
-    });
-    return planFrom(there, to).moves.length === 0;
-  };
-  const wanted =
-    layout === null || layoutFault(layout.places, shapes.length) !== null
-      ? null
-      : shapes.map(({ angle }, i) => ({
-          x: layout.places[i]!.x,
-          y: layout.places[i]!.y,
-          angle,
-        }));
   let to: readonly GridShape[];
-  if (wanted !== null && (layout?.given === true || isBest(wanted))) {
-    to = wanted;
-  } else {
-    const plan = planFrom(squares, shapes);
-    if (plan.moves.length === 0) {
+  let plan: WeekShapes | null = null;
+  if (layout === null) {
+    const best = planWeekShapes({
+      account,
+      multiplier: PLAN_MULTIPLIER,
+      shapes,
+    });
+    if (best.moves.length === 0) {
       return { kind: "place", moves: [], places: [...shapes], planned: [] };
     }
-    to = plan.shapes;
+    plan = best;
+    to = best.shapes;
+  } else {
+    to = shapes.map(({ angle }, i) => ({
+      x: layout[i]!.x,
+      y: layout[i]!.y,
+      angle,
+    }));
   }
-  const { moves } = findMoves(
-    { squares, from: shapes, to, offeredAgain: start.offeredAgain },
-    (of) => expPerHour({ ...account, squares: of }, outside).value
-  );
+  // The plan's own moves end where the alert measured. Only a square that was
+  // offered since the Save needs another way, by the same score.
+  const { moves } =
+    plan !== null && offeredAgain.length === 0
+      ? plan
+      : findMoves(
+          { squares, from: shapes, to, offeredAgain: start.offeredAgain },
+          scoreOf(
+            { account, multiplier: PLAN_MULTIPLIER },
+            plan?.goal ?? "today"
+          ).of
+        );
+  // With nothing to move, none goes away and back either.
+  if (
+    moves.length > 0 &&
+    mayMeasure &&
+    !outsideOf(account, multiplier, known).measured
+  ) {
+    const measuring = planMeasuring(account, start);
+    if (measuring !== null) {
+      return measuring;
+    }
+  }
   return jobOf("place", start, moves, to, plannedOwners(squares, to));
 };

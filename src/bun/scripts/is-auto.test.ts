@@ -16,11 +16,10 @@ const autosAmong = (args: unknown[]): string[] =>
     .map((s) => s.id)
     .sort();
 
-test("the four Autos come back", () => {
+test("the three Autos come back", () => {
   expect(autosAmong(["auto", {}])).toEqual([
     "world3.construction.construction",
     "world7.minehead.minehead",
-    "world7.research.research",
     "world7.sushiStation.sushi",
   ]);
 });
@@ -44,7 +43,7 @@ test.each([
   [["shapes"]],
   [["finish"]],
   [["play"]],
-  [["buy", []]],
+  [["buy"]],
 ])("nothing comes back with the args %j", (args) => {
   expect(autosAmong(args)).toEqual([]);
 });

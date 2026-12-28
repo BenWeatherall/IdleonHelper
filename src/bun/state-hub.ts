@@ -4,6 +4,7 @@ import { getViewRpc } from "./main-window";
 
 const state: AppState = {
   dueList: { kind: "noSave" },
+  dashboardAlerts: { kind: "noSave" },
   dailyAuto: {
     isOn: false,
     problem: null,
@@ -64,9 +65,7 @@ const state: AppState = {
   constructionHunt: null,
   researchTrip: { rolls: null, notSeen: [], found: [] },
   researchRate: null,
-  researchAdditive: null,
   researchHiddenPoints: null,
-  researchAuto: null,
   minehead: {
     unfinished: null,
     buyingStoppedAt: null,

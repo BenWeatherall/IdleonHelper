@@ -1,6 +1,6 @@
 // The open Grid shapes row: the Research grid with the today / changes / after switch,
 // the steps in their order, and what they cost (#414).
-import type { LensAnswer } from "@/shared/research/plan";
+import type { LayoutAnswer } from "@/shared/research/plan";
 import { samePlace } from "@/shared/research/shape-moves";
 import { cornersAt } from "@/shared/research/shapes";
 import type { GridShape } from "@/types/research";
@@ -73,7 +73,7 @@ const Steps = ({
   answer,
   shapes,
 }: {
-  answer: LensAnswer["shapes"];
+  answer: LayoutAnswer["shapes"];
   shapes: ResearchGlance["shapes"];
 }) => (
   <ol className="font-mono text-[11px] leading-[1.7] text-text-dim">
@@ -183,11 +183,7 @@ export const ShapeBoard = ({
       </div>
       {answer !== null && shapes.length > 0 && (
         <div className="flex flex-col gap-1 font-mono text-[11px] leading-[1.5] text-text-dim">
-          {shapeNotes(
-            answer,
-            changes,
-            plan.kind === "ready" && plan.answer.additiveMeasured
-          ).map(({ warn, text }) => (
+          {shapeNotes(answer, changes).map(({ warn, text }) => (
             <p className={warn ? "text-warn" : undefined} key={text}>
               {text}
             </p>

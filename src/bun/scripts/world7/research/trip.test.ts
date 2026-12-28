@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import { seenNow } from "../../../../shared/research/due-now";
 import type { RawJson } from "../../../../types/raw-json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { UnfinishedGameStands } from "../../_shared/unfinished-game";
@@ -28,6 +29,14 @@ const saveOf =
 const sim = (options: Partial<SimOptions> = {}) => {
   const all = { map: 305, rolls: 3, missing: [26], ...options };
   return createSim(all, saveOf(all.missing));
+};
+
+/** A Run that took no roll and found nothing. */
+const failing = async (
+  run: ReturnType<typeof sim>,
+  why: string
+): Promise<void> => {
+  await expect(runObservationTrip(run.deps)).rejects.toThrow(why);
 };
 
 const clicksOn = (
@@ -193,20 +202,20 @@ describe("a roll that takes the panel away", () => {
 
   test("with no Save to answer, no other roll is sent", async () => {
     const run = sim({ missing: [26, 27], outcomes: ["find"] });
-    await runObservationTrip(run.deps);
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "no other was sent"
+    );
     expect(run.state.rolled).toEqual([27]);
-    expect(run.logs.join("\n")).toContain("no other was sent");
   });
 });
 
 describe("a roll no Save has answered yet", () => {
   test("holds the next Run too, until a Save has", async () => {
     const run = sim({ missing: [26, 27], outcomes: ["find"] });
-    await runObservationTrip(run.deps);
+    await expect(runObservationTrip(run.deps)).rejects.toThrow("no Save said");
     const sent = run.input().length;
-    await runObservationTrip(run.deps);
+    await failing(run, "no Save says yet");
     expect(run.input()).toHaveLength(sent);
-    expect(run.logs.at(-1)).toContain("no Save says yet");
 
     run.saves.push(1000);
     await runObservationTrip(run.deps);
@@ -230,9 +239,8 @@ describe("a roll no Save has answered yet", () => {
     await expect(runObservationTrip(run.deps)).rejects.toBeInstanceOf(
       OperationCancelledError
     );
-    await runObservationTrip(run.deps);
+    await failing(run, "no Save says yet");
     expect(run.state.rolled).toHaveLength(1);
-    expect(run.logs.at(-1)).toContain("no Save says yet");
   });
 });
 
@@ -265,7 +273,7 @@ describe("the daily reset passing during a trip", () => {
       save: { ...saved.save, data: { ...saved.save.data, TimeAway } },
     } as typeof saved;
     run.deps.save.latest = () => cached;
-    await runObservationTrip(run.deps);
+    await failing(run, "Coralcave Coral");
     const notSeen = (at: number) => run.deps.memories.trips.trip(at).notSeen;
     expect(notSeen(saved.receivedAt + 0.9 * hour)).toEqual([26]);
     expect(notSeen(saved.receivedAt + 1.1 * hour)).toEqual([]);
@@ -280,7 +288,7 @@ describe("the daily reset passing during a trip", () => {
 
   test("nor for sparkles that did not come into view", async () => {
     const run = atReset({ hidden: [311] });
-    await runObservationTrip(run.deps);
+    await failing(run, "Coralcave Coral");
     expect(run.state.teleportedTo).toEqual([311]);
   });
 });
@@ -339,9 +347,9 @@ describe("clicks the game does not count", () => {
     expect(once.state.rolled).toHaveLength(1);
 
     const never = sim({ outcomes: ["lost", "lost", "lost"] });
-    await runObservationTrip(never.deps);
+    await failing(never, "given up until the daily reset: Coralcave Coral");
     expect(never.state).toMatchObject({ rolls: 3, map: 311, auto: "off" });
-    expect(never.logs.join("\n")).toContain("stopped counting");
+    expect(never.logs.join("\n")).toContain("do not count");
   });
 
   test("the wait for the count is as long as its log says, however slow a look is", async () => {
@@ -354,7 +362,7 @@ describe("clicks the game does not count", () => {
       }
       log(level, msg);
     };
-    await runObservationTrip(run.deps);
+    await failing(run, "Coralcave Coral");
     expect(givenUpAt).toHaveLength(3);
     // The wait, and the look before the click and one past the end.
     expect(givenUpAt[2]! - givenUpAt[1]!).toBeLessThan(4000 + 2 * 800);
@@ -377,6 +385,18 @@ describe("sparkles that do not come into view", () => {
   });
 });
 
+describe("a later Run", () => {
+  test("goes by its own Save, not by what an earlier one did not see", async () => {
+    const run = sim({ missing: [27], hidden: [163] });
+    await failing(run, "Unblinking Eye");
+    expect(run.state.teleportedTo).toHaveLength(1);
+    expect(run.published.trip!.notSeen).toHaveLength(1);
+    await failing(run, "Unblinking Eye");
+    expect(run.state.teleportedTo.length).toBeGreaterThan(1);
+    expect(run.published.trip!.notSeen).toHaveLength(1);
+  });
+});
+
 describe("no trip", () => {
   const silent = async (run: ReturnType<typeof sim>): Promise<string> => {
     await runObservationTrip(run.deps);
@@ -392,15 +412,47 @@ describe("no trip", () => {
     );
   });
 
-  test("a second press after the last roll, though the Save is still old", async () => {
+  test("after an earlier Run's rolls before a Save shows them", async () => {
     const run = sim();
     await runObservationTrip(run.deps);
     const sent = run.input().length;
     run.saveSays({ rolls: 3 });
+    await failing(run, "no newer Save came in 5 minutes");
+    expect(run.input()).toHaveLength(sent);
+    run.saveSays({ rolls: 0 });
+    run.saves.push(60_000);
     await runObservationTrip(run.deps);
     expect(run.input()).toHaveLength(sent);
     expect(run.logs.at(-1)).toBe("info: no trip: no roll left today");
   });
+
+  test("by a Save that says no roll is left ends the alert too, however soon it came", async () => {
+    const run = sim({ outcomes: ["miss", "lost", "lost", "lost"] });
+    await failing(run, "stopped counting");
+    // The player used the other two, and the Save came a minute later.
+    run.state.rolls = 0;
+    run.saves.push(60_000);
+    const { receivedAt } = (await run.deps.save.waitForNewer(0, {
+      timeoutMs: 60_000,
+    }))!;
+    const left = () =>
+      seenNow({ rollsLeft: 0, receivedAt }, run.published.trip, run.deps.now())
+        .rollsLeft;
+    expect(left()).toBe(2);
+    await runObservationTrip(run.deps);
+    expect(run.logs.at(-1)).toBe("info: no trip: no roll left today");
+    expect(left()).toBe(0);
+  });
+});
+
+test("after an app start no roll is repeated, though the Save still has them", async () => {
+  const run = sim();
+  await runObservationTrip(run.deps);
+  expect(run.state.rolled).toHaveLength(3);
+  run.appRestarted();
+  run.saveSays({ rolls: 3 });
+  await runObservationTrip(run.deps);
+  expect(run.state.rolled).toHaveLength(3);
 });
 
 describe("where the character starts", () => {
@@ -450,9 +502,10 @@ describe("a trip that does not end by itself", () => {
 
   test("no teleport left ends it where it is", async () => {
     const run = sim({ teleports: 0 });
-    await runObservationTrip(run.deps);
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "no teleport left"
+    );
     expect(run.state).toMatchObject({ map: 305, auto: "on", rolled: [] });
-    expect(run.logs.join("\n")).toContain("no teleport left");
   });
 
   test("a stop before it has left says so", async () => {
@@ -472,7 +525,235 @@ describe("a trip that does not end by itself", () => {
     await runObservationTrip(run.deps);
     expect(run.state.teleportedTo).toEqual([311]);
     expect(run.logs.join("\n")).toContain("Enclave of Eyes cannot be selected");
+    // The alert does not name it again before the reset.
+    const [one, ...others] = run.published.trip!.notSeen;
+    expect(others).toEqual([]);
+    expect(one!.observation).toBe(27);
+    expect(one!.until).toBeGreaterThan(run.deps.now());
   });
+});
+
+describe("a Run that ends without a roll", () => {
+  const nowhere = (run: ReturnType<typeof sim>) =>
+    run.published.trip?.notSeen ?? [];
+  /** What the alert leaves out by a Save from a time after the Run. */
+  const leftOut = (run: ReturnType<typeof sim>, later = 60_000) =>
+    seenNow(
+      { rollsLeft: 3, receivedAt: run.deps.now() + later },
+      run.published.trip,
+      run.deps.now() + later
+    ).notSeen;
+
+  test("with no teleport left leaves out all it could go for, until the reset", async () => {
+    const run = sim({ teleports: 0, missing: [26, 27] });
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "no teleport left"
+    );
+    expect(
+      nowhere(run)
+        .map(({ observation }) => observation)
+        .sort()
+    ).toEqual([26, 27]);
+    expect(leftOut(run)).toHaveLength(2);
+    expect(leftOut(run, 25 * 60 * 60_000)).toEqual([]);
+  });
+
+  test("with rolls that never count leaves that Observation out", async () => {
+    const run = sim({ outcomes: ["lost", "lost", "lost"] });
+    await failing(run, "Coralcave Coral");
+    expect(run.logs.join("\n")).toContain("do not count");
+    expect(leftOut(run)).toEqual([26]);
+  });
+
+  test("but with rolls that counted before leaves nothing out", async () => {
+    const run = sim({ outcomes: ["miss", "lost", "lost", "lost"] });
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "stopped counting"
+    );
+    expect(run.state.rolled).toHaveLength(1);
+    expect(nowhere(run)).toEqual([]);
+  });
+
+  test("on another map than it went to leaves that Observation out until the reset", async () => {
+    let isBack = false;
+    const run = sim({
+      onCall: (op, state) => {
+        if (op === "hover" && !isBack) {
+          isBack = true;
+          state.map = 305;
+        }
+      },
+    });
+    await failing(run, "Coralcave Coral");
+    expect(run.logs.join("\n")).toContain("did not get to");
+    expect(leftOut(run)).toEqual([26]);
+  });
+
+  test("for a map on the way that cannot be selected leaves it out", async () => {
+    const run = sim({ map: 300, missing: [28], closed: [305] });
+    await failing(run, "Monster Decoy");
+    expect(run.state.teleportedTo).toEqual([]);
+    expect(leftOut(run)).toEqual([28]);
+  });
+
+  test("on a world map that does not read says so, and leaves nothing out", async () => {
+    const run = sim({ missing: [26, 27] });
+    const { readText } = run.deps.game;
+    run.deps.game.readText = async (request, o) =>
+      request.region.y === 49
+        ? { text: "", places: [], frame: "one" }
+        : readText(request, o);
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "the world map could not be read"
+    );
+    expect(run.state.teleportedTo).toEqual([]);
+    expect(nowhere(run)).toEqual([]);
+  });
+});
+
+describe("Observations that never work", () => {
+  test("two in a row end the Run as failed, and no later Save brings them back", async () => {
+    const run = sim({
+      missing: [26, 27, 28],
+      outcomes: Array.from({ length: 12 }, () => "lost" as const),
+    });
+    const names = "Unblinking Eye, Coralcave Coral";
+    await failing(run, `given up until the daily reset: ${names}`);
+    // The third would only cost more teleports.
+    expect(run.state.teleportedTo).toEqual([163, 311]);
+    const leftOut = () =>
+      seenNow(
+        { rollsLeft: 3, receivedAt: run.deps.now() },
+        run.published.trip,
+        run.deps.now()
+      ).notSeen;
+    expect(leftOut()).toEqual([27, 26]);
+    // The Save has the character on the last map, away from the first.
+    run.saves.push(60_000);
+    await run.deps.save.waitForNewer(0, { timeoutMs: 60_000 });
+    expect(leftOut()).toEqual([27, 26]);
+    // By hand: 28 first, which nobody tried, then one of the others.
+    await failing(run, "Monster Decoy, Unblinking Eye");
+    expect([...leftOut()].sort()).toEqual([26, 27, 28]);
+    expect(run.logs.join("\n")).not.toContain("is missing");
+  });
+
+  test("one after a roll was taken ends it completed, and says what was given up", async () => {
+    const run = sim({
+      missing: [26, 27],
+      outcomes: ["find"],
+      hidden: [311],
+    });
+    run.saves.push(60_000);
+    await runObservationTrip(run.deps);
+    const logs = run.logs.join("\n");
+    expect(logs).toContain("given up until the daily reset: Coralcave Coral");
+    expect(logs).not.toContain("is missing");
+  });
+
+  /** Thrown back to Balloon Bay from a map, once. */
+  const thrownFrom = (map: number, options: Partial<SimOptions>) => {
+    let isBack = false;
+    return sim({
+      ...options,
+      onCall: (op, state) => {
+        if (op === "hover" && state.map === map && !isBack) {
+          isBack = true;
+          state.map = 305;
+        }
+      },
+    });
+  };
+
+  test("one in the town is no reason to think that it stands there", async () => {
+    const run = thrownFrom(300, { map: 311, missing: [1, 26] });
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("did not get to");
+    expect(run.state.teleportedTo.slice(-2)).toEqual([300, 311]);
+    expect(run.state.rolled).toEqual([26, 26, 26]);
+  });
+
+  test("with no teleport to a known map after one the Run fails", async () => {
+    const run = thrownFrom(163, { missing: [26, 27], teleports: 1 });
+    await failing(run, "TELEPORT did not take the character");
+    expect(run.state.rolled).toEqual([]);
+    expect(run.published.trip!.notSeen).toHaveLength(2);
+    expect(run.logs.at(-1)).not.toContain("Enclave of Eyes");
+  });
+
+  // 27, on Enclave of Eyes, has the lower roll and goes first.
+  test("does not keep the trip from the next, when its rolls never count", async () => {
+    const run = sim({
+      missing: [26, 27],
+      outcomes: ["lost", "lost", "lost"],
+    });
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("do not count");
+    expect(run.state.rolled).toEqual([26, 26, 26]);
+  });
+
+  test("nor when the character never gets there", async () => {
+    const run = sim({
+      missing: [26, 27],
+      onCall: (_op, state) => {
+        if (state.map === 163) {
+          state.map = 305;
+        }
+      },
+    });
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("did not get to");
+    expect(run.state.rolled).toEqual([26, 26, 26]);
+  });
+
+  test("goes last in the next Run of the day", async () => {
+    let isStopped = false;
+    const run = sim({
+      missing: [26, 27],
+      hidden: [163],
+      onCall: (op, { map }) => {
+        if (op === "hover" && map === 311 && !isStopped) {
+          isStopped = true;
+          throw new OperationCancelledError();
+        }
+      },
+    });
+    await expect(runObservationTrip(run.deps)).rejects.toBeInstanceOf(
+      OperationCancelledError
+    );
+    expect(run.state.teleportedTo).toContain(163);
+    const before = run.state.teleportedTo.length;
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo.slice(before)).not.toContain(163);
+    expect(run.state.rolled).toEqual([26, 26, 26]);
+  });
+});
+
+describe("a world map that does not read on arrival", () => {
+  const unreadOn = (map: number, options: Partial<SimOptions>) => {
+    const run = sim(options);
+    const { readText } = run.deps.game;
+    run.deps.game.readText = async (request, o) =>
+      request.region.y === 49 && run.state.map === map
+        ? { text: "", places: [], frame: "one" }
+        : readText(request, o);
+    return run;
+  };
+
+  test.each([
+    ["at the sparkles", 163, { missing: [26, 27], hidden: [163] }],
+    ["on the way", 305, { map: 300, missing: [28] }],
+  ] as const)(
+    "%s fails the Run and leaves nothing out",
+    async (_, map, options) => {
+      const run = unreadOn(map, options);
+      await expect(runObservationTrip(run.deps)).rejects.toThrow(
+        "the world map could not be read"
+      );
+      expect(run.state.teleportedTo).toEqual([map]);
+      expect(run.published.trip?.notSeen ?? []).toEqual([]);
+    }
+  );
 });
 
 describe("while an unfinished Minehead game stands", () => {

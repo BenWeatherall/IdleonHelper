@@ -2,23 +2,29 @@
 // without a clock (ADR 0043): a spy counts what the main thread plans.
 
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
-import * as forecastModule from "../../../../shared/research/forecast";
+import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import * as parserModule from "../../../../parsers/research";
+import * as buyModule from "../../../../shared/research/buy-plan";
 import * as jobModule from "../../../../shared/research/lens-job";
 import type { LensJobRequest } from "../../../../shared/research/lens-job";
-import * as planModule from "../../../../shared/research/plan";
+import type { ResearchLookRequest } from "../../../../shared/research/look";
+import * as lookModule from "../../../../shared/research/look";
 import * as shapeJobModule from "../../../../shared/research/shape-job";
 import type { ShapeJobRequest } from "../../../../shared/research/shape-job";
 import {
   KNOWN,
   MULTIPLIER,
   RESEARCH,
+  withFewFound,
 } from "../../../../shared/research/testing/known-account";
+import * as weekModule from "../../../../shared/research/week-plan";
 import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import {
-  createAutoPlanning,
+  createBuyPlanning,
+  createLookThread,
   createResearchPlanning,
   createShapePlanning,
 } from "./planning-thread";
@@ -118,39 +124,59 @@ describe("the Grid shape planning off the Bun main thread", () => {
   });
 });
 
-describe("Research Auto's planning off the Bun main thread", () => {
-  // Three Observations and three Lenses, so each plan is cheap.
-  const account = {
-    ...KNOWN,
-    observations: KNOWN.observations.map((one, o) => ({
-      ...one,
-      found: o < 3,
-    })),
-    lenses: KNOWN.lenses.filter((_, i) => i % 5 === 0),
+test("the buys are planned off the thread, as in place", async () => {
+  const input = {
+    account: withFewFound(KNOWN),
+    multiplier: MULTIPLIER,
+    additiveMeasured: false,
+    points: 3,
   };
-  const token = createCancellationToken();
-  const auto = createAutoPlanning(options, token);
-  afterAll(() => auto.dispose());
+  const inPlace = buyModule.planBuys(input);
+  const spy = spyOn(buyModule, "planBuys");
+  const buys = createBuyPlanning(options);
+  try {
+    expect(
+      await buys.answer({ job: "buys", input }, createCancellationToken())
+    ).toEqual(inPlace);
+    expect(spy).not.toHaveBeenCalled();
+  } finally {
+    spy.mockRestore();
+    buys.dispose();
+  }
+});
 
-  test("plans and forecasts as in place, and the thread does neither", async () => {
-    const input = {
-      account,
-      multiplier: MULTIPLIER,
-      additiveMeasured: true,
-      shapes: [],
-    };
-    const ahead = { account, multiplier: MULTIPLIER, squares: KNOWN.squares };
-    const plan = planModule.planJob(input);
-    const forecast = forecastModule.forecastResearch(ahead);
-    const spies = [
-      spyOn(planModule, "planJob"),
-      spyOn(forecastModule, "forecastResearch"),
-    ];
-    expect(await auto.plan(input)).toEqual(plan);
-    expect(await auto.forecast(ahead)).toEqual(forecast);
+test("the Dashboard alerts' look at a Save is off the thread, as in place", async () => {
+  const research = JSON.parse(sampleSave.data.Research) as number[][];
+  research[2] = research[2]!.map((found, o) => (o < 11 ? found : 0));
+  const request: ResearchLookRequest = {
+    job: "look",
+    text: JSON.stringify({
+      ...sampleSave,
+      data: { ...sampleSave.data, Research: JSON.stringify(research) },
+    }),
+    receivedAt: 1,
+    now: 2,
+    seen: { hidden: null, trip: null },
+  };
+  const inPlace = lookModule.researchLook(request);
+  expect(inPlace.layout).not.toBeNull();
+  const spies = [
+    spyOn(lookModule, "researchLook"),
+    spyOn(weekModule, "planWeek"),
+    spyOn(parserModule, "parseResearch"),
+  ];
+  const alerts = createLookThread(options);
+  try {
+    expect(await alerts.answer(request, createCancellationToken())).toEqual(
+      inPlace
+    );
     for (const spy of spies) {
       expect(spy).not.toHaveBeenCalled();
+    }
+  } finally {
+    for (const spy of spies) {
       spy.mockRestore();
     }
-  });
+    alerts.dispose();
+  }
 });

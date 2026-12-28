@@ -3,8 +3,8 @@
  * layout, the drags to it, and what the Research screen should say after each.
  */
 import type { Lens, LensKind } from "@/types/research";
-import { isOnReach, type LensStep, lensSteps, played } from "./lens-moves";
-import { planLenses, withLoosePlaced } from "./lens-plan";
+import { isOutOfReach, type LensStep, lensSteps, played } from "./lens-moves";
+import { PLAN_MULTIPLIER, withLoosePlaced } from "./lens-plan";
 import {
   insightPerHour,
   lensesPerObservation,
@@ -15,6 +15,7 @@ import {
   type ResearchAccount,
 } from "./rules";
 import { OBSERVATIONS } from "./tables";
+import { planWeekLenses } from "./week-plan";
 
 /** From here the game writes a short form, "1.23B": too few digits to check. */
 export const MOST_DIGITS = 1e9;
@@ -44,10 +45,9 @@ export type LensJobRequest = {
   /** The rate on screen divided by the Lenses' sum; null when it is not
    *  known, and then no line is predicted. */
   multiplier: number | null;
-  /** What an earlier Run left undone; null for a new plan. */
+  /** Placed as it is, whatever it earns; null for the best layout over 7
+   *  days. */
   layout: PlacedLens[] | null;
-  /** Whether that layout is played whatever it earns: Research Auto's own. */
-  given?: boolean;
   /** Only places the Lenses that lie on no Observation; the rest stays. */
   onlyLoose?: boolean;
 };
@@ -245,7 +245,8 @@ export const tellingLine = (
   return null;
 };
 
-const isStillGood = (
+/** Whether the account has the Lenses of a layout and room for them. */
+const canLie = (
   account: ResearchAccount,
   lenses: readonly Lens[],
   layout: readonly PlacedLens[]
@@ -278,48 +279,44 @@ export const planLensJob = ({
   account: given,
   lenses,
   multiplier,
-  layout: leftOver,
-  given: isGiven = false,
+  layout,
   onlyLoose = false,
 }: LensJobRequest): LensJob => {
   // The Research screen is open, so its totals are counted anew.
   const { counted: _, ...rest } = given;
   const account: ResearchAccount = { ...rest, lenses };
   if (onlyLoose) {
-    const layout = withLoosePlaced(account, (list) => {
-      const placed = { ...account, lenses: list };
-      const insight = insightPerHour(placed).value;
+    // One that no Script can move takes no place from another.
+    const isIn = lenses.map((lens) => !isOutOfReach(lens));
+    const inReach = {
+      ...account,
+      lenses: lenses.filter((_lens, slot) => isIn[slot]),
+    };
+    const places = withLoosePlaced(inReach, (list) => {
+      const of = { ...account, lenses: list };
+      const insight = insightPerHour(of).value;
       return (
-        lensSum(placed).value +
+        lensSum(of).value +
         // Settles it only where the Research EXP is the same.
         insight.reduce((sum, one) => sum + one, 0) * 1e-6
       );
     });
-    return jobTo(layout, { account, lenses, multiplier });
+    const placed = lenses.map(({ kind }, slot): PlacedLens =>
+      isIn[slot] ? places.shift()! : { kind, observation: null }
+    );
+    return jobTo(placed, { account, lenses, multiplier });
   }
-  if (isGiven && leftOver !== null) {
-    if (!isStillGood(account, lenses, leftOver)) {
+  if (layout !== null) {
+    if (!canLie(account, lenses, layout)) {
       throw new Error("the planned Lenses do not fit the account");
     }
-    return jobTo(leftOver, { account, lenses, multiplier });
+    return jobTo(layout, { account, lenses, multiplier });
   }
-  // Only the Lenses move, so the whole multiplier is outside the plan: it
-  // scales every layout alike.
-  const fresh = planLenses({
+  const best = planWeekLenses({
     account,
-    multiplier: { otherAdditive: 0, otherFactors: 1 },
-  }).once.lenses;
-  const sumOf = (list: readonly PlacedLens[]): number =>
-    lensSum({ ...account, lenses: list }).value;
-  // An earlier Run's layout is finished unless something better is open since:
-  // a find, a level, or Lenses the player moved.
-  const layout =
-    leftOver !== null &&
-    isStillGood(account, lenses, leftOver) &&
-    sumOf(leftOver) >= sumOf(fresh) * (1 - 1e-9)
-      ? leftOver
-      : fresh;
-  return jobTo(layout, { account, lenses, multiplier });
+    multiplier: PLAN_MULTIPLIER,
+  });
+  return jobTo(best.lenses, { account, lenses, multiplier });
 };
 
 /** The job of one layout, whatever it earns; `account` holds the Lenses. */
@@ -342,8 +339,8 @@ export const jobTo = (
     return checked;
   });
   // A Lens beside the Lens panel stays where it is, and the others are placed.
-  const outOfReach = lenses.flatMap(({ kind }, slot) =>
-    kind === null || isOnReach(lenses, slot) ? [] : [slot]
+  const outOfReach = lenses.flatMap((_, slot) =>
+    isOutOfReach(lenses[slot]!) ? [slot] : []
   );
   return {
     outOfReach,

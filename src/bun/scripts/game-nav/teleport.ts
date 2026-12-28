@@ -124,14 +124,19 @@ const openWorldMap = async (
   return until(teleporter, MAP_OPENS_MS, () => readMapTitle(game));
 };
 
+/** "closed" when the click on the map's own point does not select it; null when
+ *  the world map does not read, which says nothing of the map. */
 const selectOnce = async (
   teleporter: Teleporter,
   map: number
-): Promise<MapTitle["kind"] | null> => {
+): Promise<MapTitle["kind"] | "closed" | null> => {
   const { game, worlds } = teleporter;
   const target = GAME_MAPS.get(map);
   const title = await openWorldMap(teleporter);
-  if (title === null || !target?.point || target.world > worlds) {
+  if (!target?.point || target.world > worlds) {
+    return "closed";
+  }
+  if (title === null) {
     return null;
   }
   if (names(title, map)) {
@@ -165,44 +170,68 @@ const selectOnce = async (
     }
   }
   await game.click(target.point);
-  return (await wanted())?.kind ?? null;
+  const selected = await wanted();
+  if (selected !== null) {
+    return selected.kind;
+  }
+  return (await readMapTitle(game)) === null ? null : "closed";
 };
 
 /**
  * Opens the world map and selects a map: "current" when the character is on
  * it, "selected" when it is elsewhere, "closed" when the map cannot be
- * selected. The world map stays open.
+ * selected, "unread" when no try could read the world map so far. The world map
+ * stays open.
  */
 export const selectMap = async (
   teleporter: Teleporter,
   map: number
-): Promise<"current" | "selected" | "closed"> => {
+): Promise<"current" | "selected" | "closed" | "unread"> => {
   if (!GAME_MAPS.get(map)?.point) {
     return "closed";
   }
   // A new try opens the world map anew instead of clicking again.
+  let isClosed = false;
   for (let tries = 0; tries < SELECT_TRIES; tries++) {
     const kind = await selectOnce(teleporter, map);
-    if (kind !== null) {
+    if (kind === "current" || kind === "selected") {
       return kind;
     }
+    isClosed = kind === "closed";
   }
-  return "closed";
+  return isClosed ? "closed" : "unread";
 };
 
+/** "unread": the world map's title did not read, which says nothing. */
+export type OnMap = "here" | "elsewhere" | "unread";
+
 /** Whether the character is on a map, by the world map's title. */
+export const lookOnMap = async (
+  teleporter: Teleporter,
+  map: number
+): Promise<OnMap> => {
+  const title = await openWorldMap(teleporter);
+  await teleporter.clearScreen();
+  if (title === null) {
+    return "unread";
+  }
+  return title.kind === "current" && names(title, map) ? "here" : "elsewhere";
+};
+
+/** The same for who takes an unread world map as another map. */
 export const isOnMap = async (
   teleporter: Teleporter,
   map: number
-): Promise<boolean> => {
-  const title = await openWorldMap(teleporter);
-  await teleporter.clearScreen();
-  return title?.kind === "current" && names(title, map);
-};
+): Promise<boolean> => (await lookOnMap(teleporter, map)) === "here";
 
 /** "here" when it was there already; "stayed" when TELEPORT did nothing, as
  *  with no teleport left. */
-export type TeleportResult = "arrived" | "here" | "closed" | "stayed";
+export type TeleportResult =
+  | "arrived"
+  | "here"
+  | "closed"
+  | "unread"
+  | "stayed";
 
 /** Teleports to a map. "arrived" means the world map has closed and a map is
  *  on screen: which one is the caller's to check. */
@@ -214,7 +243,7 @@ export const teleportTo = async (
   const selected = await selectMap(teleporter, map);
   if (selected !== "selected") {
     await clearScreen();
-    return selected === "current" ? "here" : "closed";
+    return selected === "current" ? "here" : selected;
   }
   await game.click(TELEPORT_BUTTON);
   const closed = await until(teleporter, MAP_CLOSES_MS, async () =>
