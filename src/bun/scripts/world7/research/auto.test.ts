@@ -235,6 +235,89 @@ describe("a job that fails", () => {
     expect(run.summaries[0]!.why).toContain("Grid squares");
   });
 
+  test("a Lens job that failed is not a day's plan: the next Run does it", async () => {
+    const run = sim({ points: 0 });
+    run.state.lensesStick = true;
+    expect(await workOf(run)).toEqual(failed("Lenses: "));
+    expect(run.auto.lastRuns(CHARACTER)).toMatchObject({
+      plan: null,
+      settled: {},
+    });
+    run.state.lensesStick = false;
+    run.saves.push(...Array<number>(20).fill(MINUTE));
+    await run.later(MINUTE);
+    await runResearchAuto(run.deps);
+    expect(run.summaries.at(-1)).toMatchObject({ ended: "done" });
+    expect(run.summaries.at(-1)!.lensesMoved).toBeGreaterThan(0);
+  });
+
+  test("a Lens job that fails again after the longest wait is held for a day", async () => {
+    const run = sim({ points: 0, switches: { shapes: false } });
+    run.state.lensesStick = true;
+    const look = async () => {
+      run.saves.push(...Array<number>(20).fill(MINUTE));
+      const sent = run.input().length;
+      const { nextRunAt } = await runResearchAuto(run.deps);
+      const wait = nextRunAt - run.deps.now();
+      return { minutes: wait / MINUTE, isIdle: run.input().length === sent };
+    };
+    const waits = [];
+    for (let runs = 0; runs < 6; runs++) {
+      const { minutes, isIdle } = await look();
+      expect(isIdle).toBe(false);
+      waits.push(minutes);
+      await run.later(minutes * MINUTE);
+    }
+    expect(waits.slice(0, 5)).toEqual([5, 10, 20, 40, 60]);
+    expect(run.logs.join("\n")).toContain("held for a day");
+    const heldAt = run.deps.now();
+    for (let hours = 0; hours < 20; hours++) {
+      const { isIdle, minutes } = await look();
+      expect(isIdle).toBe(true);
+      expect(minutes).toBeLessThanOrEqual(60);
+      await run.later(HOUR);
+    }
+
+    // A Lens that comes off its Observation is news before the day is over.
+    const loose = run.state.lenses[0]!;
+    const { observation } = loose;
+    Object.assign(loose, { observation: null, x: 800, y: 320 });
+    await run.later(MINUTE);
+    expect(await look()).toEqual({ isIdle: false, minutes: 5 });
+    Object.assign(loose, { observation });
+
+    // And the day's end is a new start for it.
+    expect(run.deps.now() - heldAt).toBeLessThan(24 * HOUR);
+  });
+
+  test("a Lens job that is held for a day is tried again after it", async () => {
+    const run = sim({ points: 0, switches: { shapes: false } });
+    run.state.lensesStick = true;
+    for (let runs = 0; runs < 6; runs++) {
+      run.saves.push(...Array<number>(20).fill(MINUTE));
+      await run.later((await waitOf(run)) || MINUTE);
+    }
+    run.state.lensesStick = false;
+    await run.later(24 * HOUR);
+    run.saves.push(...Array<number>(20).fill(MINUTE));
+    await runResearchAuto(run.deps);
+    expect(run.summaries.at(-1)).toMatchObject({ ended: "done" });
+    expect(run.summaries.at(-1)!.lensesMoved).toBeGreaterThan(0);
+  });
+
+  test("a lower rate that the plan wants is said to be on purpose", async () => {
+    const run = sim({ points: 0 });
+    await runResearchAuto(run.deps);
+    const { rateBefore, investment } = run.summaries[0]!;
+    expect(investment).toMatchObject({ perHour: rateBefore });
+    const [line] = run.logs.filter((one) =>
+      one.includes("every Lens is in its place")
+    );
+    expect(line).toContain(`${rateBefore!.toLocaleString("en-US")} before`);
+    expect(line).toContain("Lower on purpose");
+    expect(line).toContain("Insight");
+  });
+
   test("Lenses that do not move do not stop the Grid shapes", async () => {
     const run = sim({ points: 0 });
     run.state.lensesStick = true;
@@ -386,19 +469,39 @@ test("a trip brings a layout planned less than a day ago with it", async () => {
 
 test("the one-use Lenses end an investment also before the first start", () => {
   const investment = { since: 1, perHour: 5 };
-  const memory = createAutoMemory(
-    () => {},
-    () => investment
-  );
-  memory.endInvestment();
+  const kept = () => new Map([[CHARACTER, investment]]);
+  const memory = createAutoMemory(() => {}, kept);
+  memory.endInvestment(CHARACTER);
   memory.begin("one");
   expect(memory.state()!.investment).toBeNull();
-  const other = createAutoMemory(
-    () => {},
-    () => investment
-  );
+  const other = createAutoMemory(() => {}, kept);
   other.begin("one");
   expect(other.state()!.investment).toEqual(investment);
+});
+
+test("an investment is the character's own", () => {
+  const memory = createAutoMemory();
+  memory.begin("one");
+  memory.plays(1);
+  memory.sawRates(1, { before: 40_000_000, after: 16_000_000 }, 7);
+  const own = { since: 7, perHour: 40_000_000 };
+  expect(memory.state()!.investment).toEqual(own);
+
+  // Another character with a higher rate ends nothing, and has its own.
+  memory.plays(2);
+  expect(memory.state()!.investment).toBeNull();
+  memory.sawRates(2, { before: 90_000_000, after: null }, 8);
+  memory.sawRates(2, { before: 90_000_000, after: 50_000_000 }, 9);
+  expect(memory.state()!.investment).toEqual({ since: 9, perHour: 90_000_000 });
+  memory.endInvestment(2);
+  expect(memory.state()!.investment).toBeNull();
+
+  memory.plays(1);
+  expect(memory.state()!.investment).toEqual(own);
+  memory.begin("two");
+  expect(memory.state()!.investment).toEqual(own);
+  memory.sawRates(1, { before: 41_000_000, after: null }, 10);
+  expect(memory.state()!.investment).toBeNull();
 });
 
 describe("the switches", () => {
@@ -457,6 +560,34 @@ describe("a rate that is more than 1% off the formula", () => {
     await runResearchAuto(run.deps);
     expect(run.auto.state()!.formulaOff).toBeNull();
     expect(run.state.drags).toBeGreaterThan(drags);
+  });
+
+  test("in the middle of a Lens plan leaves the Lens job undone", async () => {
+    const run = sim({ points: 0, switches: { shapes: false } });
+    // The plan's Lenses, with two kinds on full Observations in each other's
+    // place: one of them waits on the clipboard, and then the rate is off.
+    await runResearchAuto(run.deps);
+    const { lenses } = run.state;
+    const glass = lenses.findIndex(({ kind }) => kind === "magnifyingGlass");
+    const other = lenses.findIndex(({ kind }) => kind === "kaleidoscope");
+    const [a, b] = [lenses[glass]!.observation, lenses[other]!.observation];
+    lenses[glass]!.observation = b;
+    lenses[other]!.observation = a;
+    let wasParked = false;
+    Object.defineProperty(run.state, "offOnceMoved", {
+      get: () => {
+        wasParked ||= run.state.lenses.some((one) => one.observation === null);
+        return wasParked ? 1.05 : 1;
+      },
+    });
+    await run.later(25 * HOUR);
+    await runResearchAuto(run.deps);
+    expect(wasParked).toBe(true);
+    expect(run.auto.state()!.formulaOff).not.toBeNull();
+    expect(run.state.lenses.every((one) => one.observation !== null)).toBe(
+      true
+    );
+    expect(run.logs.join("\n")).toContain("the Lens plan is not finished");
   });
 
   test("one under 1% does not", async () => {
@@ -521,7 +652,14 @@ test("what the last Runs left is dropped when another character is active", () =
   memory.begin("one");
   memory.planned(1, {
     at: 5,
-    basis: { level: 1, squares: [], lenses: 1, shapes: 0, found: [] },
+    basis: {
+      level: 1,
+      squares: [],
+      lenses: 1,
+      loose: 0,
+      shapes: 0,
+      found: [],
+    },
   });
   expect(memory.lastRuns(1).plan).not.toBeNull();
   expect(memory.lastRuns(2).plan).toBeNull();

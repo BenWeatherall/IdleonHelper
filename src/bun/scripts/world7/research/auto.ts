@@ -167,6 +167,7 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     return comeBack(now() + NO_SAVE_WAIT_MS, failedWork(research));
   }
   const { character } = research;
+  auto.plays(character);
   const savedNow = (): SavedAccount => ({
     character,
     clock: research.saved().clock,
@@ -184,6 +185,7 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
   );
   if (multiplierNow !== null) {
     auto.sawRates(
+      character,
       {
         before: multiplierNow * lensSum(research.account()).value,
         after: null,
@@ -437,6 +439,8 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     auto.stopLayouts(off);
   };
   const played = new Set<ResearchJob>();
+  /** The Lens job failed too often to try it again today. */
+  let isLensJobHeld = false;
 
   const rateOf = (total: Total): number | null =>
     total === "short" ? null : total;
@@ -521,7 +525,7 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
         );
         ({ left } = work);
         try {
-          const { off } = await work.place(total);
+          const { off, isUnfinished } = await work.place(total);
           if (off !== null) {
             stopLayouts(off);
           }
@@ -530,6 +534,9 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
             before: lensRates.before ?? rateOf(total),
             after: rateAfter,
           };
+          if (isUnfinished) {
+            throw new ScreenDisagrees("the Lens plan is not finished");
+          }
         } finally {
           lensesMoved += work.moved();
         }
@@ -620,12 +627,28 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     await buySquares();
     await placeLenses();
     await placeShapes();
-    // What failed other than by the screen's word is tried again soon.
-    if (
+    // What failed other than by the screen's word is tried again soon, and so
+    // are the Lenses however they failed, since one may lie on no Observation
+    // (#757): after each wait up to the longest, and then once a day.
+    if (failures.has("lenses")) {
+      isLensJobHeld = auto.lensJobFailed(character);
+      if (isLensJobHeld) {
+        log(
+          "warn",
+          "the Lenses failed again after the longest wait: held for a day, unless a Save shows something new or another Lens on no Observation"
+        );
+      }
+    } else if (played.has("lenses")) {
+      auto.lensJobDone(character);
+    }
+    if (failures.has("lenses") && !isLensJobHeld) {
+      auto.planned(character, null);
+    } else if (
       [...failures].every(
         ([job, error]) =>
           job === "observations" ||
           job === "buy" ||
+          job === "lenses" ||
           error instanceof ScreenDisagrees
       )
     ) {
@@ -740,6 +763,7 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     ].join("; ");
   }
   auto.sawRates(
+    character,
     lensRates.after === null ? { before: rateAfter, after: null } : lensRates,
     now()
   );
@@ -747,7 +771,10 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     // Only another Save makes these worth a new try.
     const still = decide("pending");
     for (const job of JOBS) {
-      const isContradicted = failures.get(job) instanceof ScreenDisagrees;
+      const isContradicted =
+        job === "lenses"
+          ? isLensJobHeld
+          : failures.get(job) instanceof ScreenDisagrees;
       const isIdle =
         played.has(job) &&
         !failures.has(job) &&

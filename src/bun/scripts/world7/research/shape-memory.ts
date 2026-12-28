@@ -33,21 +33,22 @@ type State = {
     sure: boolean;
   } | null;
   undone: { places: Point[]; at: number } | null;
-  /** The multiplier outside a plan, as it was when it was measured. */
-  outside: OutsideMultiplier | null;
-  /** When the total rate was last seen, and whether it was too short to
-   *  measure by. */
-  looked: { at: number; isShort: boolean } | null;
 };
 
 export const createShapeMemory = (
   publish: (additive: ResearchAdditive | null) => void = () => {}
 ) => {
   let state: State | null = null;
+  /** The multiplier outside a plan, as it was when it was measured: by
+   *  character, each kept when another one plays (#757). */
+  const measured = new Map<number, OutsideMultiplier>();
+  /** By character: when the total rate was last seen, and whether it was too
+   *  short to measure by. */
+  const looks = new Map<number, { at: number; isShort: boolean }>();
   const own = (character: number): State =>
     state?.character === character
       ? state
-      : { character, moved: null, undone: null, outside: null, looked: null };
+      : { character, moved: null, undone: null };
 
   return {
     /** After a Game restart (#457): the moves may be lost. The layout left
@@ -111,25 +112,25 @@ export const createShapeMemory = (
     },
     /** The last look at the total rate; null when it is too long ago. */
     looked: (character: number, now: number): { isShort: boolean } | null => {
-      const { looked } = own(character);
-      return looked !== null && now - looked.at < LOOK_MS ? looked : null;
+      const looked = looks.get(character);
+      return looked !== undefined && now - looked.at < LOOK_MS ? looked : null;
     },
     looks: (character: number, now: number, isShort: boolean): void => {
-      state = { ...own(character), looked: { at: now, isShort } };
+      looks.set(character, { at: now, isShort });
     },
     outside: (character: number): OutsideMultiplier | null =>
-      own(character).outside,
+      measured.get(character) ?? null,
     measured: (
       character: number,
       outside: OutsideMultiplier,
       now: number
     ): void => {
-      state = { ...own(character), outside };
+      measured.set(character, outside);
       publish({ character, ...outside, at: now });
     },
     /** The screen contradicted what was worked out with it. */
     doubted: (character: number): void => {
-      state = { ...own(character), outside: null };
+      measured.delete(character);
       publish(null);
     },
   };

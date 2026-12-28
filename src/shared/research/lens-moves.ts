@@ -20,6 +20,9 @@ export type LensStep = {
   /** null for a Lens on the empty clipboard. */
   from: number | null;
   to: number | null;
+  /** "out": this Lens lies over the next one and goes to the clipboard for its
+   *  move. "back": it returns, also when that move fails. */
+  aside?: "out" | "back";
 };
 
 // ── Where things are ────────────────────────────────────────────────────────
@@ -29,6 +32,14 @@ const COLUMN = 38;
 const ROW = 40;
 /** The title bar: the game's y is the Frame's less this. */
 const TITLE_BAR = 32;
+
+/** The Lens panel, where the game takes a drop (game code). Left of it lie the
+ *  Grid squares, which take a press as a click on them. */
+const PANEL = { left: 642, right: 942, top: 71, bottom: 397 };
+
+/** Whether a press or a drop there is on the Lens panel; no other is sent. */
+export const isOnLensPanel = ({ x, y }: Point): boolean =>
+  x >= PANEL.left && x < PANEL.right && y >= PANEL.top && y < PANEL.bottom;
 
 const columnOf = (observation: number): number =>
   COLUMN * (observation % PER_ROW);
@@ -116,18 +127,121 @@ const BESIDE: readonly Point[] = [
 const isIn = (at: Point, { x, y, reach }: Drawn): boolean =>
   Math.hypot(at.x - x, at.y - y) < reach;
 
-/** The slot of the Lens a press takes, the first in reach; null for none. */
-export const lensAt = (lenses: readonly Lens[], at: Point): number | null => {
-  const slot = drawn(lenses).findIndex((lens) => isIn(at, lens));
+const takenAt = (all: readonly Drawn[], at: Point): number | null => {
+  const slot = all.findIndex((lens) => isIn(at, lens));
   return slot < 0 ? null : slot;
 };
 
-/** Where a press takes the Lens of `slot`: the game takes the first slot in
- *  reach. Its middle when no point has it alone. */
-export const grabPoint = (lenses: readonly Lens[], slot: number): Point => {
+/** The slot of the Lens a press takes, the first in reach; null for none. */
+export const lensAt = (lenses: readonly Lens[], at: Point): number | null =>
+  takenAt(drawn(lenses), at);
+
+/** Whole points on the Lens panel in reach of the Lens of `slot`: a press is
+ *  sent in whole numbers, and a Save's need not be. */
+const pointsOn = (lenses: readonly Lens[], slot: number): Point[] => {
   const own = drawn(lenses)[slot]!;
-  const points = BESIDE.map(({ x, y }) => ({ x: own.x + x, y: own.y + y }));
-  return points.find((at) => lensAt(lenses, at) === slot) ?? points[0]!;
+  return BESIDE.map(({ x, y }) => ({
+    x: Math.round(own.x + x),
+    y: Math.round(own.y + y),
+  })).filter((at) => isOnLensPanel(at) && isIn(at, own));
+};
+
+/** Whether a press on the Lens panel can take the Lens of `slot` once no other
+ *  lies over it: not when the player dropped it beside the panel. */
+export const isOnReach = (lenses: readonly Lens[], slot: number): boolean =>
+  pointsOn(lenses, slot).length > 0;
+
+/** The points on the Lens panel where a press takes the Lens of `slot`: the
+ *  game takes the first slot in reach. */
+const grabPoints = (lenses: readonly Lens[], slot: number): Point[] => {
+  const all = drawn(lenses);
+  return pointsOn(lenses, slot).filter((at) => takenAt(all, at) === slot);
+};
+
+/** Where a press takes the Lens of `slot`; null when every press there takes
+ *  another one, or is off the Lens panel. */
+export const grabPoint = (
+  lenses: readonly Lens[],
+  slot: number
+): Point | null => grabPoints(lenses, slot)[0] ?? null;
+
+/** The middle of a Lens. */
+export const middleOf = (lenses: readonly Lens[], slot: number): Point => {
+  const { x, y } = drawn(lenses)[slot]!;
+  return { x, y };
+};
+
+/** A Lens that a press can take, and how the Lenses lie then. */
+export type Taken = { slot: number; way: Lens[] };
+
+/**
+ * The other Lenses that a press meant for the Lens of `slot` can take, at a
+ * point. That Lens lies as in one of `places`, and at most one other lies at
+ * one of `spots` in place of where it is taken to be: a press takes one Lens,
+ * so two others elsewhere add nothing.
+ */
+export const othersUnder = (
+  places: readonly Lens[][],
+  slot: number,
+  spots: readonly { slot: number; lens: Lens }[]
+): ((at: Point) => Taken[]) => {
+  const known = places.map((way) => ({ way, all: drawn(way) }));
+  const moved = spots
+    .filter((spot) => spot.slot !== slot)
+    .map((spot) => {
+      const way = places[0]!.map((lens, i) =>
+        i === spot.slot ? spot.lens : lens
+      );
+      return { way, all: drawn(way) };
+    });
+  return (at) => {
+    const isAlwaysThere = known.every(({ all }) => isIn(at, all[slot]!));
+    return [
+      ...known.flatMap(({ way, all }): Taken[] => {
+        const taken = takenAt(all, at);
+        return taken === null || taken === slot ? [] : [{ slot: taken, way }];
+      }),
+      ...moved.flatMap(({ way, all }): Taken[] => {
+        const other = all.findIndex((lens, i) => i !== slot && isIn(at, lens));
+        const isFirst = isAlwaysThere && slot < other && isIn(at, all[slot]!);
+        return other < 0 || isFirst ? [] : [{ slot: other, way }];
+      }),
+    ];
+  };
+};
+
+/** A press that takes the Lens of `slot` as it lies in `lenses`, and no other
+ *  however they lie; null when there is no such point. */
+export const sureGrabPoint = (
+  lenses: readonly Lens[],
+  slot: number,
+  others: (at: Point) => readonly Taken[]
+): Point | null =>
+  grabPoints(lenses, slot).find((at) => others(at).length === 0) ?? null;
+
+/** Rows and columns of the clipboard under the Observations. */
+const EMPTY_X = [900, 880, 850, 820, 790, 760, 730, 700, 670, 650];
+const EMPTY_Y = [380, 393, 355, 325];
+/** The usual click: out of reach of a new Lens wherever the game puts it, since
+ *  the Save need not show one yet, and of a pushed-out one. */
+const EMPTY_SPOT = { x: 938, y: 388 };
+
+/** Where a click shows the total rate: on the Lens panel, on no Observation, and
+ *  where none of these Lenses can be taken by it. */
+export const emptyPoint = (lying: readonly Lens[]): Point => {
+  const loose = drawn(lying.filter(({ observation }) => observation === null));
+  const spot = [
+    EMPTY_SPOT,
+    ...EMPTY_Y.flatMap((y) => EMPTY_X.map((x) => ({ x, y }))),
+  ].find(({ x, y }) =>
+    loose.every((lens) => Math.hypot(x - lens.x, y - lens.y) > REACH + 2)
+  );
+  if (spot === undefined) {
+    throw new Error(
+      "the Lenses leave no empty spot on the clipboard to click: move some by hand"
+    );
+  }
+  return spot;
 };
 
 /** The empty bottom row of the clipboard. */
@@ -150,6 +264,97 @@ export const parkPoint = (lenses: readonly Lens[]): Point => {
 export const dropPoint = (lenses: readonly Lens[], step: LensStep): Point =>
   step.to === null ? parkPoint(lenses) : observationPoint(step.to);
 
+/** The Lenses with one on no Observation, its middle at `middle`. */
+export const lyingAt = (
+  lenses: readonly Lens[],
+  slot: number,
+  middle: Point
+): Lens[] =>
+  lenses.map((lens, i) =>
+    i === slot
+      ? {
+          ...lens,
+          observation: null,
+          x: middle.x - MIDDLE.x,
+          y: middle.y - MIDDLE.y,
+        }
+      : lens
+  );
+
+/**
+ * Where the Lenses are when the game took the Lens of a step and lost its drop
+ * (#757): it goes by where the mouse is when it gets to the release, and by
+ * then that can be elsewhere. The Lens lies on no Observation, where the game
+ * drew it last: at the target, or still where it was taken.
+ */
+export const lostDrop = (
+  lenses: readonly Lens[],
+  { slot, from }: Pick<LensStep, "slot" | "from">,
+  press: Point,
+  release: Point
+): { atTarget: Lens[]; atStart: Lens[] } => {
+  const { x, y } =
+    from === null
+      ? lenses[slot]!
+      : { x: 640 + columnOf(from), y: 37 + rowOf(from) };
+  const lying = (dx: number, dy: number): Lens[] =>
+    lyingAt(lenses, slot, { x: x + MIDDLE.x + dx, y: y + MIDDLE.y + dy });
+  return {
+    atTarget: lying(release.x - press.x, release.y - press.y),
+    atStart: lying(0, 0),
+  };
+};
+
+/** `one`, and `more` of what is not in it: places a Lens can lie at. */
+export const withPlaces = (
+  one: readonly Lens[][],
+  more: readonly Lens[][],
+  slot: number
+): Lens[][] => {
+  const all = [...one];
+  for (const lenses of more) {
+    const { observation, x, y } = lenses[slot]!;
+    const isIn = all.some((other) => {
+      const there = other[slot]!;
+      return (
+        there.observation === observation &&
+        (observation !== null || (there.x === x && there.y === y))
+      );
+    });
+    if (!isIn) {
+      all.push(lenses);
+    }
+  }
+  return all;
+};
+
+/**
+ * Where else the Lens of `slot` can lie after a drag whose drop may be lost,
+ * by where it could lie before: only a place from which the press took it gives
+ * new ones. The places at the target come first.
+ */
+export const placesAfterLoss = (
+  places: readonly Lens[][],
+  slot: number,
+  press: Point,
+  release: Point
+): Lens[][] => {
+  const lost = places
+    .filter((lenses) => lensAt(lenses, press) === slot)
+    .map((lenses) =>
+      lostDrop(
+        lenses,
+        { slot, from: lenses[slot]!.observation },
+        press,
+        release
+      )
+    );
+  return [
+    ...lost.map(({ atTarget }) => atTarget),
+    ...lost.map(({ atStart }) => atStart),
+  ];
+};
+
 /** The Lenses after a step the game took. */
 export const played = (lenses: readonly Lens[], step: LensStep): Lens[] => {
   const at = dropPoint(lenses, step);
@@ -168,12 +373,12 @@ export const played = (lenses: readonly Lens[], step: LensStep): Lens[] => {
 // ── The steps ───────────────────────────────────────────────────────────────
 
 /** A Lens that is not where the layout wants one of its kind. */
-type Loose = { slot: number; kind: LensKind; from: number | null };
+type Misplaced = { slot: number; kind: LensKind; from: number | null };
 /** A place the layout wants a Lens of this kind in. */
 type Wanted = { kind: LensKind; to: number | null };
 
 type State = {
-  loose: readonly Loose[];
+  misplaced: readonly Misplaced[];
   wanted: readonly Wanted[];
   /** Lenses on each Observation. */
   on: ReadonlyMap<number, number>;
@@ -184,29 +389,39 @@ type Choice = { step: LensStep; parks: boolean; next: State };
 const split = (
   lenses: readonly Lens[],
   layout: readonly PlacedLens[]
-): { loose: Loose[]; wanted: Wanted[] } => {
+): { misplaced: Misplaced[]; wanted: Wanted[] } => {
   const wanted = layout.flatMap(({ kind, observation }) =>
     kind === null ? [] : [{ kind, to: observation }]
   );
-  const loose = lenses.flatMap(({ kind, observation }, slot) => {
-    const at = wanted.findIndex(
-      (place) => place.kind === kind && place.to === observation
-    );
-    if (at >= 0) {
-      wanted.splice(at, 1);
-      return [];
-    }
-    return kind === null ? [] : [{ slot, kind, from: observation }];
-  });
-  return { loose, wanted };
+  // Of two alike the higher slot stays: a press takes the lower one first, so
+  // that one can be taken again when its drop is lost.
+  const misplaced = lenses
+    .map(({ kind, observation }, slot) => ({ slot, kind, from: observation }))
+    .reverse()
+    .flatMap(({ slot, kind, from }): Misplaced[] => {
+      const at = wanted.findIndex(
+        (place) => place.kind === kind && place.to === from
+      );
+      if (at >= 0) {
+        wanted.splice(at, 1);
+        return [];
+      }
+      return kind === null ? [] : [{ slot, kind, from }];
+    })
+    .reverse();
+  return { misplaced, wanted };
 };
 
 const withOne = <T>(list: readonly T[], at: number, value: T): T[] =>
   list.map((item, i) => (i === at ? value : item));
 
-/** Every step from here, one of each sort: first those that also free a place
- *  another Lens waits for, last the ones to the empty clipboard. */
-const choices = ({ loose, wanted, on }: State, capacity: number): Choice[] => {
+/** Every step from here, one of each sort: first the Lenses that lie on no
+ *  Observation and earn nothing, then those that also free a place another Lens
+ *  waits for, last the ones to the empty clipboard. */
+const choices = (
+  { misplaced, wanted, on }: State,
+  capacity: number
+): Choice[] => {
   const isFull = (o: number): boolean => (on.get(o) ?? 0) >= capacity;
   const isAwaited = (from: number | null): boolean =>
     from !== null && wanted.some(({ to }) => to === from);
@@ -226,14 +441,14 @@ const choices = ({ loose, wanted, on }: State, capacity: number): Choice[] => {
   const direct = wanted.flatMap(({ kind, to }, w) =>
     to !== null && isFull(to)
       ? []
-      : loose.flatMap((lens, l): Choice[] =>
+      : misplaced.flatMap((lens, l): Choice[] =>
           lens.kind === kind && isNew(`${kind} ${lens.from} ${to}`)
             ? [
                 {
                   step: { slot: lens.slot, kind, from: lens.from, to },
                   parks: false,
                   next: {
-                    loose: loose.filter((_, i) => i !== l),
+                    misplaced: misplaced.filter((_, i) => i !== l),
                     wanted: wanted.filter((_, i) => i !== w),
                     on: moved(lens.from, to),
                   },
@@ -242,14 +457,14 @@ const choices = ({ loose, wanted, on }: State, capacity: number): Choice[] => {
             : []
         )
   );
-  const parks = loose.flatMap((lens, l): Choice[] =>
+  const parks = misplaced.flatMap((lens, l): Choice[] =>
     isAwaited(lens.from) && isNew(`${lens.kind} ${lens.from} park`)
       ? [
           {
             step: { ...lens, to: null },
             parks: true,
             next: {
-              loose: withOne(loose, l, { ...lens, from: null }),
+              misplaced: withOne(misplaced, l, { ...lens, from: null }),
               wanted,
               on: moved(lens.from, null),
             },
@@ -259,15 +474,17 @@ const choices = ({ loose, wanted, on }: State, capacity: number): Choice[] => {
   );
   return [
     ...direct.sort(
-      (a, b) => Number(isAwaited(b.step.from)) - Number(isAwaited(a.step.from))
+      (a, b) =>
+        Number(b.step.from === null) - Number(a.step.from === null) ||
+        Number(isAwaited(b.step.from)) - Number(isAwaited(a.step.from))
     ),
     ...parks,
   ];
 };
 
-const keyOf = ({ loose, wanted }: State): string =>
+const keyOf = ({ misplaced, wanted }: State): string =>
   [
-    ...loose.map(({ kind, from }) => `${kind} ${from}`).sort(),
+    ...misplaced.map(({ kind, from }) => `${kind} ${from}`).sort(),
     "to",
     ...wanted.map(({ kind, to }) => `${kind} ${to}`).sort(),
   ].join();
@@ -276,13 +493,107 @@ const keyOf = ({ loose, wanted }: State): string =>
  *  not a time: the same Lenses give the same steps anywhere. */
 const STATE_LIMIT = 20_000;
 
-/** The drags to `layout`, which has the same Lenses by kind and no more than
+/**
+ * The same steps, but none whose press would take another Lens. One that lies
+ * over the Lens meant and is on an Observation goes aside, and back after. One
+ * that is on none has its own step played first, or, alike, goes in its place.
+ * Two that stay in each other's way keep their step: the player sees that no
+ * press takes the Lens, and sends none.
+ */
+const uncovered = (
+  lenses: readonly Lens[],
+  steps: readonly LensStep[],
+  capacity: number
+): LensStep[] => {
+  let now = [...lenses];
+  const all: LensStep[] = [];
+  let ahead = [...steps];
+  /** Where the Lenses that are aside go back to. */
+  const keptFor: (number | null)[] = [];
+  const add = (step: LensStep): void => {
+    all.push(step);
+    now = played(now, step);
+  };
+  /** The Lens in the way of a press on `slot`; null for none, or when none can
+   *  be told. */
+  const overOf = (slot: number): number | null => {
+    if (grabPoint(now, slot) !== null) {
+      return null;
+    }
+    const over = lensAt(now, middleOf(now, slot));
+    return over === slot ? null : over;
+  };
+  const hasRoom = (to: number | null): boolean =>
+    to === null ||
+    now.filter(({ observation }) => observation === to).length +
+      keptFor.filter((observation) => observation === to).length <
+      capacity;
+
+  const play = (given: LensStep): void => {
+    let step = given;
+    const aside: LensStep[] = [];
+    for (;;) {
+      const over = overOf(step.slot);
+      const { kind, observation } = now[over ?? step.slot]!;
+      if (over === null || kind === null) {
+        break;
+      }
+      const lens = { slot: over, kind };
+      if (observation !== null) {
+        add({ ...lens, from: observation, to: null, aside: "out" });
+        aside.push({ ...lens, from: null, to: observation, aside: "back" });
+        keptFor.push(observation);
+        continue;
+      }
+      if (kind === step.kind && step.from === null) {
+        const under = step.slot;
+        ahead = ahead.map((other) =>
+          other.slot === over ? { ...other, slot: under } : other
+        );
+        step = { ...step, slot: over };
+        continue;
+      }
+      const own = ahead.find(({ slot }) => slot === over);
+      if (own === undefined || !hasRoom(own.to)) {
+        break;
+      }
+      ahead = ahead.filter((other) => other !== own);
+      play(own);
+    }
+    add(step);
+    for (const back of aside.reverse()) {
+      add(back);
+      keptFor.pop();
+    }
+  };
+  for (let step = ahead.shift(); step !== undefined; step = ahead.shift()) {
+    play(step);
+  }
+  return all;
+};
+
+/** The drags to `layout`, but none for a Lens that lies outside the Lens panel.
+ *  It has the same Lenses by kind and no more than
  *  `capacity` on an Observation. A Lens of an unknown kind stays. */
 export const lensSteps = (
   lenses: readonly Lens[],
   layout: readonly PlacedLens[],
   capacity: number,
   limit = STATE_LIMIT
+): LensStep[] =>
+  uncovered(
+    lenses,
+    fewestSteps(lenses, layout, capacity, limit).filter(({ slot }) =>
+      isOnReach(lenses, slot)
+    ),
+    capacity
+  );
+
+const fewestSteps = (
+  lenses: readonly Lens[],
+  layout: readonly PlacedLens[],
+  capacity: number,
+  limit: number
 ): LensStep[] => {
   const on = new Map<number, number>();
   for (const { observation } of lenses) {
@@ -317,7 +628,11 @@ export const lensSteps = (
     dead.add(key);
     return null;
   };
-  for (let parks = 0; parks <= start.loose.length && looked <= limit; parks++) {
+  for (
+    let parks = 0;
+    parks <= start.misplaced.length && looked <= limit;
+    parks++
+  ) {
     const found = search(start, parks, new Set());
     if (found !== null) {
       return found;

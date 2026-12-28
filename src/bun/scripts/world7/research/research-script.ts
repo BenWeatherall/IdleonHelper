@@ -7,6 +7,8 @@ import { workersDir } from "../../../paths";
 import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { runContext } from "../../../utils/run-context";
+import { keptFrameDirFor } from "../../../utils/transcript-sink";
+import { frameKeeper } from "../../_shared/frame-keeper";
 import {
   always,
   type AutoResult,
@@ -23,7 +25,7 @@ import { beforeAuto, runResearchAuto } from "./auto";
 import { createAutoMemory } from "./auto-memory";
 import { runBuys } from "./buy";
 import { runLenses } from "./lenses";
-import { pastCycles } from "./past-cycles";
+import { pastInvestments } from "./past-cycles";
 import {
   createAutoPlanning,
   createResearchPlanning,
@@ -38,16 +40,19 @@ const auto = createAutoMemory(
   (state) => setState("researchAuto", state),
   () => {
     try {
-      return pastCycles(researchCycles())[0]?.investment ?? null;
+      return pastInvestments(researchCycles());
     } catch (error) {
       log(
         "warn",
         `the past Research Cycles do not read: ${errorMessage(error)}`
       );
-      return null;
+      return new Map();
     }
   }
 );
+
+/** One for each check of a Lens job in which every drop is lost twice. */
+const MOST_FRAMES = 20;
 
 const keepCycle = (sessionId: string, summary: ResearchCycleSummary): void => {
   try {
@@ -85,6 +90,7 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
     auto.forgetGame();
   },
   run: async ({ game, token, save, args }) => {
+    const itemId = runContext.getStore()?.runId ?? "";
     const run = {
       game,
       save,
@@ -92,13 +98,19 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
       log,
       wait: (ms: number) => delay(ms, token),
       now: Date.now,
+      keepFrame: frameKeeper(
+        game,
+        () => (itemId === "" ? null : keptFrameDirFor(itemId)),
+        log,
+        "research",
+        MOST_FRAMES
+      ),
       clearScreen: async () => {
         await noGameStands(game, token);
         await closeLavaMessage(game, token, log);
         return closePanels(game, token, log);
       },
     };
-    const itemId = runContext.getStore()?.runId ?? "";
     const hasNewSave = () => researchAfterRestart.hasNewSave(run);
     const thread = {
       workerPath: join(workersDir(), PLANNING_WORKER_FILE),
@@ -164,12 +176,12 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
       case "lenses": {
         const planning = createResearchPlanning(thread);
         try {
-          const isPlaced = await runLenses({
+          const placedFor = await runLenses({
             ...run,
             plan: (request) => planning.answer(request, token),
           });
-          if (isPlaced) {
-            auto.endInvestment();
+          if (placedFor !== null) {
+            auto.endInvestment(placedFor);
           }
         } finally {
           planning.dispose();

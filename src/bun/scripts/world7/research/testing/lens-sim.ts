@@ -20,10 +20,24 @@ import { createSim } from "./game-sim";
 
 const TOWN = 300;
 const DESK: Point = { x: 235, y: 160 };
+const EXIT_Y = 53;
 const LENS_KINDS = ["magnifyingGlass", "opticalMonocle", "kaleidoscope"];
 
-/** What a drag does; it works when the list runs out. */
-export type DragOutcome = "works" | "lost" | "dropped-short" | "frozen";
+/** What a drag does; it works when the list runs out. The game drops a Lens by
+ *  where the mouse is when it gets to the release (#757): `left-at-start` and
+ *  `left-at-target` are the two ends of a release it got to after the next
+ *  click, before and after it drew the held Lens at the target. `stalled` is a
+ *  release it gets to `STALL_MS` late, wherever the mouse is by then. */
+export type DragOutcome =
+  | "works"
+  | "lost"
+  | "dropped-short"
+  | "frozen"
+  | "left-at-start"
+  | "left-at-target"
+  | "stalled";
+
+const STALL_MS = 200;
 
 export type LensSimOptions = {
   account: ResearchAccount;
@@ -32,6 +46,11 @@ export type LensSimOptions = {
   multiplier: number;
   save: (lenses: readonly Lens[], map: number) => RawJson;
   drags?: DragOutcome[];
+  /** The game loses every drag of these Lenses, by slot. */
+  stuck?: number[];
+  /** What becomes of the n-th drag (from 1) that takes the Lens of `slot`, in
+   *  place of what `drags` says. */
+  outcomeOf?: (slot: number, nth: number) => DragOutcome | undefined;
   map?: number;
   auto?: "on" | "off";
   teleports?: number;
@@ -47,6 +66,10 @@ export type LensSimState = {
   multiplier: number;
   /** Lenses the game took hold of, by slot. */
   grabbed: number[];
+  /** Clicks and mouse moves on the open Research screen, but its EXIT. */
+  pointed: Point[];
+  /** Clicks that took a Lens off its place. */
+  clickedLenses: number;
   /** Lenses a drop on a full Observation pushed out. */
   pushedOut: number;
 };
@@ -57,6 +80,8 @@ export const createLensSim = (options: LensSimOptions) => {
     open: false,
     multiplier: options.multiplier,
     grabbed: [],
+    pointed: [],
+    clickedLenses: 0,
     pushedOut: 0,
   };
   const drags = [...(options.drags ?? [])];
@@ -66,6 +91,7 @@ export const createLensSim = (options: LensSimOptions) => {
   let lastMove = mouse;
   let frame = 0;
   let frozen = false;
+  let stalled: { slot: number; to: Point; until: number } | null = null;
   const base = createSim(
     {
       map: options.map ?? 251,
@@ -96,6 +122,18 @@ export const createLensSim = (options: LensSimOptions) => {
       y: 87 + 40 * Math.floor(observation / 8) + by,
     };
   };
+  /** The slot of the Lens that a press takes; -1 for none. */
+  const slotAt = (at: Point): number =>
+    state.lenses.findIndex((lens, i) => {
+      const { x, y } = middleOf(lens, i);
+      const reach =
+        17 * (placedOn(lens.observation ?? -1).length > 1 ? 0.82 : 1);
+      return Math.hypot(at.x - x, at.y - y) < reach;
+    });
+  const cornerOf = (o: number): Point => ({
+    x: 640 + 38 * (o % 8),
+    y: 37 + 40 * Math.floor(o / 8),
+  });
   const observationAt = ({ x, y }: Point): number | null => {
     const [column, row] = [
       Math.floor((x - 642) / 38),
@@ -121,6 +159,20 @@ export const createLensSim = (options: LensSimOptions) => {
       state.pushedOut++;
     }
     lens.observation = o;
+    Object.assign(lens, cornerOf(o));
+  };
+  /** The Lens lies on no Observation, drawn where it was or at the target. */
+  const lose = (
+    slot: number,
+    from: Point,
+    to: Point,
+    at: "start" | "target"
+  ) => {
+    const lens = state.lenses[slot]!;
+    const { x, y } =
+      lens.observation === null ? lens : cornerOf(lens.observation);
+    const [dx, dy] = at === "start" ? [0, 0] : [to.x - from.x, to.y - from.y];
+    Object.assign(lens, { observation: null, x: x + dx, y: y + dy });
   };
 
   const account = (lenses: Lens[]) => ({ ...options.account, lenses });
@@ -173,7 +225,7 @@ export const createLensSim = (options: LensSimOptions) => {
         }
         return perTarget(target, ({ image }) => {
           const at = image.endsWith("exit")
-            ? state.open && { x: 922, y: 53 }
+            ? state.open && { x: 922, y: EXIT_Y }
             : image.endsWith("desk_left") &&
               !state.open &&
               stepsToDesk <= 0 &&
@@ -183,6 +235,17 @@ export const createLensSim = (options: LensSimOptions) => {
       }) as typeof inner.look,
       click: async (point, o) => {
         await inner.click(point, o);
+        if (state.open && point.y !== EXIT_Y) {
+          state.pointed.push(point);
+          state.clickedLenses += slotAt(point) < 0 ? 0 : 1;
+        }
+        if (stalled !== null) {
+          drop(
+            stalled.slot,
+            base.deps.now() < stalled.until ? point : stalled.to
+          );
+          stalled = null;
+        }
         mouse = point;
         lastMove = point;
         if (
@@ -202,6 +265,9 @@ export const createLensSim = (options: LensSimOptions) => {
       },
       hover: async (point) => {
         await inner.hover(point);
+        if (state.open) {
+          state.pointed.push(point);
+        }
         if (point.x !== lastMove.x || point.y !== lastMove.y) {
           mouse = lastMove;
           lastMove = point;
@@ -210,19 +276,30 @@ export const createLensSim = (options: LensSimOptions) => {
       drag: async (from, to, o) => {
         options.onCall?.("drag", state);
         await inner.drag(from, to, o);
-        const outcome = drags.shift() ?? "works";
-        const slot = state.lenses.findIndex((lens, i) => {
-          const { x, y } = middleOf(lens, i);
-          const reach = placedOn(lens.observation ?? -1).length > 1 ? 13 : 17;
-          return Math.hypot(from.x - x, from.y - y) < reach;
-        });
+        const slot = slotAt(from);
+        const next = drags.shift() ?? "works";
+        const nth = state.grabbed.filter((one) => one === slot).length + 1;
+        const outcome = options.outcomeOf?.(slot, nth) ?? next;
         mouse = to;
-        if (outcome === "lost" || slot < 0) {
+        if (outcome === "lost" || slot < 0 || options.stuck?.includes(slot)) {
           return;
         }
         state.grabbed.push(slot);
         if (outcome === "dropped-short") {
           drop(slot, { x: 860, y: 380 });
+          return;
+        }
+        if (outcome === "left-at-start" || outcome === "left-at-target") {
+          lose(
+            slot,
+            from,
+            to,
+            outcome === "left-at-start" ? "start" : "target"
+          );
+          return;
+        }
+        if (outcome === "stalled") {
+          stalled = { slot, to, until: base.deps.now() + STALL_MS };
           return;
         }
         frozen ||= outcome === "frozen";
@@ -250,6 +327,7 @@ export const createLensSim = (options: LensSimOptions) => {
     deps,
     state,
     logs: base.logs,
+    keptFrames: base.keptFrames,
     saves: base.saves,
     memory,
     character: base.state,

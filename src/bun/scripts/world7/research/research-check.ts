@@ -12,8 +12,10 @@ import {
 import { lensSum, owned } from "../../../../shared/research/rules";
 import { OBSERVATIONS } from "../../../../shared/research/tables";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
+import type { Lens } from "../../../../types/research";
 import type { Game } from "../../../game/game";
 import type { AwayLog } from "../../_shared/away/away";
+import type { KeepFrame } from "../../_shared/frame-keeper";
 import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import { readRate } from "./lens-player";
 import type { Memories, ResearchNow } from "./research-now";
@@ -56,6 +58,7 @@ export const createResearchCheck = (
     wait: (ms: number) => Promise<void>;
     now: () => number;
     memories: Memories;
+    keepFrame: KeepFrame;
   },
   research: ResearchNow,
   {
@@ -72,9 +75,22 @@ export const createResearchCheck = (
   const { character } = research;
   const startedAt = now();
 
+  /** Every place a Lens is known to lie at: the Save can be older than the last
+   *  drag. */
+  const lying = (): Lens[] => [
+    ...research.lenses().lenses,
+    ...research.saved().lenses,
+  ];
+
   const readTotal = async (expected: number | null): Promise<Total> => {
-    const { value, short } = await readRate(deps, "total", null, expected);
+    const { value, short } = await readRate(
+      deps,
+      { line: "total", observation: null },
+      expected,
+      lying()
+    );
     if (value === null && !short) {
+      await deps.keepFrame("total-rate");
       throw new Error("the total rate on the Research screen does not read");
     }
     return value ?? "short";
@@ -106,9 +122,15 @@ export const createResearchCheck = (
       if (predicted >= MOST_DIGITS) {
         continue;
       }
-      const { value } = await readRate(deps, "insight", observation, predicted);
+      const { value } = await readRate(
+        deps,
+        { line: "insight", observation },
+        predicted,
+        lying()
+      );
       if (value === null || !agrees(value, predicted)) {
         agree = false;
+        await deps.keepFrame("insight-rate");
         log(
           "warn",
           `the Insight rate of ${OBSERVATIONS[observation]!.name}: predicted ${digits(predicted)}, read ${value === null ? "no number" : digits(value)}`
@@ -126,6 +148,9 @@ export const createResearchCheck = (
     const account = research.account();
     const level = await readLevel(game);
     const levelAgrees = level === null || level === account.level;
+    if (level !== account.level) {
+      await deps.keepFrame("level");
+    }
     if (level === null) {
       log("warn", "the Research level on screen does not read");
     } else if (!levelAgrees) {
@@ -139,6 +164,9 @@ export const createResearchCheck = (
     const hidden = missing.length > 0 ? memories.buys.hidden(character) : 0;
     const least = value.pointsLeft + (hidden ?? 0);
     const pointsAgree = points === null || hidden === null || points === least;
+    if (points === null || !pointsAgree) {
+      await deps.keepFrame("points");
+    }
     if (points === null) {
       log("warn", "the Research Points left on screen do not read");
     } else if (!pointsAgree) {
@@ -164,9 +192,10 @@ export const createResearchCheck = (
     } else if (predicted === null) {
       log(
         "info",
-        `the total rate reads ${digits(total)}, and no earlier Run says what it should be`
+        `the total rate reads ${digits(total)}, and no earlier Run says what it should be: ${memories.lenses.whyNoRate(character)}`
       );
     } else if (!rateAgrees) {
+      await deps.keepFrame("total-rate");
       log(
         "warn",
         `the total rate: predicted ${digits(predicted)}, read ${digits(total)}`
@@ -209,7 +238,12 @@ export const createResearchCheck = (
       .filter(({ sum }) => sum > 0)
       .sort((a, b) => b.sum - a.sum);
     for (const { observation, sum } of panels) {
-      const { value } = await readRate(deps, "research", observation, null);
+      const { value } = await readRate(
+        deps,
+        { line: "research", observation },
+        null,
+        lying()
+      );
       if (value !== null && value > 0) {
         return value / sum;
       }
