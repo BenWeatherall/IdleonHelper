@@ -160,4 +160,4 @@ The bag, Storage and the way to the ledge and back were read or gone live on 202
 
 - After the chest the game often closes the opponents too, by where the character stands. Endless then opens Summoning again.
 
-Live on 2026-12-29 one Endless match was begun, won and its chest opened, with no input sent twice. The Script then stopped, as it took the closed opponents for a fault; that was put right after, and Summoning opened again from there with one click. Several matches in a row and a loss are tested on the simulator only.
+Live on 2026-12-29 one Endless match was begun, won and its chest opened, with no input sent twice. The Script then stopped, as it took the closed opponents for a fault; that was put right after, and Summoning opened again from there with one click. Later that day two matches in a row were won with that fix, from the open opponents: 23 inputs, and between the matches Summoning was opened again with one click in 0.4 s. A loss is tested on the simulator only.
