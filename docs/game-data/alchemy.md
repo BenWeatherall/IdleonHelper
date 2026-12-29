@@ -5,7 +5,7 @@ The Brewing tab of World 2 Alchemy by the game's own state (ADR 0080), read from
 ## Sources
 
 - **N.js**: the installed game's code, read 2026-12-29.
-- **Live**: read on 2026-12-29 with Alchemy closed: levels, names, pages and places. Then with it open: all 11 bubbles of the page were opened by the data, each cauldron turned to its page. Every bubble was seen within 6 px of its place, and UPGRADE within 4 px. No level was bought yet.
+- **Live**: read on 2026-12-29 with Alchemy closed: levels, names, pages and places. Then with it open: all 11 bubbles of the page were opened by the data, each cauldron turned to its page. Every bubble was seen within 6 px of its place, and UPGRADE within 4 px. Then three clicks on UPGRADE, 10 ms apart, took Grind Time from 30,075 to 30,079. Liquid 1 fell by 3106 and liquid 2 by 3056, two times the cost of a level by the formula below, so one click was lost.
 - **Art**: the game's own pictures of all 140 bubbles, compared with the app's 11 images on 2026-12-29. Each image fits one picture of its cauldron far better than any other, by 0.82 to 1.00 against 0.68 at most. The 0.82 was Warriors Rule: its image held parts of the wall behind the bubble and was not found live. It was cut anew from inside the bubble, and is now seen at 1.00.
 
 ## Fields
@@ -38,9 +38,11 @@ In the game's own 960x540; a Frame has them 32 lower. By N.js.
 - UPGRADE: x 254 to 334 and y 160 to 205 from the corner of the panel, when the mouse is let go. It takes a level when all costs are there, or more with the bonus for double levels. Held for 30 ticks, it goes on by itself.
 - **x 600 to 686 and y 12 to 55, with a bubble's panel open, pays with atom particles.** The helper never clicks there.
 
+The game keeps one mark for "the mouse was let go" and looks at it once a frame, so two clicks within a frame count as one. 48 of 48 clicks on an arrow landed at 10 ms each, so a frame is shorter than that as a rule. After an upgrade the game counts all items and draws the panel anew, which probably makes the frame longer (`guess`). The helper clicks UPGRADE once in 40 ms since then; how many of those land was not measured.
+
 ## What a level costs
 
-By N.js; not checked against the panel.
+By N.js. The liquids of Grind Time cost just that live; the other items were not checked.
 
 - A liquid: `AlchemyDescription[c][i][11 + k]` + floor(level / 20).
 - Any other item but `Bits`: a cost that grows with the level, cut by several bonuses, and never over 1,000,000,000.

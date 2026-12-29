@@ -22,7 +22,9 @@ import {
 } from "./alchemy-upgrade-constants";
 import { nameInGame } from "./bubble-names";
 
-const CLICKS = getClickOptionsFromPreset("16x");
+/** One click in 40 ms. The game takes one a frame, and its frame is longer after
+ *  an upgrade: at 10 ms it took two of three. */
+const CLICKS = getClickOptionsFromPreset("4x");
 /** Few enough that a stop is soon, and each lot is read back. */
 const LOT = 20;
 /** Lots in a row that give no level before it is taken as not payable. */
