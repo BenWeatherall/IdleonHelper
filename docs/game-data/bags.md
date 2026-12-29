@@ -5,7 +5,7 @@ The bag of the character in play and the Storage chest, by the game's own state 
 ## Sources
 
 - **N.js**: the installed game's code, read 2026-12-29.
-- **Live**: read on 2026-12-29 with the bag and Storage closed. No item was moved. Later that day all coins of the character were deposited: `Money` went to 0 and `MoneyBANK` rose by as much.
+- **Live**: read on 2026-12-29 with the bag and Storage closed. No item was moved. Later that day all coins of the character were deposited: `Money` went to 0 and `MoneyBANK` rose by as much. Then one `Timecandy1` was used by a hold of 300 ms, with `AFKtarget` a monster; in the World 3 town, with `AFKtarget` "Nothing", six holds used none. Deposit All emptied 7 slots, 6 onto their own stacks and one into the only empty slot, and left 3 locked slots.
 
 ## Fields
 
