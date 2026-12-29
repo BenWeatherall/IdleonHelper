@@ -11,7 +11,6 @@ import {
   queueEngine,
 } from "./queue/index";
 import { saveHolder } from "./save/save-holder";
-import { weeklyBattleFetch } from "./scripts/index";
 import { constructionCycles } from "./scripts/world3/construction/app-cycles";
 import { pastSessions } from "./scripts/world3/construction/past-cycles";
 import { researchCycles } from "./scripts/world7/research/app-cycles";
@@ -60,10 +59,6 @@ export const createAppRpc = () =>
           queueBlock.goOnWithAnyone();
         },
         freezeRestartSwitch: ({ on }) => gameRestart.setSwitch(on),
-        weeklyBattleFetch: async () => {
-          logger.log("RPC: weeklyBattleFetch");
-          return await weeklyBattleFetch();
-        },
         logsGet: () => getLogs(),
         scriptConfigsPublish: ({ scriptId, args }) => {
           const current = getState("scriptConfigs");

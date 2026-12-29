@@ -3,15 +3,16 @@
 import { describe, expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
 import {
+  ACTIONS,
+  LIVE_SETUP,
+  LIVE_STATE,
+} from "@/shared/weekly-battle/testing/live-battle";
+import {
   type RawWeeklyBattle,
   READ_WEEKLY_BATTLE,
   weeklyBattleOf,
 } from "./weekly-battle";
 
-/** The kinds of the 22 choices, by the game's own list. */
-const KINDS = [
-  0, 1, 1, 2, 0, 1, 0, 0, 2, 0, 1, 0, 1, 1, 2, 0, 1, 2, 2, 0, 0, 1,
-];
 /** As the live game had it on 2026-12-29. */
 const CHOICES = [
   [6, 17, 15],
@@ -53,6 +54,7 @@ const read = ({
   const script = {
     _GenINFO: Object.assign([], {
       28: turn,
+      37: 17,
       29: left,
       33: sliding,
       38: Array.from({ length: 15 }, () => String(task)),
@@ -70,15 +72,17 @@ const read = ({
           MenuType2: menu[1],
           GetPlayersUsernames: names,
           UserInfo: [names[playing]],
-          WeeklyBoss: { h: { d_16: -1, UI_d: 1, set0: 4, ...counts } },
+          WeeklyBoss: {
+            h: { d_1: -1, d_11: -1, d_16: -1, UI_d: 1, set0: 4, ...counts },
+          },
           CustomLists: {
             h: {
-              WeeklyACTION: KINDS.map((kind) => [
+              WeeklyACTION: ACTIONS.map(({ kind }) => [
                 "text",
                 "1",
                 "1",
                 "none",
-                String(kind),
+                String(["attack", "buff", "misc"].indexOf(kind)),
               ]),
             },
           },
@@ -87,6 +91,7 @@ const read = ({
             186: damage,
             187: beaten,
             188: 53,
+            189: beaten,
             190: isResetUsed,
           }),
           PixelHelperActor: Object.assign([], {
@@ -116,14 +121,16 @@ test("a battle at its fourth character", () => {
     isNew: false,
     needsCharacter: false,
     choices: [
-      { kind: "buff", isBlocked: false, leadsTo: 4, at: { x: 613, y: 337 } },
-      { kind: "buff", isBlocked: false, leadsTo: 4, at: { x: 613, y: 398 } },
-      { kind: "attack", isBlocked: false, leadsTo: 4, at: { x: 613, y: 459 } },
+      { kind: "buff", isBlocked: false, at: { x: 613, y: 337 } },
+      { kind: "buff", isBlocked: false, at: { x: 613, y: 398 } },
+      { kind: "attack", isBlocked: false, at: { x: 613, y: 459 } },
     ],
     skipAt: { x: 637, y: 133 },
     reset: { isUsed: false, at: { x: 613, y: 337 } },
     beaten: 2,
     trophies: 53,
+    boss: null,
+    rules: null,
     marks: expect.any(String),
   });
   expect(json).not.toContain("Someone");
@@ -171,33 +178,79 @@ test("some tasks need the character whose turn it is", () => {
   expect(read({ task: 22, playing: 3 }).battle?.needsCharacter).toBe(false);
 });
 
-describe("the turn after a choice", () => {
-  const after = (choice: number, counts: Record<string, number>, turn = 5) =>
-    read({
-      turn,
-      counts,
-      choices: Array.from({ length: 15 }, () => [choice, 0, 0]),
-    }).battle?.choices[0]?.leadsTo;
-
-  test("the next character", () => {
-    expect(after(0, { l: 9, m: 9, p: 9 })).toBe(6);
-    expect(after(15, { l: 2 })).toBe(6);
-    expect(after(17, { n: 1 })).toBe(6);
-    expect(after(0, {}, 10)).toBe(11);
+describe("the battle for the planner", () => {
+  /** Characters with the same of everything that a task may look at. */
+  const withTask = (task: number, held: object, change = {}) => {
+    const names = ["Someone0", "Someone1"];
+    return read({
+      turn: 0,
+      characters: 2,
+      task,
+      change: {
+        PlayerDATABASE: {
+          h: Object.fromEntries(names.map((name) => [name, { h: held }])),
+        },
+        ...change,
+      },
+    }).battle?.rules;
+  };
+  const lists = (task: number, half: number, maps = {}) => ({
+    CustomLists: {
+      h: {
+        WeeklyBOSS: [["Some_Boss", "2", "3", "18", "200", "2.6"]],
+        WeeklyACTION: ACTIONS.map(({ kind, exponent, factor, adds }) => [
+          "text",
+          String(exponent),
+          String(factor),
+          adds,
+          String(["attack", "buff", "misc"].indexOf(kind)),
+        ]),
+        WeeklyTASK: Object.assign([], { [task]: ["text", String(half)] }),
+        MapDetails: maps,
+      },
+    },
   });
 
-  test("rewinds", () => {
-    expect(after(15, { l: 3 })).toBe(4);
-    expect(after(16, { m: 3 })).toBe(4);
-    expect(after(17, { n: 2 })).toBe(0);
-    expect(after(20, { p: 9 })).toBe(0);
-    expect(after(21, { q: 9 })).toBe(0);
+  test("the live battle, whole", () => {
+    const levels = LIVE_SETUP.powers.map((power) =>
+      // Each level that gives this power with 50 as its half.
+      ({ h: { Lv0: [0, 0, 0, (50 * power) / (1 - power)] } })
+    );
+    const names = levels.map((_, i) => `Someone${i}`);
+    const { battle, json } = read({
+      choices: LIVE_SETUP.choices.map((row) => [...row]),
+      change: {
+        ...lists(2, 50),
+        PlayerDATABASE: {
+          h: Object.fromEntries(names.map((name, i) => [name, levels[i]])),
+        },
+      },
+    });
+    expect(battle?.boss).toBe("Some Boss");
+    expect(battle?.rules?.state).toEqual(LIVE_STATE);
+    const { powers, ...rest } = battle!.rules!.setup;
+    const { powers: expected, ...others } = LIVE_SETUP;
+    expect(rest).toEqual(others);
+    powers.forEach((power, i) => expect(power).toBeCloseTo(expected[i]!, 12));
+    expect(json).not.toContain("Someone");
   });
 
-  test("the last character with an extra turn", () => {
-    expect(after(0, { o: 1 }, 10)).toBe(10);
-    expect(after(18, {}, 10)).toBe(10);
-    expect(after(18, {}, 9)).toBe(10);
+  test("a skill level, and the digits of the kills on a map", () => {
+    const Lv0 = Array.from({ length: 25 }, (_, i) => i * 10);
+    expect(withTask(24, { Lv0 }, lists(24, 80))?.setup.powers).toEqual([
+      0.5, 0.5,
+    ]);
+    // 250000 to kill and 82 left: 249918, which has six digits.
+    const left = { KillsLeft2Advance: Object.assign([], { 116: [82] }) };
+    const maps = Object.assign([], { 116: [["250000"]] });
+    expect(withTask(20, left, lists(20, 6, maps))?.setup.powers).toEqual([
+      0.5, 0.5,
+    ]);
+  });
+
+  test("null for the carry capacity, which only the game adds up", () => {
+    const Lv0 = Array.from({ length: 25 }, () => 100);
+    expect(withTask(15, { Lv0 }, lists(15, 10_000))).toBeNull();
   });
 });
 

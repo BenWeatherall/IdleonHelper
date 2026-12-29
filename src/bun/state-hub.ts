@@ -13,10 +13,7 @@ const state: AppState = {
     status: "connecting",
     error: null,
   },
-  weeklyBattle: {
-    data: null,
-    fetchedAt: null,
-  },
+  weeklyBattle: null,
   bossFarmer: {
     iteration: 0,
     total: 0,

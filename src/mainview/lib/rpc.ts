@@ -6,7 +6,7 @@ import type { AppState, ScriptMap } from "@/types/scripts";
 // rpc.request.<name>(params, { maxRequestTime }) and rpc.send.<name>(payload).
 export const rpc = Electroview.defineRPC<AppRPC>({
   // Electrobun's 1 s default is too tight for a busy main process. Long calls
-  // (the solver, sign-in, the weekly-battle fetch) pass their own bound.
+  // (the solver, sign-in) pass their own bound.
   maxRequestTime: 10_000,
   handlers: { requests: {}, messages: {} },
 });

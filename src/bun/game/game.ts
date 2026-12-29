@@ -3,6 +3,7 @@
 // implements this one interface. A Game is bound to
 // a Run, so no call takes a cancellation token.
 
+import type { BattleSetup, BattleState } from "@/shared/weekly-battle/rules";
 import type { HsvColor } from "../../types/hsv";
 
 export type Hsv = HsvColor;
@@ -449,8 +450,6 @@ export type LiveWeeklyBattle = {
     kind: "attack" | "buff" | "misc";
     /** An earlier choice shut this kind for the turn. */
     isBlocked: boolean;
-    /** The turn after this choice. */
-    leadsTo: number;
     /** The middle of its SELECT button on the Frame. */
     at: Point;
   }[];
@@ -462,6 +461,10 @@ export type LiveWeeklyBattle = {
   /** Difficulties beaten in this battle, the skulls. */
   beaten: number;
   trophies: number;
+  /** This week's boss. */
+  boss: string | null;
+  /** The whole battle for the planner; null when it cannot be read whole. */
+  rules: { setup: BattleSetup; state: BattleState } | null;
   /** Changes with every pick, skip and reset. */
   marks: string;
 };

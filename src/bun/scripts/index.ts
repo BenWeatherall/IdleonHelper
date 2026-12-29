@@ -17,9 +17,3 @@ export const allScripts: ScriptDescriptor[] = [
 
 // Re-export navigation for scripts that use it
 export { navigation } from "./game-nav/index";
-// Re-export non-script functions that handlers still needs
-export {
-  weeklyBattleFetch,
-  weeklyBattleGet,
-  weeklyBattleOnChange,
-} from "./world2/index";

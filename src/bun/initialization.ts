@@ -5,7 +5,6 @@ import {
   initializeBackend,
   onStatusChange,
 } from "./backend/index";
-import { weeklyBattleFetch } from "./scripts/index";
 import { setState } from "./state-hub";
 import { initTranscriptSink, logger, pruneOldTranscripts } from "./utils/index";
 
@@ -30,14 +29,6 @@ export const initializeApp = (): void => {
     .catch((error) => {
       logger.error(`Application initialization failed: ${errorMessage(error)}`);
     });
-
-  setTimeout(() => {
-    weeklyBattleFetch().catch((error) => {
-      logger.error(
-        `Failed to fetch weekly battle data on launch: ${errorMessage(error)}`
-      );
-    });
-  });
 };
 
 /** Re-sends the backend status once the view has loaded. */

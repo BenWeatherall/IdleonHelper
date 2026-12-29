@@ -1,110 +1,66 @@
-import { useState } from "react";
-import {
-  Alert,
-  Block,
-  BlockActions,
-  PageHead,
-  RunBtn,
-  SmBtn,
-} from "@/components/terminal";
+import { Block, BlockActions, PageHead, RunBtn } from "@/components/terminal";
 import { useMainState } from "@/hooks/use-main-state.ts";
-import { rpc } from "@/lib/rpc";
+import type { WeeklyBattlePlan } from "@/types/scripts";
 
-const formatDate = (iso: string): string =>
-  new Date(iso).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+const headline = ({ end, isAfterReset, trophies }: WeeklyBattlePlan) =>
+  end === null
+    ? "no more trophies to win today"
+    : `${isAfterReset ? "after today's reset: " : ""}+${end.trophies - trophies} trophies, ${end.beaten} of 5 difficulties beaten`;
 
 const WeeklyBattle = () => {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const weeklyBattle = useMainState("weeklyBattle");
-  const data = weeklyBattle?.data ?? null;
-
-  const handleFetch = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      await rpc.request.weeklyBattleFetch(undefined, {
-        maxRequestTime: 60_000,
-      });
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to fetch weekly battle data"
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+  const plan = useMainState("weeklyBattle");
 
   return (
     <>
-      <PageHead
-        actions={
-          <SmBtn disabled={loading} onClick={handleFetch}>
-            {loading ? "…fetching" : "↻ refetch"}
-          </SmBtn>
-        }
-        path="world-2 / weekly-battle"
-        title="weekly-battle"
-      />
-      {error && <Alert tone="danger">{error}</Alert>}
-      <Block tag="data" title="current-battle">
-        {data ? (
-          <div className="flex items-center justify-between font-mono text-[11px]">
-            <span className="text-[13px] font-medium text-foreground">
-              {data.info.bossName}
-            </span>
-            <span className="text-text-dim">
-              {formatDate(data.info.dateFrom)} → {formatDate(data.info.dateTo)}
-            </span>
+      <PageHead path="world-2 / weekly-battle" title="weekly-battle" />
+      <Block
+        note="reads the battle from the game and works out the picks with the most trophies. clicks nothing."
+        tag="data"
+        title="best-picks"
+      >
+        {plan ? (
+          <div className="flex flex-col gap-2 font-mono text-[11px]">
+            <div className="flex items-center justify-between">
+              <span className="text-[13px] font-medium text-foreground">
+                {plan.boss}
+              </span>
+              <span className="text-text-dim">
+                read at {new Date(plan.at).toLocaleTimeString()}
+              </span>
+            </div>
+            <div className="text-text-dim">
+              {plan.character > plan.characters
+                ? "battle over"
+                : `character ${plan.character} of ${plan.characters} is next`}
+              {`, ${plan.beaten} difficulties beaten, ${plan.trophies} trophies`}
+            </div>
+            <div className="text-foreground">{headline(plan)}</div>
+            <div className="text-[10px] leading-[1.6] text-text-muted">
+              {plan.picks.map(({ character, choice, kind }, index) => (
+                <div key={`${index}-${character}`}>
+                  › character {character}: choice {choice} ({kind})
+                </div>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="font-mono text-[11px] text-text-muted">
-            no data yet — click refetch
+            not read yet
           </div>
         )}
+        <BlockActions>
+          <RunBtn label="find best picks" scriptId="world2.weeklyBattle.plan" />
+        </BlockActions>
       </Block>
-      {data?.info.steps && data.info.steps.length > 0 && (
-        <div className="grid grid-cols-2 gap-2">
-          {data.info.steps.map((step, index) => {
-            const isSkulls = step.stepName.toLowerCase().includes("skull");
-            const label = isSkulls ? "start skulls" : "start trophy";
-            return (
-              <Block
-                note="opens the battle from wherever you are, which may use a teleport. starts from the first character: a battle that is over is reset first, once a day, and one that has begun is left alone."
-                key={`${index}-${step.stepName}`}
-                tag="script"
-                title={`${step.stepName
-                  .toLowerCase()
-                  .replaceAll(" ", "-")}-run`}
-              >
-                <div className="font-mono text-[10px] leading-[1.6] text-text-muted">
-                  {step.rawSteps && step.rawSteps.length > 0 ? (
-                    step.rawSteps.map((rawStep, stepIndex) => (
-                      <div key={`${stepIndex}-${rawStep}`}>› {rawStep}</div>
-                    ))
-                  ) : (
-                    <div>no steps available</div>
-                  )}
-                </div>
-                <BlockActions>
-                  <RunBtn
-                    getArgs={() => [step.steps]}
-                    disabled={step.steps.length === 0}
-                    label={label}
-                    scriptId="world2.weeklyBattle.run"
-                  />
-                </BlockActions>
-              </Block>
-            );
-          })}
-        </div>
-      )}
+      <Block
+        note="opens the battle from wherever you are, which may use a teleport, and makes the best picks from where it stands to its end. then it uses today's reset, if that gives more trophies, and plays again. picks cannot be taken back."
+        tag="script"
+        title="play-for-trophies"
+      >
+        <BlockActions>
+          <RunBtn label="start" scriptId="world2.weeklyBattle.run" />
+        </BlockActions>
+      </Block>
     </>
   );
 };

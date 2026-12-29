@@ -1,6 +1,1 @@
-export {
-  default,
-  weeklyBattleFetch,
-  weeklyBattleGet,
-  weeklyBattleOnChange,
-} from "./weekly-battle";
+export { weeklyBattlePlan, weeklyBattleRun } from "./weekly-battle";

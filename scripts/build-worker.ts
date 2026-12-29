@@ -4,7 +4,7 @@
 //
 // Electrobun bundles one Bun entrypoint, and Bun does not follow
 // `new Worker(path)`, so the workers (the planning of Construction, the
-// Sushi Station, Research and Minehead, the Local save's reader) are
+// Sushi Station, Research, Minehead and the Weekly Battle, the Local save's reader) are
 // bundled here into out/workers/. build.copy ships them to Resources/app/workers/,
 // where their orchestrators load them from.
 
@@ -18,6 +18,7 @@ const result = await Bun.build({
     path.join(root, "src/bun/workers/sushi-planning.worker.ts"),
     path.join(root, "src/bun/workers/research-planning.worker.ts"),
     path.join(root, "src/bun/workers/minehead-planning.worker.ts"),
+    path.join(root, "src/bun/workers/weekly-battle-planning.worker.ts"),
     path.join(root, "src/bun/workers/local-save.worker.ts"),
   ],
   outdir: path.join(root, "out/workers"),

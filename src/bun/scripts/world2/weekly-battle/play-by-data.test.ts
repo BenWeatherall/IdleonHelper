@@ -1,6 +1,15 @@
 // The battle on a stand-in that takes clicks as the game's code does.
 
 import { describe, expect, test } from "bun:test";
+import { planBattle } from "@/shared/weekly-battle/planner";
+import {
+  type BattleSetup,
+  type Counts,
+  isBlocked as isKindBlocked,
+  pick,
+} from "@/shared/weekly-battle/rules";
+import { ACTIONS } from "@/shared/weekly-battle/testing/live-battle";
+import type { WeeklyBattlePlan } from "@/types/scripts";
 import type { Game, LiveWeeklyBattle, Point } from "../../../game/game";
 import {
   type RawWeeklyBattle,
@@ -8,9 +17,8 @@ import {
 } from "../../../game/weekly-battle";
 import { playByData } from "./play-by-data";
 
-const KINDS = [
-  0, 1, 1, 2, 0, 1, 0, 0, 2, 0, 1, 0, 1, 1, 2, 0, 1, 2, 2, 0, 0, 1,
-];
+const KINDS = ACTIONS.map(({ kind }) => kind);
+const NUMBERS = { attack: 0, buff: 1, misc: 2 } as const;
 const TITLE_BAR = 32;
 
 type Options = {
@@ -32,6 +40,12 @@ type Options = {
   silentAfter?: number;
   closedAfter?: number;
   task?: number;
+  boss?: { health: number; growth: number };
+  /** Most difficulties beaten this week. */
+  best?: number;
+  /** The game does something else than the rules say. */
+  dealsMore?: number;
+  cannotPlan?: boolean;
 };
 
 const createSim = (options: Options = {}) => {
@@ -45,17 +59,21 @@ const createSim = (options: Options = {}) => {
   const characters = choices.length;
   const left = options.left ?? 275;
   let turn = options.turn ?? 0;
-  let counts: Record<string, number> = { ...options.counts };
+  let counts: Counts = { ...options.counts };
   let isResetUsed = options.isResetUsed ?? false;
   let damage = 0;
+  let beaten = 0;
+  let best = options.best ?? 0;
+  let trophies = 0;
   const did: string[] = [];
-  const add = (name: string, by = 1) => {
-    counts[name] = (counts[name] ?? 0) + by;
+  const isBlocked = (choice: number) => isKindBlocked(KINDS[choice]!, counts);
+  const setup: BattleSetup = {
+    boss: options.boss ?? { health: 1000, growth: 2 },
+    actions: ACTIONS,
+    choices,
+    powers: choices.map(() => 0.5),
+    moreTrophies: 0,
   };
-  const count = (name: string) => counts[name] ?? 0;
-  const isBlocked = (choice: number) =>
-    (KINDS[choice] === 0 && count("f") >= 1) ||
-    (KINDS[choice] === 1 && count("h") >= 1);
 
   /** The game's own rules (N.js), in its 960x540. */
   const take = ({ x: atX, y: atY }: Point) => {
@@ -72,6 +90,7 @@ const createSim = (options: Options = {}) => {
         isResetUsed = true;
         turn = 0;
         damage = 0;
+        beaten = 0;
         counts = {};
         did.push("reset");
       }
@@ -90,49 +109,13 @@ const createSim = (options: Options = {}) => {
     if (row === undefined || isBlocked(choices[turn]![row]!)) {
       return;
     }
-    const choice = choices[turn]![row]!;
-    const kind = KINDS[choice];
     did.push(`${turn}:${row + 1}`);
-    counts.f = Math.max(0, count("f") - 1);
-    counts.h = Math.max(0, count("h") - 1);
-    damage += kind === 0 ? 100 : 0;
-    if (choice === 7) {
-      add("f");
-    } else if (choice === 9) {
-      add("f", 2);
-    } else if (choice === 10) {
-      add("h");
-    } else if (choice === 18) {
-      add("o");
-    }
-    let isRewound = true;
-    if (choice === 15 && count("l") >= 3) {
-      turn -= 2;
-      counts.l = 0;
-    } else if (choice === 16 && count("m") >= 3) {
-      turn -= 2;
-      counts.m = 0;
-    } else if (choice === 17 && count("n") >= 2) {
-      turn = -1;
-      counts.n = -100;
-    } else if (choice === 20 && count("p") >= 9) {
-      turn = -1;
-      counts.p = -100;
-    } else if (choice === 21 && count("q") >= 9) {
-      turn = -1;
-      counts.q = -100;
-    } else if (turn === characters - 1 && count("o") > 0.5) {
-      turn--;
-      add("o", -1);
-    } else {
-      isRewound = false;
-    }
-    if (!isRewound) {
-      for (const name of [["l", "p"], ["m", "q"], ["n"]][kind!]!) {
-        add(name);
-      }
-    }
-    turn = Math.max(0, turn + 1);
+    ({ turn, damage, beaten, best, trophies, counts } = pick(
+      setup,
+      { turn, damage, beaten, best, trophies, counts },
+      row
+    ));
+    damage += options.dealsMore ?? 0;
   };
 
   const raw = (): RawWeeklyBattle => ({
@@ -145,15 +128,26 @@ const createSim = (options: Options = {}) => {
     shownTurn: turn,
     turn,
     damage,
-    beaten: 0,
-    trophies: 0,
+    beaten,
+    best,
+    trophies,
     isResetUsed: isResetUsed ? 1 : 0,
     characters,
     playing: 0,
     task: options.task ?? 2,
     choices: choices[turn] ?? null,
-    kinds: choices[turn]?.map((choice) => KINDS[choice]!) ?? null,
+    kinds: choices[turn]?.map((choice) => NUMBERS[KINDS[choice]!]) ?? null,
     counts,
+    boss: "Some_Boss",
+    bossHealth: setup.boss.health,
+    bossGrowth: setup.boss.growth,
+    clouds: 0,
+    actions: ACTIONS.map(({ kind, ...rest }) => ({
+      ...rest,
+      kind: NUMBERS[kind],
+    })),
+    allChoices: choices,
+    powers: options.cannotPlan ? null : [...setup.powers],
   });
   const read = (): LiveWeeklyBattle | null =>
     clicks >= (options.silentAfter ?? 1e9) ? null : weeklyBattleOf(raw());
@@ -206,63 +200,92 @@ const createSim = (options: Options = {}) => {
   };
 };
 
-const play = async (steps: number[], options?: Options) => {
+/** Plays the given choices, 1 to 3, in turn; without them, the best ones. */
+const play = async (steps: number[] | null, options?: Options) => {
   const sim = createSim(options);
-  const error = await playByData(sim.deps, steps).then(
+  const plans: WeeklyBattlePlan[] = [];
+  const left = steps === null ? null : [...steps];
+  const error = await playByData(sim.deps, {
+    plan: async (setup, state) => {
+      const best = planBattle(setup, state);
+      return left === null
+        ? best
+        : { ...best, rows: left.splice(0).map((step) => step - 1) };
+    },
+    onPlan: (plan) => plans.push(plan),
+  }).then(
     () => null,
     (e: Error) => e.message
   );
-  return { did: sim.did, clicks: sim.clicks(), error };
+  return { did: sim.did, clicks: sim.clicks(), error, plans };
 };
+/** Nothing is left to win after a reset. */
+const ALL_WON = { best: 5 };
 
 describe("the Weekly Battle by the game's own state", () => {
-  test("a new battle: each step in its turn", async () => {
-    expect(await play([1, 2, 3])).toEqual({
-      did: ["0:1", "1:2", "2:3"],
-      clicks: 3,
-      error: null,
-    });
-  });
-
-  test("one that is over is reset first", async () => {
-    const { did, error } = await play([2, 1, 3], { turn: 3, counts: { l: 3 } });
+  test("a new battle: each pick in its turn", async () => {
+    const { did, clicks, error } = await play([1, 2, 3], ALL_WON);
     expect(error).toBeNull();
-    expect(did).toEqual(["reset", "0:2", "1:1", "2:3"]);
+    expect(did).toEqual(["0:1", "1:2", "2:3"]);
+    expect(clicks).toBe(3);
   });
 
-  test("over with the reset used: nothing is sent", async () => {
-    expect(await play([1], { turn: 3, isResetUsed: true })).toEqual({
-      did: [],
-      clicks: 0,
-      error: null,
+  test("one that has begun is played on from where it is", async () => {
+    const { did, error, plans } = await play([2, 3], {
+      ...ALL_WON,
+      turn: 1,
+      counts: { l: 1, p: 1 },
+    });
+    expect(error).toBeNull();
+    expect(did).toEqual(["1:2", "2:3"]);
+    expect(plans[0]).toMatchObject({
+      boss: "Some Boss",
+      character: 2,
+      characters: 3,
+      isAfterReset: false,
+      picks: [
+        { character: 2, choice: 2, kind: "attack" },
+        { character: 3, choice: 3, kind: "attack" },
+      ],
     });
   });
 
-  test.each([
-    ["at another character", { turn: 1, counts: { l: 1 } }],
-    ["rewound to the first", { turn: 0, counts: { n: -100 } }],
-  ])("begun already, %s: nothing is sent", async (_, options) => {
-    const { clicks, error } = await play([1, 2, 3], options);
-    expect(error).toContain("begun already");
-    expect(clicks).toBe(0);
+  test("over: the reset, and a battle more, when that gives trophies", async () => {
+    const { did, error, plans } = await play(null, {
+      turn: 3,
+      boss: { health: 1, growth: 1 },
+    });
+    expect(error).toBeNull();
+    expect(did[0]).toBe("reset");
+    expect(did).toHaveLength(4);
+    expect(plans[0]?.isAfterReset).toBe(true);
+    // Six trophies for the first difficulty, up to eight for the last.
+    expect(plans[0]?.end).toEqual({ beaten: 5, trophies: 35 });
+    expect(plans.at(-1)).toMatchObject({ trophies: 35, picks: [], end: null });
   });
 
-  test("no steps, or a wrong one: nothing is sent", async () => {
-    for (const steps of [[], [1, 4]]) {
-      const { clicks, error } = await play(steps, { turn: 3 });
-      expect(error).not.toBeNull();
+  test("over with nothing more to win: the reset is kept", async () => {
+    for (const options of [{ isResetUsed: true }, ALL_WON]) {
+      const { did, clicks, error, plans } = await play(null, {
+        turn: 3,
+        ...options,
+      });
+      expect(error).toBeNull();
+      expect(did).toEqual([]);
       expect(clicks).toBe(0);
+      expect(plans).toHaveLength(1);
+      expect(plans[0]?.end).toBeNull();
     }
   });
 
   test("lost clicks are sent again, and no pick is made twice", async () => {
     const { did, clicks, error } = await play([1, 2, 3], {
-      turn: 3,
-      loses: [1, 2, 4, 6],
+      ...ALL_WON,
+      loses: [1, 3, 5],
     });
     expect(error).toBeNull();
-    expect(did).toEqual(["reset", "0:1", "1:2", "2:3"]);
-    expect(clicks).toBe(8);
+    expect(did).toEqual(["0:1", "1:2", "2:3"]);
+    expect(clicks).toBe(6);
   });
 
   test("a click that is lost three times stops it", async () => {
@@ -273,39 +296,20 @@ describe("the Weekly Battle by the game's own state", () => {
 
   test("a click that counts twice stops it", async () => {
     const { did, error } = await play([1, 2, 3], { doubles: [1] });
-    expect(error).toContain("the turn of character 3, not 2");
+    expect(error).toContain("not as the plan has it");
     expect(did).toEqual(["0:1", "1:1"]);
   });
 
-  test("steps over after the last character are never clicked: that is the reset", async () => {
-    const { did, error } = await play([1, 2, 3, 1, 1]);
-    expect(error).toBeNull();
-    expect(did).toEqual(["0:1", "1:2", "2:3"]);
+  test("a pick that does something else than planned stops it", async () => {
+    const { did, error } = await play([1, 2, 3], { dealsMore: 1 });
+    expect(error).toContain("not as the plan has it");
+    expect(did).toEqual(["0:1"]);
   });
 
-  test("fewer steps than characters", async () => {
-    expect((await play([1])).did).toEqual(["0:1"]);
-  });
-
-  test("follows a rewind and an extra turn", async () => {
-    const rewind = await play([1, 1, 1, 1, 2, 1], {
-      choices: [
-        [0, 1, 3],
-        [0, 1, 3],
-        [0, 1, 3],
-        [15, 1, 3],
-      ],
-    });
-    expect(rewind.error).toBeNull();
-    expect(rewind.did).toEqual(["0:1", "1:1", "2:1", "3:1", "2:2", "3:1"]);
-    const extra = await play([1, 2, 3], {
-      choices: [
-        [18, 1, 3],
-        [0, 1, 3],
-      ],
-    });
-    expect(extra.error).toBeNull();
-    expect(extra.did).toEqual(["0:1", "1:2", "1:3"]);
+  test("a battle that cannot be planned: nothing is sent", async () => {
+    const { clicks, error } = await play(null, { cannotPlan: true });
+    expect(error).toContain("against Some Boss cannot be worked out");
+    expect(clicks).toBe(0);
   });
 
   test("a blocked choice stops it before the click", async () => {
@@ -315,13 +319,14 @@ describe("the Weekly Battle by the game's own state", () => {
         [0, 1, 3],
       ],
     });
-    expect(error).toContain("Choice 1 is blocked for character 2");
+    expect(error).toContain("character 2 is blocked");
     expect(did).toEqual(["0:1"]);
     expect(clicks).toBe(1);
   });
 
   test("passes a turn on when all three are blocked", async () => {
-    const { did, error } = await play([1, 1, 2], {
+    const { did, error, plans } = await play([1, 1, 2], {
+      ...ALL_WON,
       choices: [
         [7, 1, 3],
         [10, 1, 3],
@@ -331,10 +336,17 @@ describe("the Weekly Battle by the game's own state", () => {
     });
     expect(error).toBeNull();
     expect(did).toEqual(["0:1", "1:1", "skip", "3:2"]);
+    expect(plans[0]?.picks.map(({ character }) => character)).toEqual([
+      1, 2, 4,
+    ]);
   });
 
   test("the buttons are moved, and it waits for the slide", async () => {
-    const { did, error } = await play([1, 2, 3], { left: 412, slidesFor: 550 });
+    const { did, error } = await play([1, 2, 3], {
+      ...ALL_WON,
+      left: 412,
+      slidesFor: 550,
+    });
     expect(error).toBeNull();
     expect(did).toEqual(["0:1", "1:2", "2:3"]);
   });

@@ -51,7 +51,7 @@ export const Block = ({
         // Without a note, give the body the leftover height so `BlockActions`
         // (`mt-auto`) can pin its action to the bottom of a stretched block —
         // otherwise empty space sits between content and the block's edge
-        // (e.g. the weekly-battle skull/trophy cards).
+        // (cards side by side).
         "flex flex-col px-3 py-2",
         note ? "shrink-0" : "min-h-0 flex-1"
       )}

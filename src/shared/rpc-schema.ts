@@ -11,7 +11,7 @@
 
 import type { RPCSchema } from "electrobun/rpc";
 import type { LogEntry } from "../types/logs";
-import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
+import type { AppState, ScriptMap } from "../types/scripts";
 import type {
   ConstructionCycleSummary,
   ConstructionSession,
@@ -71,7 +71,6 @@ export type AppRPC = {
       freezeGoOn: { params: void; response: void };
       /** The player turned "restart a frozen game" on or off (#480, #482). */
       freezeRestartSwitch: { params: { on: boolean }; response: void };
-      weeklyBattleFetch: { params: void; response: WeeklyBattleData };
       logsGet: { params: void; response: LogEntry[] };
       scriptConfigsPublish: {
         params: { scriptId: string; args: unknown[] };

@@ -164,11 +164,12 @@ Live on 2026-12-29 one Endless match was begun, won and its chest opened, with n
 
 ## Inside a screen: the Weekly Battle
 
-- The Script goes by the state of the battle as the game has it (`docs/game-data/weekly-battle.md`). The images are the way without the debug port, from the open battle.
+- The Script goes by the state of the battle as the game has it (`docs/game-data/weekly-battle.md`). There is no way without the debug port: the picks depend on every count of the battle.
+- The picks are worked out by the app, for the most trophies, and no longer taken from a public sheet, which had stopped. The search looks ahead with the game's own rules, in a worker (ADR 0014).
 - It opens the Weekly Battle from anywhere: a teleport to the World 2 town and one click on the boss. The boss is another one each week, so no image is a second source for that click. A wrong one only walks.
-- A pick cannot be taken back. Its SELECT button must be seen where the game has it, the click is sent again only while the game shows no change, and the turn after it must be the one that the game's rules give. Else the Script stops.
-- The steps are for a new battle, so one that has begun is left alone. The old way clicked them from the first one on, whoever's turn it was.
-- When the battle is over, the first choice's button is its reset, once a day. So steps that are left over are not clicked, and with no steps nothing is.
+- A pick cannot be taken back. Its SELECT button must be seen where the game has it, the click is sent again only while the game shows no change, and the whole battle after it must be what the rules gave: turn, damage, trophies and every count. Else the Script stops.
+- A battle that has begun is played on from where it is.
+- When the battle is over, the first choice's button is its reset, once a day. It is clicked only when a new battle would give more trophies.
 - The buttons are where the panel is: the trophy shop moves it to the side.
 
-Live on 2026-12-29 the way went in two parts. The teleport from the World 6 town arrived, but the reads stopped there: the game most likely held still while it loaded, and the test's own watcher asked so often that one stall counted as three late answers. Such a stall now counts as one. From the town the rest took 5.3 s with 4 inputs, none sent twice, and the open choices were seen where the game has them. The whole way in one go, a pick, a skip and the reset were not run live yet.
+Live on 2026-12-29 the way went in two parts. The teleport from the World 6 town arrived, but the reads stopped there: the game most likely held still while it loaded, and the test's own watcher asked so often that one stall counted as three late answers. Such a stall now counts as one. From the town the rest took 5.3 s with 4 inputs, none sent twice, and the open choices were seen where the game has them. The same day the app planned that live battle from its fourth character in half a second: 29 more trophies and all five difficulties, and trying all 11,071 ways found none with more. The whole way in one go, a pick, a skip and the reset were not run live yet.

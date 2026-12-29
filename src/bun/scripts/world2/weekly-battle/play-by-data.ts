@@ -3,9 +3,12 @@
 // each one is read back before the next. What the game does with each click:
 // docs/game-data/weekly-battle.md.
 
+import { type BattleState, pick } from "@/shared/weekly-battle/rules";
+import type { WeeklyBattlePlan } from "@/types/scripts";
 import type { Game, LiveWeeklyBattle, Point } from "../../../game/game";
 import { logger } from "../../../utils/logger";
 import { sendUntil } from "../../_shared/send-until";
+import { mustHaveRules, type PlanBattle, planFrom } from "./plan-from";
 
 const SELECT = "weekly-battle/select";
 /** Half a SELECT button: its image is on it when seen this near. */
@@ -21,18 +24,6 @@ export type BattleDeps = {
   /** Throws when the Run is cancelled. */
   wait: (ms: number) => Promise<void>;
   now: () => number;
-};
-
-/** Stops before any input: a Run with no steps would still use up the reset of
- *  the day. */
-export const mustBeSteps = (steps: readonly number[]): void => {
-  if (steps.length === 0) {
-    throw new Error("There are no steps to play for this week's boss");
-  }
-  const wrong = steps.find((step) => ![1, 2, 3].includes(step));
-  if (wrong !== undefined) {
-    throw new Error(`Invalid step number: ${wrong}. Expected 1, 2, or 3`);
-  }
 };
 
 const read = async ({
@@ -116,36 +107,62 @@ const clickUntilChanged = async (
   return after;
 };
 
-const pick = async (
+const isSame = (a: number, b: number): boolean =>
+  Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a));
+
+/** The game did what the rules said. If not, the plan is worth nothing, and
+ *  each further pick could be a loss. */
+const mustBeAsPlanned = (
+  after: LiveWeeklyBattle,
+  planned: BattleState,
+  who: string
+): void => {
+  const is = after.rules?.state;
+  const names = new Set([
+    ...Object.keys(planned.counts),
+    ...Object.keys(is?.counts ?? {}),
+  ]);
+  if (
+    is === undefined ||
+    is.turn !== planned.turn ||
+    is.beaten !== planned.beaten ||
+    is.trophies !== planned.trophies ||
+    !isSame(is.damage, planned.damage) ||
+    [...names].some(
+      (name) => !isSame(is.counts[name] ?? 0, planned.counts[name] ?? 0)
+    )
+  ) {
+    throw new Error(
+      `After the pick of ${who} the battle is not as the plan has it, so nothing more is picked. Run this again to plan anew from here`
+    );
+  }
+};
+
+const makePick = async (
   deps: BattleDeps,
   at: LiveWeeklyBattle,
-  step: number
+  { setup, state }: NonNullable<LiveWeeklyBattle["rules"]>,
+  row: number
 ): Promise<void> => {
   const who = `character ${at.turn + 1}`;
-  const choice = at.choices[step - 1]!;
+  const choice = at.choices[row]!;
   if (at.needsCharacter) {
     throw new Error(
-      `Only ${who} can pick now. Change to it, and go on by hand`
+      `Only ${who} can pick now. Change to it, and run this again`
     );
   }
   if (choice.isBlocked) {
-    throw new Error(
-      `Choice ${step} is blocked for ${who}, so the steps do not fit this battle`
-    );
+    throw new Error(`The planned choice of ${who} is blocked`);
   }
-  await mustBeSeen(deps, choice.at, `choice ${step}`);
+  await mustBeSeen(deps, choice.at, `choice ${row + 1}`);
   const after = await clickUntilChanged(
     deps,
     at,
-    ({ choices }) => choices[step - 1]!.at,
-    `choice ${step} of ${who}`
+    ({ choices }) => choices[row]!.at,
+    `choice ${row + 1} of ${who}`
   );
-  if (after.turn !== choice.leadsTo) {
-    throw new Error(
-      `After choice ${step} of ${who} it is the turn of character ${after.turn + 1}, not ${choice.leadsTo + 1}`
-    );
-  }
-  logger.log(`weekly battle - ${who} picked ${step} (${choice.kind})`);
+  mustBeAsPlanned(after, pick(setup, state, row), who);
+  logger.log(`weekly battle - ${who} picked ${row + 1} (${choice.kind})`);
 };
 
 /** All three are blocked: the turn can only be passed on. */
@@ -158,53 +175,60 @@ const skip = async (deps: BattleDeps, at: LiveWeeklyBattle): Promise<void> => {
   logger.log(`weekly battle - character ${at.turn + 1} had to pass`);
 };
 
-/** The steps from the first turn to the last. A battle that is over is reset
- *  first, once a day; one that has begun is left alone. */
+const reset = async (deps: BattleDeps, at: LiveWeeklyBattle): Promise<void> => {
+  await mustBeSeen(deps, at.reset.at, "the reset");
+  const after = await clickUntilChanged(
+    deps,
+    at,
+    (now) => now.reset.at,
+    "the reset"
+  );
+  if (!after.isNew) {
+    throw new Error("The battle did not begin anew after the reset");
+  }
+  logger.log("weekly battle - reset");
+};
+
+/** Plays for the most trophies from wherever the battle stands: to its end,
+ *  and once more after the reset of the day if that gives any. */
 export const playByData = async (
   deps: BattleDeps,
-  steps: readonly number[]
+  tools: {
+    plan: PlanBattle;
+    /** Told of each plan, and of the battle when nothing is left. */
+    onPlan: (plan: WeeklyBattlePlan) => void;
+  }
 ): Promise<void> => {
-  mustBeSteps(steps);
-  const start = await readReady(deps);
-  if (start.isOver) {
-    if (start.reset.isUsed) {
-      logger.log("weekly battle - over, and today's reset is used");
-      return;
-    }
-    await mustBeSeen(deps, start.reset.at, "the reset");
-    const after = await clickUntilChanged(
-      deps,
-      start,
-      ({ reset }) => reset.at,
-      "the reset"
-    );
-    if (!after.isNew) {
-      throw new Error("The battle did not begin anew after the reset");
-    }
-    logger.log("weekly battle - reset");
-  } else if (!start.isNew) {
-    throw new Error(
-      `The battle has begun already: it is the turn of character ${start.turn + 1} of ${start.characters}. The steps are for a new one, so finish this one by hand first`
-    );
-  }
-  let made = 0;
-  for (const step of steps) {
-    let at = await readReady(deps);
-    while (!at.isOver && at.choices.every(({ isBlocked }) => isBlocked)) {
-      await skip(deps, at);
-      at = await readReady(deps);
-    }
+  let rows: number[] = [];
+  let picks = 0;
+  for (;;) {
+    const at = await readReady(deps);
     if (at.isOver) {
-      logger.warn(
-        `weekly battle - over after ${made} of ${steps.length} steps`
-      );
-      break;
+      const next = await planFrom(at, tools.plan);
+      tools.onPlan(next.shown);
+      if (next.shown.end === null) {
+        logger.log(
+          `weekly battle - over after ${picks} picks: ${at.beaten} difficulties beaten, ${at.trophies} trophies. ${at.reset.isUsed ? "Today's reset is used" : "The reset would give no more trophies"}`
+        );
+        return;
+      }
+      await reset(deps, at);
+      rows = [];
+      continue;
     }
-    await pick(deps, at, step);
-    made++;
+    if (at.choices.every(({ isBlocked }) => isBlocked)) {
+      await skip(deps, at);
+      continue;
+    }
+    if (rows.length === 0) {
+      const next = await planFrom(at, tools.plan);
+      rows = next.rows;
+      tools.onPlan(next.shown);
+      logger.log(
+        `weekly battle - ${rows.length} picks planned: ${next.shown.end?.beaten} difficulties beaten, ${(next.shown.end?.trophies ?? at.trophies) - at.trophies} more trophies`
+      );
+    }
+    await makePick(deps, at, mustHaveRules(at), rows.shift()!);
+    picks++;
   }
-  const { beaten, turn, characters, isOver } = await read(deps);
-  logger.log(
-    `weekly battle - ${made} picks made, ${beaten} difficulties beaten${isOver ? "" : `, ${characters - turn} characters still to pick`}`
-  );
 };

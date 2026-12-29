@@ -202,22 +202,26 @@ export type ResearchAutoState = {
 /** Research Points on screen that the Save does not explain (#420). */
 export type ResearchHiddenPoints = { character: number; points: number };
 
-export type WeeklyBattleStep = {
-  stepName: string;
-  steps: number[];
-  rawSteps: string[];
-};
-
-export type WeeklyBattleInfo = {
-  dateFrom: string;
-  dateTo: string;
-  bossName: string;
-  steps: WeeklyBattleStep[];
-};
-
-export type WeeklyBattleData = {
-  fetchedAt: string;
-  info: WeeklyBattleInfo;
+/** The Weekly Battle as a Script last saw it, and the best picks from there. */
+export type WeeklyBattlePlan = {
+  /** When it was read, as an ISO date. */
+  at: string;
+  boss: string;
+  /** Counted from 1; one more than `characters` when the battle is over. */
+  character: number;
+  characters: number;
+  beaten: number;
+  trophies: number;
+  /** The picks are for the battle after the reset of the day. */
+  isAfterReset: boolean;
+  picks: {
+    /** Counted from 1, as is the choice, from the top. */
+    character: number;
+    choice: number;
+    kind: "attack" | "buff" | "misc";
+  }[];
+  /** After the picks; null when nothing is left to gain today. */
+  end: { beaten: number; trophies: number } | null;
 };
 
 export type ScriptMap = {
@@ -247,7 +251,8 @@ export type ScriptMap = {
     args: [string, string, string];
     result: undefined;
   };
-  "world2.weeklyBattle.run": { args: [number[]]; result: undefined };
+  "world2.weeklyBattle.plan": { args: []; result: undefined };
+  "world2.weeklyBattle.run": { args: []; result: undefined };
   "world2.alchemyUpgrade.run": {
     args: [Selections, number];
     result: undefined;
@@ -362,10 +367,8 @@ export type AppState = {
     status: ConnectionStatus;
     error: string | null;
   };
-  weeklyBattle: {
-    data: WeeklyBattleData | null;
-    fetchedAt: string | null;
-  };
+  /** null until a Script has read it. */
+  weeklyBattle: WeeklyBattlePlan | null;
   bossFarmer: BossFarmerState;
   w6BossFarmer: W6BossFarmerState;
   collectTraps: { endsAt: number | null };
