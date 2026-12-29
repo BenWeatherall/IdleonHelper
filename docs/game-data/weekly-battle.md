@@ -5,7 +5,7 @@ The Weekly Battle of World 2 by the game's own state (ADR 0080), read from the r
 ## Sources
 
 - **N.js**: the installed game's code, read 2026-12-29.
-- **Live**: read on 2026-12-29 at its fourth of 11 characters, first closed and then open. Open, the three SELECT buttons were seen at just the points that the reader gives. No pick, skip or reset was made live by the data yet.
+- **Live**: read on 2026-12-29 at its fourth of 11 characters, first closed and then open. Open, the three SELECT buttons were seen at just the points that the reader gives. Later that day the app played it by the data: characters 4 to 11, the reset, and a whole second battle, 19 picks in 6 s. After each pick the whole battle was as the rules had it. Trophies went from 53 to 82 and then 84, as planned. A skip was not run live yet.
 - **Side by side**: on 2026-12-29 the game's own code for a pick was run next to `rules.ts` on 4000 made-up battles: 40,646 picks with all 22 choices and 3385 rewinds and restarts, and no difference in turn, damage, difficulties, trophies or any count. Task quantities were tried for tasks 2, 3 and 18 only.
 
 The picks came from a public sheet until 2026-12-29. It had stopped: its boss was `#N/A`, and the coming weeks said "No strat yet". `src/shared/weekly-battle/planner.ts` works them out now.
