@@ -14,7 +14,7 @@ import {
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { townOf } from "../../../../shared/research/world-map";
+import { townOf } from "../../../../shared/world-map/maps";
 import type {
   Game,
   LookOptions,
@@ -226,7 +226,11 @@ const setUp = ({
             currentMap: TOWN,
             killsLeft: [],
             killsLeftOfAll: [],
+            petParkOpen: true,
+            owlPerchOpen: true,
             oasisOpen: true,
+            equinoxOpen: true,
+            holeOpen: true,
             riftOpen: true,
             carriesTeleportBane: false,
             isInForm: false,
