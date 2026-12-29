@@ -356,6 +356,12 @@ export const recordGame = (
       save();
       return alchemy;
     },
+    cards: async () => {
+      const cards = await inner.cards();
+      steps[steps.length - 1]!.looks.push({ op: "cards", cards });
+      save();
+      return cards;
+    },
     weeklyBattle: async () => {
       const weeklyBattle = await inner.weeklyBattle();
       steps[steps.length - 1]!.looks.push({ op: "weeklyBattle", weeklyBattle });

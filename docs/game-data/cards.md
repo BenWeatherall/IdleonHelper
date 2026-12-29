@@ -18,6 +18,29 @@ Sources:
 
 | `Spelunk[18][21]` | int | Level of the Legend talent "Flopping a Full House": every equipped card gives 15% more a level | N.js, `LegendPTS_bonus`, `CardBonusS`; level 5 gives 1.75x in the live game | verified | 2026-12-25 |
 
+## The Cards screen, in the running game
+
+Read over the debug port, not from a **Save** (ADR 0080). Reader: `src/bun/game/cards.ts`; used by `cards-by-data.ts` in `src/bun/scripts/general/cards`. From N.js, read on 2026-12-29; the values are the owner's, read live that day with the screen closed. `G` is `_GenINFO` of `ActorEvents_312`, in `PixelHelperActor[6]`; it is no save key.
+
+| Field                     | Meaning                                                                                                | Live           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ | -------------- |
+| `PlayerStuff[2]`          | The preset that is on, from 0                                                                          | 4              |
+| `Cards[2]`                | The equipped cards by monster id, `B` for empty. 12 long; `G[48]` slots are in use                     | 8 slots        |
+| `CardPreset[i]`           | The cards of the other presets. The one of the preset that is on is brought up to date when it is left | 7 long         |
+| `G[122]`                  | Presets the player has                                                                                 | 5              |
+| `Cards[3]`                | Map with one key, the text of the set that is on                                                       | `{%_Drop_Rate` |
+| `G[23]`, `G[136]`         | The card whose details show, `Blank` for none; 1 when a click chose it, else the mouse is over it      | `Blank`, 0     |
+| `G[29]`, `G[30]`, `G[34]` | Scroll of the list (0 to 338 - the last of `G[30]`), height of each row, first row of each category    | 0, 42 rows     |
+| `G[109]`, `_CardSetXoff`  | Panel left of the list: 0 closed, 1 sets, 2 filters; where it is on its way, -314 when out             | 0, 0           |
+| `G[111]`, `G[113][i][3]`  | Page of the sets, three to a page; level of set i, 0 when it cannot be on                              | 0              |
+
+What a click does, in the game's own 960x540 (a Frame has it 32 lower):
+
+- **List**, x 397 to 655, y 126 to 473: the row whose corner is the nearest, and column `floor((x - 404) / 31)`. The first click chooses an owned card. The next one on the same card equips it into the first empty slot, **or takes it out when it is equipped**. A drag of more than 5 px scrolls by as much.
+- **Preset**, x 679 + 36 i to 714 + 36 i, y 207 to 266, only while no card's details show.
+- **Slot**, x 669 to 937, y 291 to 460, 68 by 90: takes the card out. While a card's details show, x 872 to 937, y 420 to 454 is there instead: **it uses up a cardifier**, and with none opens the gem shop. The rest of that area turns drop filters on and off.
+- **Sets**: the tab at x 341 to 393, y 119 to 194 slides the panel in. On it a set's button is x 304 to 369, y 310 + 46 i to 355 + 46 i, and turns the set on, or off when it is on. Pages: x 60 to 110 and 310 to 375, y 443 to 475.
+
 ## Card level
 
 A card has level 1 from the first one, and level `s + 2` once its count is over `base * (s + 1 + floor(s / 3) + 16 * floor(s / 4) + 100 * floor(s / 5))^2`, for `s` from 0. `base` is the third field of the card's row in `CardStuff`. `s` stops at 3, one later with `Rift[0]` at 45, and one later with `Spelunk[0][2]`. `Boss3B` uses `1.5 * (s + 1 + floor(s / 3))^2`.

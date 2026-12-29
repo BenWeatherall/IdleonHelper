@@ -236,6 +236,7 @@ export type OpenScreen =
         | "attacks"
         | "storage"
         | "alchemy"
+        | "cards"
         | "traps"
         | "trap totals"
         | "farming"
@@ -467,6 +468,34 @@ export type LiveWeeklyBattle = {
   rules: { setup: BattleSetup; state: BattleState } | null;
   /** Changes with every pick, skip and reset. */
   marks: string;
+};
+
+/** One card of the list on the Cards screen, and where a click on it goes when
+ *  the list has it in view. */
+export type LiveCard = { id: string; isOwned: boolean; at: Point };
+
+/** The Cards screen, by the game's own state (ADR 0080). Presets and slots are
+ *  counted from 1 and 0, pages of sets from 0. */
+export type LiveCards = {
+  isOpen: boolean;
+  presets: { on: number; count: number };
+  /** The slots of the preset that is on; null for an empty one. */
+  equipped: (string | null)[];
+  /** The presets and the equipped cards show, and not a card's details. */
+  hasOverview: boolean;
+  /** The card whose details show; `isHeld` when a click chose it, and the next
+   *  click on it equips it or takes it out. Else the mouse is over it. */
+  chosen: string | null;
+  isHeld: boolean;
+  /** In the order of the list. */
+  cards: LiveCard[];
+  /** The panel left of the list. */
+  panel: "closed" | "sets" | "filters" | "moving";
+  setsPage: number;
+  /** The game's text of the set that is on. */
+  setOn: string | null;
+  /** 0 for a set that cannot be turned on. */
+  sets: { bonus: string; level: number }[];
 };
 
 /** Alchemy, by the game's own state (ADR 0080). */
@@ -705,6 +734,8 @@ export type Game = {
   farming(): Promise<LiveFarming | null>;
   /** Summoning; null as `whereabouts`. */
   summoning(): Promise<LiveSummoning | null>;
+  /** The Cards screen; null as `whereabouts`. */
+  cards(): Promise<LiveCards | null>;
   /** Alchemy; null as `whereabouts`. */
   alchemy(): Promise<LiveAlchemy | null>;
   /** The Weekly Battle; null as `whereabouts`. */

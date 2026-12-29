@@ -4,6 +4,8 @@ import {
   type CancellationToken,
   delay,
 } from "../../../utils/cancellation-token";
+import { logger } from "../../../utils/logger";
+import { depsOf, openSetsByData, pickPresetByData } from "./cards-by-data";
 
 /** The scrolling list of cards. The sets panel left of it has the same names. */
 export const CARD_LIST: Rect = { x: 398, y: 157, width: 258, height: 350 };
@@ -37,6 +39,9 @@ const BRIGHT: HsvMatcher = {
 };
 /** Seen live: 137 or more when bright even at V 200, and 0 when not. */
 const MIN_BRIGHT_PIXELS = 50;
+
+const logTo = (level: "info" | "warn" | "error", msg: string) =>
+  logger[level](msg);
 
 const SHOWS_MS = 1500;
 const INTERVAL_MS = 50;
@@ -90,6 +95,14 @@ const readOverview = async (
 export const readPresets = async (
   game: Game
 ): Promise<{ picked: number; others: number[] } | null> => {
+  const cards = await game.cards();
+  if (cards !== null) {
+    const { on, count } = cards.presets;
+    const slots = Array.from({ length: count }, (_, i) => i + 1);
+    return cards.isOpen
+      ? { picked: on, others: slots.filter((slot) => slot !== on) }
+      : null;
+  }
   const all = Array.from({ length: PRESETS }, (_, i) => i + 1);
   const seen = await game.look(
     Object.fromEntries(
@@ -147,6 +160,10 @@ export const pickPreset = async (
   game: Game,
   token: CancellationToken
 ): Promise<void> => {
+  if ((await game.cards()) !== null) {
+    await pickPresetByData(depsOf(game, token, logTo), slot);
+    return;
+  }
   let overview = await readUntil(game, token, slot, (o) => o !== null);
   for (let tries = 0; tries < MAX_TRIES; tries++) {
     if (overview?.isPicked) {
@@ -171,7 +188,14 @@ export const pickPreset = async (
 
 /** Opens the panel left of the list, with the cards' totals and the sets; it
  *  may already be open. */
-export const openSetsPanel = async (game: Game): Promise<void> => {
+export const openSetsPanel = async (
+  game: Game,
+  token: CancellationToken
+): Promise<void> => {
+  if ((await game.cards()) !== null) {
+    await openSetsByData(depsOf(game, token, logTo));
+    return;
+  }
   const alreadyOpen = await game.look({
     image: "ui/codex/cards/card_set_equip",
   });

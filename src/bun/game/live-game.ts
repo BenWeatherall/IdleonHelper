@@ -23,6 +23,7 @@ import {
   type LiveTraps,
   type LiveSummoning,
   type LiveAlchemy,
+  type LiveCards,
   type LiveWeeklyBattle,
   type LiveUpgrades,
   type UpgradeSkill,
@@ -81,6 +82,8 @@ export type LiveConnectionDeps = {
   farming?: () => Promise<LiveFarming | null>;
   /** Asks the game about Summoning (summoning.ts); null without it. */
   summoning?: () => Promise<LiveSummoning | null>;
+  /** Asks the game about the Cards screen (cards.ts); null without it. */
+  cards?: () => Promise<LiveCards | null>;
   /** Asks the game about Alchemy (alchemy.ts); null without it. */
   alchemy?: () => Promise<LiveAlchemy | null>;
   /** Asks the game about the Weekly Battle (weekly-battle.ts); null without
@@ -590,6 +593,12 @@ export const createLiveConnection = (
         const alchemy = (await deps.alchemy?.()) ?? null;
         token.throwIfCancelled();
         return alchemy;
+      },
+      cards: async () => {
+        token.throwIfCancelled();
+        const cards = (await deps.cards?.()) ?? null;
+        token.throwIfCancelled();
+        return cards;
       },
       weeklyBattle: async () => {
         token.throwIfCancelled();

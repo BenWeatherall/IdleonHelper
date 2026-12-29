@@ -18,6 +18,7 @@ import { codex } from "../../game-nav/codex";
 import { CARD_CATEGORIES } from "./card-categories";
 import { navigateToCategory } from "./card-navigation";
 import { CARD_LIST, clearPreset, equipCard, pickPreset } from "./card-screen";
+import { applyCardsByData, depsOf } from "./cards-by-data";
 import { measuredFarming } from "./measured";
 
 const categoryOf = ({ page }: CardInfo): string =>
@@ -73,6 +74,23 @@ export default defineScript<ApplyArgs>({
     const navigated = await codex.toCards(game);
     if (!navigated) {
       throw new Error("Failed to navigate to Cards");
+    }
+
+    if ((await game.cards()) !== null) {
+      const missing = await applyCardsByData(
+        depsOf(game, token, (level, msg) => logger[level](msg)),
+        config.slot,
+        cards
+      );
+      if (missing.length === cards.length) {
+        throw new Error(`Preset ${config.name}: no card could be equipped`);
+      }
+      logger.log(
+        `Preset ${config.name}: ${cards.length - missing.length} of ${cards.length} cards are in it${
+          missing.length > 0 ? `, missing: ${missing.join(", ")}` : ""
+        }`
+      );
+      return;
     }
 
     // Step 2: Go to the first card before anything is cleared, so that a list

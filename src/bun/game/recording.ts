@@ -34,6 +34,7 @@ import type {
   LiveBoss,
   LiveSummoning,
   LiveAlchemy,
+  LiveCards,
   LiveWeeklyBattle,
   LiveFarming,
   LiveCompass,
@@ -60,7 +61,7 @@ export const RECORDING_MANIFEST = "recording.json";
  * step that recorded none answers unlocked in replay (older Recordings).
  * `openScreen` records which screen the game said is open (ADR 0079); a step
  * that recorded none answers null, "cannot tell". `whereabouts` is the same for
- * where the character is, `traps` for the traps, `compass` for the Compass, `boss` for a boss fight, `farming` for the Farming plots, `bags` for the bag and Storage, `summoning` for Summoning, `alchemy` for Alchemy, `weeklyBattle` for the Weekly Battle, `emperor` for the Emperor and
+ * where the character is, `traps` for the traps, `compass` for the Compass, `boss` for a boss fight, `farming` for the Farming plots, `bags` for the bag and Storage, `summoning` for Summoning, `alchemy` for Alchemy, `cards` for the Cards screen, `weeklyBattle` for the Weekly Battle, `emperor` for the Emperor and
  * `upgrades` for the upgrades of a class skill (ADR 0080).
  *
  * `searched` (live Runs, #230) is the same Target(s) as the backend searched
@@ -95,6 +96,7 @@ export type RecordedLook = (
   | { op: "bags"; bags: LiveBags | null }
   | { op: "summoning"; summoning: LiveSummoning | null }
   | { op: "alchemy"; alchemy: LiveAlchemy | null }
+  | { op: "cards"; cards: LiveCards | null }
   | { op: "weeklyBattle"; weeklyBattle: LiveWeeklyBattle | null }
   | { op: "emperor"; emperor: LiveEmperor | null }
   | { op: "upgrades"; skill: UpgradeSkill; upgrades: LiveUpgrades | null }

@@ -8,6 +8,7 @@
 import { alchemyOf, type RawAlchemy, READ_ALCHEMY } from "./alchemy";
 import { bagsOf, type RawBags, READ_BAGS } from "./bags";
 import { bossOf, READ_BOSS, type RawBoss } from "./boss";
+import { cardsOf, type RawCards, READ_CARDS } from "./cards";
 import { compassOf, type RawCompass, READ_COMPASS } from "./compass";
 import {
   attach,
@@ -23,6 +24,7 @@ import type {
   LiveBoss,
   LiveSummoning,
   LiveAlchemy,
+  LiveCards,
   LiveWeeklyBattle,
   LiveCompass,
   LiveEmperor,
@@ -182,6 +184,8 @@ export type ScreenReader = {
   readFarming: () => Promise<LiveFarming | null>;
   /** Summoning; else as `read`. */
   readSummoning: () => Promise<LiveSummoning | null>;
+  /** The Cards screen; else as `read`. */
+  readCards: () => Promise<LiveCards | null>;
   /** Alchemy; else as `read`. */
   readAlchemy: () => Promise<LiveAlchemy | null>;
   /** The Weekly Battle; else as `read`. */
@@ -298,6 +302,8 @@ export const createScreenReader = ({
       ask(async (current) =>
         summoningOf(await current.read<RawSummoning>(READ_SUMMONING))
       ),
+    readCards: () =>
+      ask(async (current) => cardsOf(await current.read<RawCards>(READ_CARDS))),
     readAlchemy: () =>
       ask(async (current) =>
         alchemyOf(await current.read<RawAlchemy>(READ_ALCHEMY))

@@ -48,6 +48,7 @@ const connection = createLiveConnection({
   bags: screenReader.readBags,
   summoning: screenReader.readSummoning,
   alchemy: screenReader.readAlchemy,
+  cards: screenReader.readCards,
   weeklyBattle: screenReader.readWeeklyBattle,
   emperor: screenReader.readEmperor,
   upgrades: screenReader.readUpgrades,

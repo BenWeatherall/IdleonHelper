@@ -230,6 +230,7 @@ describe("the debug port", () => {
     await reader.readSummoning();
     await reader.readWeeklyBattle();
     await reader.readAlchemy();
+    await reader.readCards();
     await reader.readEmperor();
     await reader.readUpgrades("grimoire");
     expect([...new Set(state.sent.map(({ method }) => method))].sort()).toEqual(

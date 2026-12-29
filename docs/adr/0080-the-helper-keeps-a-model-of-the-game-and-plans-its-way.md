@@ -192,3 +192,14 @@ Live on 2026-12-29, with every click on UPGRADE held back: from the map to the B
 - Candy finds the candies on every page of the bag; the images saw the page in front only. After each the count must have fallen. When the game takes none in six tries, the Script stops, where the images' way held on without end.
 
 The bag, Storage and coins were read live on 2026-12-29. Store Items then ran live, from the map: 3.7 s in all, all coins of the character went into Storage, and Storage was closed again. Its bag held only locked slots, so Deposit All was not clicked. Candy ran live in a town, where the game took none in six tries and the Script stopped as it should, and then on a map with a monster, limited by the test to one candy: one hold, 66 candies to 65, and the bag was opened again for the next. Store Items then put all 7 unlocked slots away in 1.7 s and left the 3 locked ones. A full Storage, a candy on another page of the bag and a lost click are tested on simulators only.
+
+## Inside a screen: Cards
+
+- Apply Preset, Select Preset and Measure Drop Rate go by the presets, slots, list and sets as the game has them (`docs/game-data/cards.md`). The images are the way without the debug port.
+- Apply Preset changes only the slots that are wrong, where the images' way emptied the preset first. A preset that is right gets no input.
+- The list is dragged by the way that is missing, and no longer from header to header. A card is clicked where the game has it, once its image is seen there.
+- A slot is clicked only while the game shows no card's details, and high in the slot: they have a button there that uses up a cardifier.
+- A second click on an equipped card takes it out, and one on a set that is on turns it off. So each is read right before its click.
+- The numbers that Measure Drop Rate works with, and the screens it reads them from, still go by the picture.
+
+The state was read live on 2026-12-29 with the screen closed. No Script was run live this way yet; they are tested on a simulator with the game's own click rules.

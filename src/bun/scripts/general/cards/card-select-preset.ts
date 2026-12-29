@@ -13,7 +13,9 @@ import { reachState } from "../../_shared/reach-state";
 import { always, defineScript } from "../../define-script";
 import { codex } from "../../game-nav/codex";
 import { CARD_SETS, openSetsPanel, pickPreset } from "./card-screen";
+import { depsOf, turnSetOnByData } from "./cards-by-data";
 import { measuredFarming } from "./measured";
+import { setOfImage } from "./set-images";
 
 /** How long a page of sets gets to show after a click. */
 const PAGE_SHOWS_MS = 600;
@@ -69,8 +71,17 @@ export const selectCardPreset = async (
   logger.log(`Picked preset slot ${config.slot}`);
 
   // Step 3: Open card sets panel (it may already be open by default)
-  await openSetsPanel(game);
+  await openSetsPanel(game, token);
   logger.log("Card sets panel open");
+
+  if ((await game.cards()) !== null) {
+    const deps = depsOf(game, token, (level, msg) => logger[level](msg));
+    const isOn = await turnSetOnByData(deps, setOfImage(setImage), setImage);
+    if (isOn) {
+      logger.log(`Card set for ${config.name} is on`);
+    }
+    return isOn;
+  }
 
   // Step 4: Reset to page 1 with 10 fast clicks on prev
   const prevMatches = await game.look({

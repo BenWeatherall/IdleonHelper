@@ -153,11 +153,14 @@ const settled = async <T>(
   }
 };
 
-const openCards = async (game: Game): Promise<void> => {
+const openCards = async (
+  game: Game,
+  token: CancellationToken
+): Promise<void> => {
   if (!(await codex.toCards(game))) {
     throw new Error("Failed to navigate to Cards");
   }
-  await openSetsPanel(game);
+  await openSetsPanel(game, token);
 };
 
 /** The row the "Drop Rate:" line is on; null while the stats are not open. */
@@ -354,7 +357,7 @@ const measure = async (
   game: Game,
   token: CancellationToken
 ): Promise<CardDropRate> => {
-  await openCards(game);
+  await openCards(game, token);
   const presets = await settled(() => readPresets(game), token);
   if (presets === null) {
     throw new Error("Cannot tell which card preset is on");
@@ -375,7 +378,7 @@ const measure = async (
 
   let isAway = false;
   const goHome = async () => {
-    await openCards(game);
+    await openCards(game, token);
     await pickPreset(home, game, token);
     isAway = false;
     logger.log(`Preset ${home} is on again`);
@@ -429,7 +432,7 @@ const measure = async (
       const atHomeInfo = await openAfkInfo(game, token);
       const others: SeenPreset[] = [];
       for (const [slot, totals] of awayTotals) {
-        await openCards(game);
+        await openCards(game, token);
         isAway = true;
         await pickPreset(slot, game, token);
         others.push({ slot, totals, info: await openAfkInfo(game, token) });
