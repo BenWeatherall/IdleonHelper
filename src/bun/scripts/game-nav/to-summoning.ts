@@ -5,7 +5,7 @@
 // The table takes a click from anywhere in view and opens at once. From the
 // farm's platform it is below the window: a click on the rope goes down first.
 
-import type { LiveWhereabouts, Target } from "../../game/game";
+import type { LiveWhereabouts, Point, Target } from "../../game/game";
 import type { Move } from "../_shared/route/route";
 import { closeCodex, openCodex } from "./quick-ref-moves";
 import {
@@ -34,8 +34,17 @@ export const TABLE: Target = {
     upper: { h: 192, s: 255, v: 255 },
   },
 };
-/** Half the box where the image is seen when it is the table's. */
-const TABLE_REACH = { x: 60, y: 80 } as const;
+/** The image is of a small figure that hops to the left of the table, where a
+ *  click opens nothing: how far it is from the table's middle. */
+export const FIGURE_OFF: Point = { x: -57, y: -27 };
+/** Half the box around that place. The camera may still move. */
+const FIGURE_REACH = { x: 25, y: 50 } as const;
+
+/** Where to click for a figure that is seen. */
+export const tableBy = (figure: Point): Point => ({
+  x: figure.x - FIGURE_OFF.x,
+  y: figure.y - FIGURE_OFF.y,
+});
 
 /** Longer than a slow game takes to show a click (#292, #314). */
 const SHOWS_MS = 3500;
@@ -145,11 +154,13 @@ export const goToSummoning = async (
         const to = at.summoningTable!.at;
         const isElsewhere =
           seen.length > 0 &&
-          !seen.some(
-            ({ point }) =>
-              Math.abs(point.x - to.x) <= TABLE_REACH.x &&
-              Math.abs(point.y - to.y) <= TABLE_REACH.y
-          );
+          !seen.some(({ point }) => {
+            const { x, y } = tableBy(point);
+            return (
+              Math.abs(x - to.x) <= FIGURE_REACH.x &&
+              Math.abs(y - to.y) <= FIGURE_REACH.y
+            );
+          });
         if (isElsewhere) {
           log(
             "warn",

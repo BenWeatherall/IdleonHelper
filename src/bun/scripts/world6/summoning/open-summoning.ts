@@ -8,7 +8,7 @@ import {
   delay,
 } from "../../../utils/cancellation-token";
 import { closeLavaMessage } from "../../game-nav/lava-message";
-import { goToSummoning, TABLE } from "../../game-nav/to-summoning";
+import { goToSummoning, TABLE, tableBy } from "../../game-nav/to-summoning";
 import type { TripDeps } from "../../game-nav/trip";
 import { closePanels } from "../../game-nav/world-map";
 import {
@@ -52,14 +52,15 @@ export const openSummoning = async (
   if (seen.infinity.length > 0 || seen.begin.length > 0) {
     return;
   }
-  const isOpen =
-    (await game.clickWhenSeen(TABLE, { timeoutMs: TABLE_MS })) !== null &&
-    (
-      await game.waitFor(ui(INFINITY_ICON), {
-        timeoutMs: INIT_CONFIRM_TIMEOUT_MS,
-      })
-    ).length > 0;
-  if (!isOpen) {
-    throw new Error("Summoning did not open");
+  const [figure] = await game.waitFor(TABLE, { timeoutMs: TABLE_MS });
+  if (figure) {
+    await game.click(tableBy(figure.point));
+    const panel = await game.waitFor(ui(INFINITY_ICON), {
+      timeoutMs: INIT_CONFIRM_TIMEOUT_MS,
+    });
+    if (panel.length > 0) {
+      return;
+    }
   }
+  throw new Error("Summoning did not open");
 };

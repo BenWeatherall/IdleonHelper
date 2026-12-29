@@ -38,6 +38,8 @@ const SILENT_MS = 5000;
 const CHEST_COMES_MS = 20_000;
 /** To open the chest and get back to the opponents. */
 const COLLECTS_MS = 30_000;
+/** The game may close the opponents right after it goes back to them. */
+const SETTLES_MS = 1000;
 const SAYS_EVERY_MS = 30_000;
 
 export type MatchDeps = {
@@ -217,14 +219,19 @@ const playToEnd = async (deps: MatchDeps): Promise<void> => {
   );
 };
 
-/** Opens the chest and goes back to the opponents. */
+/** Opens the chest and leaves the board. The game goes back to the opponents,
+ *  and closes them at once unless the character stands left of the table
+ *  (docs/game-data/summoning.md). */
 const collect = async (deps: MatchDeps): Promise<void> => {
   const { game, wait, now } = deps;
+  let isLeaving = false;
   for (const end = now() + COLLECTS_MS; now() < end;) {
     const { screen, phase } = await readNow(deps);
-    if (screen === "opponents") {
+    if (screen === "opponents" || (isLeaving && screen === null)) {
+      await wait(SETTLES_MS);
       return;
     }
+    isLeaving ||= phase === "done";
     if (screen === "board" && (phase === "chest" || phase === "done")) {
       await game.click(CHEST);
       await wait(CHEST_CLICK_DELAY_MS);
@@ -298,5 +305,6 @@ export const playEndlessByData = async (deps: EndlessDeps): Promise<never> => {
     }
     await collect(deps);
     logger.log("summoning - chest collected");
+    isOpened = false;
   }
 };

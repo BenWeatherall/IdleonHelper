@@ -55,7 +55,9 @@ From N.js, on map 250. A click in the farm's box counts while no screen is open,
 
 From N.js, on map 250. A press in the table's box opens Summoning at once, wherever the character is, while the character may move and the mouse is above y 474 of the game. The table is on the floor of the town, so it is below the window while the character is on the farm's platform.
 
-The rope down is at x 609 between the platform at y 620 and the floor at y 862 (`NodeNeighborConnectorX`, `NodeY`, read live). A click within 25 px of it, from 32 under the platform to 42 over the floor and above y 470 of the window, sends the character to the other end. With the character at the farm the camera was at y 189, so only about 6 px of the rope took a click. Neither click was tried live yet.
+The rope down is at x 609 between the platform at y 620 and the floor at y 862 (`NodeNeighborConnectorX`, `NodeY`, read live). A click within 25 px of it, from 32 under the platform to 42 over the floor and above y 470 of the window, sends the character to the other end. With the character at the farm the camera was at y 189, so only about 6 px of the rope took a click. Live on 2026-12-29 one click on the rope brought the character down in about 1 s, and one on the table opened Summoning 0.3 s later.
+
+The image `summoning.png` is of a small figure that hops at the left of the table, seen 57 px left of the middle of the box and 24 to 29 above it. That is outside the box, so by the code a click on the figure does not open Summoning.
 
 ## Legumulyte's ledge
 

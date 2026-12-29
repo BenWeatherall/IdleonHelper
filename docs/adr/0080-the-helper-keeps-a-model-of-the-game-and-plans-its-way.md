@@ -60,7 +60,7 @@ Live on 2026-12-29, at 960x572: from another map of World 6 to the ledge in 10.5
 - `goToSummoning` plans it: close what is open, teleport to the World 6 town, get the table in the window, click it. It opens at once.
 - From the farm's platform the table is below the window: a click on the rope sends the character down first.
 
-Tested on the simulator only; the places were read live on 2026-12-29.
+Live on 2026-12-29: from open Farming to open Summoning in 4.9 s with 4 inputs, down the rope, none sent twice. The teleport on this way was not tried live. The image by the table is of a figure 57 px beside it, so its place is reckoned from there.
 
 ## The shared panels
 
@@ -158,4 +158,6 @@ The bag, Storage and the way to the ledge and back were read or gone live on 202
 - Another opponent's board is closed when its match has not begun; one that is on is left alone.
 - The game is asked after every 10 clicks, not 50, so the win is seen sooner.
 
-Tested on a simulator that follows the game's code. No match was played live by it yet.
+- After the chest the game often closes the opponents too, by where the character stands. Endless then opens Summoning again.
+
+Live on 2026-12-29 one Endless match was begun, won and its chest opened, with no input sent twice. The Script then stopped, as it took the closed opponents for a fault; that was put right after, and Summoning opened again from there with one click. Several matches in a row and a loss are tested on the simulator only.

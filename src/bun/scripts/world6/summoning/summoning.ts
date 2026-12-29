@@ -4,6 +4,7 @@ import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { mustBeOpen } from "../../game-nav/ask-screen";
+import { tableBy } from "../../game-nav/to-summoning";
 import type { TripDeps } from "../../game-nav/trip";
 import { playEndlessByData, playOneByData } from "./match-by-data";
 import { openSummoning } from "./open-summoning";
@@ -146,7 +147,7 @@ const reopenSummoningUi = async (
   logger.log(
     `summoning - chest: summoning icon visible at ${summoningIconPoint.x},${summoningIconPoint.y} - UI was closed, reopening`
   );
-  await game.click(summoningIconPoint);
+  await game.click(tableBy(summoningIconPoint));
   const confirm = await game.waitFor(infinityIcon, {
     timeoutMs: INIT_CONFIRM_TIMEOUT_MS,
   });

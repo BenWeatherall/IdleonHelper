@@ -18,7 +18,7 @@ import type {
 import { BAR, createFakeGame } from "../../_shared/testing/fake-game";
 import { Key } from "../../keys";
 import { FARM } from "../to-farming";
-import { TABLE } from "../to-summoning";
+import { FIGURE_OFF, TABLE } from "../to-summoning";
 import { STATION_LABEL } from "../world-7-town";
 import { MAP_BUTTON, TELEPORT_BUTTON } from "../world-map";
 
@@ -64,7 +64,8 @@ export type TownSimOptions = {
   walksMs?: number;
   /** The character starts on the farm's platform, above the floor. */
   isUp?: boolean;
-  /** Where the table's image is seen from its middle; null when it is not. */
+  /** How far the figure by the table is seen from its place; null when it is
+   *  not. */
   tableOff?: Point | null;
   /** Where the farm's image is seen from its middle; null when it is hidden. */
   farmOff?: Point | null;
@@ -274,7 +275,12 @@ export const createTownSim = (options: TownSimOptions) => {
         : target.image === FARM.image && isFarmSeen()
           ? [{ x: farm().x + farmOff!.x, y: farm().y + farmOff!.y }]
           : target.image === TABLE.image && isTableSeen()
-            ? [{ x: table().x + tableOff!.x, y: table().y + tableOff!.y }]
+            ? [
+                {
+                  x: table().x + FIGURE_OFF.x + tableOff!.x,
+                  y: table().y + FIGURE_OFF.y + tableOff!.y,
+                },
+              ]
             : target.image === `ui/auto/auto_${auto}` &&
                 state.screen?.name === "none"
               ? [BAR.auto!]

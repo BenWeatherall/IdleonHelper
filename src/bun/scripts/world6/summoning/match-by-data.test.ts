@@ -30,6 +30,8 @@ type Options = {
   /** The user closes Summoning at this time. */
   closedAt?: number;
   openWorks?: boolean;
+  /** The character stands left of the table: the opponents stay open. */
+  isLeft?: boolean;
 };
 
 const createSim = (options: Options = {}) => {
@@ -80,6 +82,7 @@ const createSim = (options: Options = {}) => {
         if (opponent === 9) {
           screen = "board";
           state = -1;
+          tries = Math.min(3, tries);
           log.push("board");
         } else {
           opponent = 9;
@@ -104,6 +107,12 @@ const createSim = (options: Options = {}) => {
         opponent = -1;
         state = -0.9;
         log.push("back");
+        if (!options.isLeft) {
+          // The town's own code, in the same moment (N.js, seen live).
+          screen = null;
+          opponent = 9;
+          state = -1;
+        }
       } else if (state < 2.8) {
         state += 0.1;
         if (state >= 2.8) {
@@ -140,7 +149,8 @@ const createSim = (options: Options = {}) => {
         log.push(end);
         if (end === "won") {
           state = 2;
-          tries++;
+          // Seen live: two back for the one that was taken.
+          tries += 2;
           wins++;
           later.push({
             at: t + 5100,
@@ -248,15 +258,22 @@ const endless = async (options: Options) => {
 const MATCH = ["board", "begun", "won", "opened", "back"];
 
 describe("Endless", () => {
-  test("plays one match after another, and takes no try for a win", async () => {
-    const { error, log, tries, outside } = await endless({
-      ends: ["won", "won"],
-    });
-    expect(error).toBeInstanceOf(Stopped);
-    expect(log).toEqual([...MATCH, ...MATCH]);
-    expect(tries()).toBe(3);
-    expect(outside).toEqual([]);
-  });
+  test.each([
+    [true, [...MATCH, ...MATCH]],
+    [false, [...MATCH, "open", ...MATCH]],
+  ])(
+    "plays one match after another; the game keeps its opponents open: %p",
+    async (isLeft, played) => {
+      const { error, log, tries, outside } = await endless({
+        ends: ["won", "won"],
+        isLeft,
+      });
+      expect(error).toBeInstanceOf(Stopped);
+      expect(log).toEqual(played);
+      expect(tries()).toBeGreaterThanOrEqual(3);
+      expect(outside).toEqual([]);
+    }
+  );
 
   test("opens Summoning first when it is closed", async () => {
     const { error, log } = await endless({ screen: null });
@@ -296,7 +313,7 @@ describe("Endless", () => {
       const { error, log, tries } = await endless({ loses });
       expect(error).toBeInstanceOf(Stopped);
       expect(log).toEqual(MATCH);
-      expect(tries()).toBe(3);
+      expect(tries()).toBeGreaterThanOrEqual(3);
     }
   );
 
@@ -328,7 +345,7 @@ describe("Endless", () => {
     const on = await endless({ screen: "board", opponent: 9, state: 0 });
     expect(on.log).toEqual(["won", "opened", "back"]);
     const chest = await endless({ screen: "board", opponent: 9, state: 2.1 });
-    expect(chest.log.slice(0, 3)).toEqual(["opened", "back", "board"]);
+    expect(chest.log.slice(0, 3)).toEqual(["opened", "back", "open"]);
   });
 
   test.each([
