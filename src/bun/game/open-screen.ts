@@ -5,6 +5,7 @@
 //
 // How the port is reached, and the rule that it is only read: debug-port.ts.
 
+import { alchemyOf, type RawAlchemy, READ_ALCHEMY } from "./alchemy";
 import { bagsOf, type RawBags, READ_BAGS } from "./bags";
 import { bossOf, READ_BOSS, type RawBoss } from "./boss";
 import { compassOf, type RawCompass, READ_COMPASS } from "./compass";
@@ -21,6 +22,7 @@ import type {
   LiveBags,
   LiveBoss,
   LiveSummoning,
+  LiveAlchemy,
   LiveWeeklyBattle,
   LiveCompass,
   LiveEmperor,
@@ -180,6 +182,8 @@ export type ScreenReader = {
   readFarming: () => Promise<LiveFarming | null>;
   /** Summoning; else as `read`. */
   readSummoning: () => Promise<LiveSummoning | null>;
+  /** Alchemy; else as `read`. */
+  readAlchemy: () => Promise<LiveAlchemy | null>;
   /** The Weekly Battle; else as `read`. */
   readWeeklyBattle: () => Promise<LiveWeeklyBattle | null>;
   /** The bag and Storage; else as `read`. */
@@ -293,6 +297,10 @@ export const createScreenReader = ({
     readSummoning: () =>
       ask(async (current) =>
         summoningOf(await current.read<RawSummoning>(READ_SUMMONING))
+      ),
+    readAlchemy: () =>
+      ask(async (current) =>
+        alchemyOf(await current.read<RawAlchemy>(READ_ALCHEMY))
       ),
     readWeeklyBattle: () =>
       ask(async (current) =>

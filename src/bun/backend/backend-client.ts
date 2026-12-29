@@ -47,6 +47,7 @@ const connection = createLiveConnection({
   farming: screenReader.readFarming,
   bags: screenReader.readBags,
   summoning: screenReader.readSummoning,
+  alchemy: screenReader.readAlchemy,
   weeklyBattle: screenReader.readWeeklyBattle,
   emperor: screenReader.readEmperor,
   upgrades: screenReader.readUpgrades,

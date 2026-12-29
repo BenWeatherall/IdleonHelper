@@ -469,6 +469,36 @@ export type LiveWeeklyBattle = {
   marks: string;
 };
 
+/** Alchemy, by the game's own state (ADR 0080). */
+export type LiveAlchemy = {
+  isOpen: boolean;
+  tab: "brewing" | "liquid" | "vials" | "sigils" | null;
+  /** The Brewing tab. A click on it also closes any panel. */
+  brewingAt: Point;
+  /** Power, Quicc, High-IQ and Kazam. */
+  cauldrons: {
+    /** Counted from 0. */
+    page: number;
+    canGoUp: boolean;
+    upAt: Point;
+    downAt: Point;
+    /** All bubbles in the game's own order. */
+    bubbles: {
+      /** By the game, such as ROID_RAGIN. */
+      name: string;
+      /** 0: not unlocked yet. */
+      level: number;
+      page: number;
+      /** Where a click takes it while its page is in view. */
+      at: Point;
+    }[];
+  }[];
+  /** Some panel is open, which can lie over the bubbles. */
+  hasPanel: boolean;
+  /** The bubble whose panel is drawn; its UPGRADE takes clicks. */
+  chosen: { cauldron: number; index: number; upgradeAt: Point } | null;
+};
+
 /** An item slot, by the game's own name for the item; "Blank" is empty. */
 export type ItemSlot = {
   item: string;
@@ -669,6 +699,8 @@ export type Game = {
   farming(): Promise<LiveFarming | null>;
   /** Summoning; null as `whereabouts`. */
   summoning(): Promise<LiveSummoning | null>;
+  /** Alchemy; null as `whereabouts`. */
+  alchemy(): Promise<LiveAlchemy | null>;
   /** The Weekly Battle; null as `whereabouts`. */
   weeklyBattle(): Promise<LiveWeeklyBattle | null>;
   /** The bag and Storage; null as `whereabouts`. */

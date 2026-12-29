@@ -64,7 +64,9 @@ describe("alchemy upgrade", () => {
 
     await run(fake.game, { power: ["bubbles/power-a"] });
 
-    expect(fake.calls.slice(1)).toEqual([
+    // Without the debug port; the first look is the way to the tab.
+    const calls = fake.calls.filter(({ op }) => op !== "alchemy");
+    expect(calls.slice(1)).toEqual([
       {
         op: "waitFor",
         targets: {

@@ -68,7 +68,7 @@ Live on 2026-12-29: from open Farming to open Summoning in 4.9 s with 4 inputs, 
 - A button of the bar is clicked where the game draws it, once its image is seen there. A panel that the game has open is never clicked again, as that would close it.
 - AUTO is read from the game. It is clicked only when its image shows the same state in the same place.
 - Summoning and Collect Crops send no input while the game says that another screen is open. Grimoire, Tesseract and Compass are confirmed by the game after the skill is used.
-- What lies inside a screen is still found by image or fixed point: bubbles, cards, crops, traps, compass nodes and items. The sections below say what no longer is.
+- What lies inside a screen is still found by image or fixed point: cards, crops, traps, compass nodes and items. The sections below say what no longer is.
 
 Live on 2026-12-28, at 960x572 on a busy map with AUTO on: all eight opened and closed in 32 s with 20 inputs, each in 0.8 to 2.5 s, and none was sent twice. The game and the image agreed on each screen and on AUTO. In the try before it the reads stopped at the Codex and the images went on after 19 s, probably because one answer took longer than the 300 ms allowed. Now an answer may take 1 s, and only three late ones in a row end the reading. The traps, Eagle Eye, Farming, Summoning, the weekly battle and the Grimoire were compared with their pictures the same day. All agreed but the Grimoire: a class skill's screen lies over the attacks, so `MenuType` stays 6, and the helper could not name it. It can now, but plans no way from there, since the bar has no buttons then. The Compass and the Tesseract are set the same way in the game's code. They and the Emperor were not opened yet.
 
@@ -173,3 +173,13 @@ Live on 2026-12-29 one Endless match was begun, won and its chest opened, with n
 - The buttons are where the panel is: the trophy shop moves it to the side.
 
 Live on 2026-12-29 the way went in two parts. The teleport from the World 6 town arrived, but the reads stopped there: the game most likely held still while it loaded, and the test's own watcher asked so often that one stall counted as three late answers. Such a stall now counts as one. From the town the rest took 5.3 s with 4 inputs, none sent twice, and the open choices were seen where the game has them. The same day the app planned that live battle from its fourth character in half a second: 29 more trophies and all five difficulties, and trying all 11,071 ways found none with more. Then it played it: 8 picks, the reset, and 11 picks of a second battle in 6 s. After each pick the game stood just as planned, and the trophies went from 53 to 82 and then 84. The whole way in one go and a skip were not run live yet.
+
+## Inside a screen: the bubbles of Alchemy
+
+- The game says which tab, page and panel are open and what level each bubble has (`docs/game-data/alchemy.md`). Each cauldron is turned straight to the page of the bubble, one page a time, and no longer through all of them in search of a picture.
+- A bubble and UPGRADE are clicked where the game has them, once their images are seen there.
+- UPGRADE is clicked in lots of 20, up to 100 for a bubble as before, and the level is read after each lot. Two lots in a row that give nothing mean that the bubble cannot be paid for now, which is no failure.
+- A click on the Brewing tab closes a panel, and Escape is not used.
+- Without the debug port the images are the way, as before.
+
+Not run live yet.

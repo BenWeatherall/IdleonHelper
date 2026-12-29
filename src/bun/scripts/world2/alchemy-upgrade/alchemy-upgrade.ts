@@ -25,6 +25,7 @@ import {
   type CauldronKey,
   type CauldronUpArrows,
 } from "./alchemy-upgrade-constants";
+import { upgradeByData } from "./upgrade-by-data";
 
 const CLICK_OPTIONS_16X = getClickOptionsFromPreset("16x");
 
@@ -241,6 +242,15 @@ export default defineScript<[Selections, number]>({
     const opened = await navigation.alchemy.toBrewing(game);
     if (!opened) {
       throw new Error("The Brewing tab of Alchemy did not open");
+    }
+
+    if ((await game.alchemy()) !== null) {
+      await upgradeByData(
+        { game, wait: (ms) => delay(ms, token), now: Date.now },
+        selections
+      );
+      logger.log("alchemy-upgrade - finished");
+      return;
     }
 
     await resetAllColumnsToFirstPage(game, token);

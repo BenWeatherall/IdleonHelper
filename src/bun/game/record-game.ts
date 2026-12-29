@@ -350,6 +350,12 @@ export const recordGame = (
       save();
       return summoning;
     },
+    alchemy: async () => {
+      const alchemy = await inner.alchemy();
+      steps[steps.length - 1]!.looks.push({ op: "alchemy", alchemy });
+      save();
+      return alchemy;
+    },
     weeklyBattle: async () => {
       const weeklyBattle = await inner.weeklyBattle();
       steps[steps.length - 1]!.looks.push({ op: "weeklyBattle", weeklyBattle });
