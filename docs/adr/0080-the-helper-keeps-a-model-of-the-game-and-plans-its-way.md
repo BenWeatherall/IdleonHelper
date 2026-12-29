@@ -219,4 +219,6 @@ Live on 2026-12-30, with the Scripts' own functions in a guarded harness, from m
 
 Live on 2026-12-30, Buy mode run by the app: square 72 to level 4 and square 93 to level 3 for the 2 points there were, one UPGRADE click each. The first gave a Lens and the game closed the screen by itself, as expected; the Script opened it again, read the level and the points, and went on. Of the 166 s, 113 were a wait for a newer Save, since the last one had the character on another map. The map is asked of the game since, which has not been run live yet.
 
-Not live yet: a roll, a lost input, and the other modes started from the app.
+Live on 2026-12-30, Lenses mode run by the app, 47 s: four Lenses moved with one drag each in 1.7 s, the new Kaleidoscope among them, and the rate on screen went from 57,606,597 to 69,778,188. One click on AUTO did not show within its 2 s, and the second did. The Save was a new one this time, so whether the game's own map saves the wait was not put to the test.
+
+Not live yet: a roll, a lost click or drag on the Research screen, the trip with an old Save, and the modes `auto`, `shapes` and `observations` started from the app.
