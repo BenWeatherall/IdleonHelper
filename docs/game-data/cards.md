@@ -95,6 +95,7 @@ From N.js (`OverkillStuffs`, `MultiKillTOTAL`, `AFKgainrates`, `DamageDealed`), 
 
 - `multikill = floor(base + tier * (per tier + cards))`: 959% and 1074% there. 41771 + 38 x 138.25 = 47024, as shown.
 - Tier `n` starts at the monster's HP times `2^n`, and `5^n` from map 300 on, where multikill is also squeezed. The most tiers are `49 + OptLacc[670]`.
+- Seen live on 2026-12-29 on map 32: multikill 100%, and one number, `2.06?24`, for the damage, the start of the tier and the next tier. The `?` is a sign that `damageText` has no glyph for; from N.js, numbers from 1e21 on are written as `2.06e24`. So Measure Drop Rate cannot measure farming there. Why the three are the same is `unknown`; that the character is on the last tier is a `guess`.
 - Total Damage Multi is a factor of its own. Total Damage is added to others, with a part of 12.2 there; the AFK gains' part is 11.8.
 - Multikill multiplies only the monster's first drop that is no coin, no card and needs no quest, and drop rate multiplies all of them.
 
