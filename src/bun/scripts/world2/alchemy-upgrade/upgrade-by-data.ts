@@ -32,9 +32,10 @@ const SILENT_MS = 5000;
 /** A lot's first level shows within this, and its last this long after. */
 const SHOWS_MS = 1500;
 const STILL_MS = 250;
-/** A picture is on its button when seen this near. */
-const BUBBLE_REACH = 45;
-const UPGRADE_REACH = 30;
+/** A picture is on its button when seen this near; live it was 6 at most. */
+const REACH = 20;
+/** Half the box that a bubble is looked for in. */
+const LOOKS = 90;
 
 export type UpgradeDeps = {
   game: Pick<Game, "alchemy" | "waitFor" | "click">;
@@ -131,13 +132,13 @@ const choose = async (
     image: bubble.image,
     matcher: ALCHEMY_BUBBLE_MATCHER,
     region: {
-      x: Math.max(0, at.x - 2 * BUBBLE_REACH),
-      y: Math.max(0, at.y - 2 * BUBBLE_REACH),
-      width: 4 * BUBBLE_REACH,
-      height: 4 * BUBBLE_REACH,
+      x: Math.max(0, at.x - LOOKS),
+      y: Math.max(0, at.y - LOOKS),
+      width: 2 * LOOKS,
+      height: 2 * LOOKS,
     },
   });
-  if (!seen.some(({ point }) => isNear(point, at, BUBBLE_REACH))) {
+  if (!seen.some(({ point }) => isNear(point, at, REACH))) {
     return `no click: the game has it at ${at.x},${at.y}, but its image is not seen there`;
   }
   const isDone = await sendUntil(deps, {
@@ -213,7 +214,7 @@ const buy = async (
       return { gained, clicks, problem: "its panel is no longer open" };
     }
     const { upgradeAt } = at.chosen!;
-    if (!seen.some(({ point }) => isNear(point, upgradeAt, UPGRADE_REACH))) {
+    if (!seen.some(({ point }) => isNear(point, upgradeAt, REACH))) {
       return {
         gained,
         clicks,

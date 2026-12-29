@@ -182,4 +182,4 @@ Live on 2026-12-29 the way went in two parts. The teleport from the World 6 town
 - A click on the Brewing tab closes a panel, and Escape is not used.
 - Without the debug port the images are the way, as before.
 
-Not run live yet.
+Live on 2026-12-29, with every click on UPGRADE held back: from the map to the Brewing tab in 2 s with 2 inputs, then all 11 bubbles in 50 s with 45, none sent twice, and no level changed. The image of Warriors Rule was not seen, so it was not clicked; with a new image it was. Buying was not run live yet.

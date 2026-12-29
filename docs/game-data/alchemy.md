@@ -5,8 +5,8 @@ The Brewing tab of World 2 Alchemy by the game's own state (ADR 0080), read from
 ## Sources
 
 - **N.js**: the installed game's code, read 2026-12-29.
-- **Live**: read on 2026-12-29 with Alchemy closed: levels, names, pages and places. The panel's fields were not seen open yet.
-- **Art**: the game's own pictures of all 140 bubbles, compared with the app's 11 images on 2026-12-29. Each image fits one picture of its cauldron far better than any other, by 0.82 to 1.00 against 0.68 at most.
+- **Live**: read on 2026-12-29 with Alchemy closed: levels, names, pages and places. Then with it open: all 11 bubbles of the page were opened by the data, each cauldron turned to its page. Every bubble was seen within 6 px of its place, and UPGRADE within 4 px. No level was bought yet.
+- **Art**: the game's own pictures of all 140 bubbles, compared with the app's 11 images on 2026-12-29. Each image fits one picture of its cauldron far better than any other, by 0.82 to 1.00 against 0.68 at most. The 0.82 was Warriors Rule: its image held parts of the wall behind the bubble and was not found live. It was cut anew from inside the bubble, and is now seen at 1.00.
 
 ## Fields
 
