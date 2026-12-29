@@ -14,6 +14,7 @@ const formatDate = (iso: string): string =>
   new Date(iso).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
+    timeZone: "UTC",
   });
 
 const WeeklyBattle = () => {
@@ -75,6 +76,7 @@ const WeeklyBattle = () => {
             const label = isSkulls ? "start skulls" : "start trophy";
             return (
               <Block
+                note="opens the battle from wherever you are, which may use a teleport. starts from the first character: a battle that is over is reset first, once a day, and one that has begun is left alone."
                 key={`${index}-${step.stepName}`}
                 tag="script"
                 title={`${step.stepName
@@ -93,6 +95,7 @@ const WeeklyBattle = () => {
                 <BlockActions>
                   <RunBtn
                     getArgs={() => [step.steps]}
+                    disabled={step.steps.length === 0}
                     label={label}
                     scriptId="world2.weeklyBattle.run"
                   />

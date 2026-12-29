@@ -557,6 +557,7 @@ export const createConstructionSim = (options: SimOptions) => {
               stationButton: null,
               farm: null,
               summoningTable: null,
+              weeklyBoss: null,
               trader: null,
               auto: "on",
               bar: BAR,

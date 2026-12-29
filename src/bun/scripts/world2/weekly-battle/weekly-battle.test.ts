@@ -39,7 +39,7 @@ describe("weekly battle", () => {
 
     await run(fake.game, [1]);
 
-    expect(fake.ops()).toEqual(["openScreen", "look"]);
+    expect(fake.ops()).toEqual(["weeklyBattle", "openScreen", "look"]);
   });
 
   test("on another screen, sends no input", async () => {
@@ -50,6 +50,14 @@ describe("weekly battle", () => {
     };
 
     await expect(run(game, [1])).rejects.toThrow("is not open");
+
+    expect(fake.ops()).toEqual(["weeklyBattle"]);
+  });
+
+  test("with no steps, not even the restart is clicked", async () => {
+    const fake = createFakeGame(() => [{ x: 1, y: 1 }]);
+
+    await expect(run(fake.game, [])).rejects.toThrow("no steps");
 
     expect(fake.ops()).toEqual([]);
   });

@@ -47,6 +47,7 @@ const connection = createLiveConnection({
   farming: screenReader.readFarming,
   bags: screenReader.readBags,
   summoning: screenReader.readSummoning,
+  weeklyBattle: screenReader.readWeeklyBattle,
   emperor: screenReader.readEmperor,
   upgrades: screenReader.readUpgrades,
   // Called inside the Run's context, so the entry is tagged with the Run.

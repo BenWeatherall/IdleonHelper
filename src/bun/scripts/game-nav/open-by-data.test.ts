@@ -108,6 +108,7 @@ const createGame = ({
             stationButton: null,
             farm: null,
             summoningTable: null,
+            weeklyBoss: null,
             trader: null,
             quickRef: isTab("isQuickRef") ? [1, 5] : null,
             auto: "on",

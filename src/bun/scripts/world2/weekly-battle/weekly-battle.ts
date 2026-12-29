@@ -1,7 +1,10 @@
 import { getState, setState } from "../../../state-hub";
+import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { defineScript } from "../../define-script";
 import { mustBeOpen } from "../../game-nav/ask-screen";
+import { openWeeklyBattle } from "./open-weekly-battle";
+import { mustBeSteps, playByData } from "./play-by-data";
 import {
   fetchWeeklyBattleData,
   type WeeklyBattleData,
@@ -52,8 +55,18 @@ export const weeklyBattleOnChange = (
 export default defineScript<[number[]]>({
   id: "world2.weeklyBattle.run",
   name: "Weekly Battle Run",
-  run: async ({ args: [steps], game }) => {
+  run: async ({ args: [steps], game, token }) => {
     logger.log(`Weekly battle steps: ${steps.join(", ")}`);
+
+    mustBeSteps(steps);
+    if ((await game.weeklyBattle()) !== null) {
+      await openWeeklyBattle(game, token);
+      await playByData(
+        { game, wait: (ms) => delay(ms, token), now: Date.now },
+        steps
+      );
+      return;
+    }
 
     await mustBeOpen(game, "weekly battle");
 
@@ -99,14 +112,6 @@ export default defineScript<[number[]]>({
     const stepCoords = [STEP_1_COORDS, STEP_2_COORDS, STEP_3_COORDS];
 
     for (const stepNumber of steps) {
-      // Validate step number (should be 1, 2, or 3)
-      if (stepNumber < 1 || stepNumber > 3) {
-        logger.error(
-          `Invalid step number: ${stepNumber}. Expected 1, 2, or 3.`
-        );
-        throw new Error(`Invalid step number: ${stepNumber}`);
-      }
-
       const coords = stepCoords[stepNumber - 1]!;
       logger.log(
         `Clicking step ${stepNumber} at coordinates (${coords.x}, ${coords.y})`

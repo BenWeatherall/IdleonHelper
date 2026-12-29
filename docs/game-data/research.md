@@ -97,7 +97,7 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 | Key                               | Type / unit | Meaning                                                                                                 | How we know | Confidence | Checked    |
 | --------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------- | ----------- | ---------- | ---------- |
 | `WeeklyBoss.d_71`, `d_72`, `d_76` | int         | Equinox clouds: `-1` when finished, else its progress. Each finished one adds 1 to the all-grid percent | N.js; ITB   | game code  | 2026-12-22 |
-| `WeeklyBoss`, other fields        | -           | Not mapped                                                                                              | -           | unknown    | -          |
+| `WeeklyBoss`, other fields        | -           | The one-letter ones: [weekly-battle.md](weekly-battle.md). The rest is not mapped                       | -           | unknown    | -          |
 
 `WeeklyBoss` is a JSON string of an object.
 

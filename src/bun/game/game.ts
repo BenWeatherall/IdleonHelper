@@ -305,6 +305,13 @@ export type LiveWhereabouts = {
       takesClick: boolean;
     };
   } | null;
+  /** The weekly boss in the World 2 town, which opens the Weekly Battle at one
+   *  click from anywhere in view; null on another map. */
+  weeklyBoss: {
+    /** The middle of what takes the click; outside the Frame when the camera
+     *  is elsewhere. */
+    at: Point;
+  } | null;
   /** Legumulyte on his ledge in the Troll Broodnest, who takes the crops for a
    *  ticket; null on another map. */
   trader: {
@@ -420,6 +427,43 @@ export type LiveSummoning = {
   /** Where a click on the board places units, from the top to the bottom, in a
    *  Frame. */
   rows: { top: number; bottom: number };
+};
+
+/** The Weekly Battle of World 2, by the game's own state (ADR 0080). */
+export type LiveWeeklyBattle = {
+  isOpen: boolean;
+  /** False while the panel or its shop slides: the game takes no click then. */
+  takesClicks: boolean;
+  characters: number;
+  /** Whose turn it is, counted from 0; as many as there are characters when
+   *  the battle is over. */
+  turn: number;
+  isOver: boolean;
+  /** No pick was made yet. */
+  isNew: boolean;
+  /** Only the character whose turn it is may pick now, and another is in
+   *  play. */
+  needsCharacter: boolean;
+  /** The three choices from the top; none when the battle is over. */
+  choices: {
+    kind: "attack" | "buff" | "misc";
+    /** An earlier choice shut this kind for the turn. */
+    isBlocked: boolean;
+    /** The turn after this choice. */
+    leadsTo: number;
+    /** The middle of its SELECT button on the Frame. */
+    at: Point;
+  }[];
+  /** The button that passes a turn on. Only there when all three choices are
+   *  blocked. */
+  skipAt: Point;
+  /** The reset of a battle that is over, one a day. */
+  reset: { isUsed: boolean; at: Point };
+  /** Difficulties beaten in this battle, the skulls. */
+  beaten: number;
+  trophies: number;
+  /** Changes with every pick, skip and reset. */
+  marks: string;
 };
 
 /** An item slot, by the game's own name for the item; "Blank" is empty. */
@@ -622,6 +666,8 @@ export type Game = {
   farming(): Promise<LiveFarming | null>;
   /** Summoning; null as `whereabouts`. */
   summoning(): Promise<LiveSummoning | null>;
+  /** The Weekly Battle; null as `whereabouts`. */
+  weeklyBattle(): Promise<LiveWeeklyBattle | null>;
   /** The bag and Storage; null as `whereabouts`. */
   bags(): Promise<LiveBags | null>;
   /** The boss fight; null as `whereabouts`, or while a map loads. */

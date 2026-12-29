@@ -22,6 +22,7 @@ import {
   type LiveEmperor,
   type LiveTraps,
   type LiveSummoning,
+  type LiveWeeklyBattle,
   type LiveUpgrades,
   type UpgradeSkill,
   type LiveWhereabouts,
@@ -79,6 +80,9 @@ export type LiveConnectionDeps = {
   farming?: () => Promise<LiveFarming | null>;
   /** Asks the game about Summoning (summoning.ts); null without it. */
   summoning?: () => Promise<LiveSummoning | null>;
+  /** Asks the game about the Weekly Battle (weekly-battle.ts); null without
+   *  it. */
+  weeklyBattle?: () => Promise<LiveWeeklyBattle | null>;
   /** Asks the game about the bag and Storage (bags.ts); null without it. */
   bags?: () => Promise<LiveBags | null>;
   /** Asks the game about the boss fight (boss.ts); null without it. */
@@ -577,6 +581,12 @@ export const createLiveConnection = (
         const summoning = (await deps.summoning?.()) ?? null;
         token.throwIfCancelled();
         return summoning;
+      },
+      weeklyBattle: async () => {
+        token.throwIfCancelled();
+        const weeklyBattle = (await deps.weeklyBattle?.()) ?? null;
+        token.throwIfCancelled();
+        return weeklyBattle;
       },
       bags: async () => {
         token.throwIfCancelled();

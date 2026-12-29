@@ -67,7 +67,7 @@ Live on 2026-12-29: from open Farming to open Summoning in 4.9 s with 4 inputs, 
 - Items, Map, Players, the Codex, its Quick Ref and Cards tabs, Storage and Alchemy open by the data first (`game-nav/open-by-data.ts`), for every Script that uses the shared navigation. The images are the way when the game cannot tell or the data way fails.
 - A button of the bar is clicked where the game draws it, once its image is seen there. A panel that the game has open is never clicked again, as that would close it.
 - AUTO is read from the game. It is clicked only when its image shows the same state in the same place.
-- Weekly Battle, Summoning and Collect Crops send no input while the game says that another screen is open. Grimoire, Tesseract and Compass are confirmed by the game after the skill is used.
+- Summoning and Collect Crops send no input while the game says that another screen is open. Grimoire, Tesseract and Compass are confirmed by the game after the skill is used.
 - What lies inside a screen is still found by image or fixed point: bubbles, cards, crops, traps, compass nodes and items. The sections below say what no longer is.
 
 Live on 2026-12-28, at 960x572 on a busy map with AUTO on: all eight opened and closed in 32 s with 20 inputs, each in 0.8 to 2.5 s, and none was sent twice. The game and the image agreed on each screen and on AUTO. In the try before it the reads stopped at the Codex and the images went on after 19 s, probably because one answer took longer than the 300 ms allowed. Now an answer may take 1 s, and only three late ones in a row end the reading. The traps, Eagle Eye, Farming, Summoning, the weekly battle and the Grimoire were compared with their pictures the same day. All agreed but the Grimoire: a class skill's screen lies over the attacks, so `MenuType` stays 6, and the helper could not name it. It can now, but plans no way from there, since the bar has no buttons then. The Compass and the Tesseract are set the same way in the game's code. They and the Emperor were not opened yet.
@@ -161,3 +161,14 @@ The bag, Storage and the way to the ledge and back were read or gone live on 202
 - After the chest the game often closes the opponents too, by where the character stands. Endless then opens Summoning again.
 
 Live on 2026-12-29 one Endless match was begun, won and its chest opened, with no input sent twice. The Script then stopped, as it took the closed opponents for a fault; that was put right after, and Summoning opened again from there with one click. Later that day two matches in a row were won with that fix, from the open opponents: 23 inputs, and between the matches Summoning was opened again with one click in 0.4 s. A loss is tested on the simulator only.
+
+## Inside a screen: the Weekly Battle
+
+- The Script goes by the state of the battle as the game has it (`docs/game-data/weekly-battle.md`). The images are the way without the debug port, from the open battle.
+- It opens the Weekly Battle from anywhere: a teleport to the World 2 town and one click on the boss. The boss is another one each week, so no image is a second source for that click. A wrong one only walks.
+- A pick cannot be taken back. Its SELECT button must be seen where the game has it, the click is sent again only while the game shows no change, and the turn after it must be the one that the game's rules give. Else the Script stops.
+- The steps are for a new battle, so one that has begun is left alone. The old way clicked them from the first one on, whoever's turn it was.
+- When the battle is over, the first choice's button is its reset, once a day. So steps that are left over are not clicked, and with no steps nothing is.
+- The buttons are where the panel is: the trophy shop moves it to the side.
+
+Tested on a stand-in with the game's own rules; the state was read live on 2026-12-29. The way there, a pick, a skip and the reset were not run live yet.

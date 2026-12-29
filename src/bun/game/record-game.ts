@@ -350,6 +350,12 @@ export const recordGame = (
       save();
       return summoning;
     },
+    weeklyBattle: async () => {
+      const weeklyBattle = await inner.weeklyBattle();
+      steps[steps.length - 1]!.looks.push({ op: "weeklyBattle", weeklyBattle });
+      save();
+      return weeklyBattle;
+    },
     boss: async () => {
       const boss = await inner.boss();
       steps[steps.length - 1]!.looks.push({ op: "boss", boss });

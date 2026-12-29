@@ -228,6 +228,7 @@ describe("the debug port", () => {
     await reader.readFarming();
     await reader.readBags();
     await reader.readSummoning();
+    await reader.readWeeklyBattle();
     await reader.readEmperor();
     await reader.readUpgrades("grimoire");
     expect([...new Set(state.sent.map(({ method }) => method))].sort()).toEqual(
@@ -340,6 +341,7 @@ test("a Recording from before this look replays as cannot tell", async () => {
     stationButton: null,
     farm: null,
     summoningTable: null,
+    weeklyBoss: null,
     trader: null,
     auto: "on" as const,
     bar: BAR,

@@ -48,6 +48,7 @@ export type FakeCall =
         | "farming"
         | "bags"
         | "summoning"
+        | "weeklyBattle"
         | "emperor"
         | "upgrades";
     };
@@ -174,6 +175,10 @@ export const createFakeGame = (
     },
     summoning: async () => {
       calls.push({ op: "summoning" });
+      return null;
+    },
+    weeklyBattle: async () => {
+      calls.push({ op: "weeklyBattle" });
       return null;
     },
     boss: async () => {

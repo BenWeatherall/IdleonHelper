@@ -21,6 +21,7 @@ import {
   type LiveBags,
   type LiveBoss,
   type LiveSummoning,
+  type LiveWeeklyBattle,
   type LiveFarming,
   type LiveCompass,
   type LiveEmperor,
@@ -96,6 +97,7 @@ const keyOf = (look: RecordedLook): LookKey => {
     case "farming":
     case "bags":
     case "summoning":
+    case "weeklyBattle":
     case "emperor":
       return { op: look.op };
     case "upgrades":
@@ -247,6 +249,20 @@ export const createReplayGame = (
       : null;
   };
 
+  /** The Weekly Battle: "cannot tell" when the step recorded none. */
+  const weeklyBattle = async (): Promise<LiveWeeklyBattle | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "weeklyBattle"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "weeklyBattle" }>>(
+          { op: "weeklyBattle" },
+          false
+        ).weeklyBattle
+      : null;
+  };
+
   /** The Farming plots: "cannot tell" when the step recorded none. */
   const farming = async (): Promise<LiveFarming | null> => {
     checkCancelled();
@@ -385,6 +401,7 @@ export const createReplayGame = (
     farming: () => farming(),
     bags: () => bags(),
     summoning: () => summoning(),
+    weeklyBattle: () => weeklyBattle(),
     emperor: () => emperor(),
     upgrades: (skill) => upgrades(skill),
   };

@@ -21,6 +21,7 @@ import type {
   LiveBags,
   LiveBoss,
   LiveSummoning,
+  LiveWeeklyBattle,
   LiveCompass,
   LiveEmperor,
   LiveFarming,
@@ -33,6 +34,11 @@ import type {
 import { type RawSummoning, READ_SUMMONING, summoningOf } from "./summoning";
 import { type RawTraps, READ_TRAPS, trapsOf } from "./traps";
 import { type RawUpgrades, readUpgrades, upgradesOf } from "./upgrades";
+import {
+  type RawWeeklyBattle,
+  READ_WEEKLY_BATTLE,
+  weeklyBattleOf,
+} from "./weekly-battle";
 import {
   type RawWhereabouts,
   READ_WHEREABOUTS,
@@ -173,6 +179,8 @@ export type ScreenReader = {
   readFarming: () => Promise<LiveFarming | null>;
   /** Summoning; else as `read`. */
   readSummoning: () => Promise<LiveSummoning | null>;
+  /** The Weekly Battle; else as `read`. */
+  readWeeklyBattle: () => Promise<LiveWeeklyBattle | null>;
   /** The bag and Storage; else as `read`. */
   readBags: () => Promise<LiveBags | null>;
   /** The boss fight; else as `read`. */
@@ -277,6 +285,10 @@ export const createScreenReader = ({
     readSummoning: () =>
       ask(async (current) =>
         summoningOf(await current.read<RawSummoning>(READ_SUMMONING))
+      ),
+    readWeeklyBattle: () =>
+      ask(async (current) =>
+        weeklyBattleOf(await current.read<RawWeeklyBattle>(READ_WEEKLY_BATTLE))
       ),
     readBags: () =>
       ask(async (current) => bagsOf(await current.read<RawBags>(READ_BAGS))),

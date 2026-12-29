@@ -18,6 +18,8 @@ const FARM_REGION = 11;
 const FARM_NODE = 15;
 /** The box that opens Summoning at one press, from wherever the character is. */
 const TABLE_REGION = 23;
+/** The box of the World 2 town that opens the Weekly Battle, as above. */
+const BOSS_REGION = 16;
 /** The rope from the farm's platform down to the floor with the table, by the
  *  game's own places, and how far from its ends it takes no click. */
 const ROPE = { x: 609, top: 620 + 32, bottom: 862 - 42 } as const;
@@ -43,6 +45,8 @@ const WALKS_TO = 465;
 /** The game takes a click for a walk or a rope above this. */
 const CLICKS_TO = 470;
 
+/** The town of World 2: the only map with the weekly boss. */
+const WORLD_2_TOWN = 50;
 /** The town of World 6: the only map with the farm and the Summoning table. */
 const WORLD_6_TOWN = 250;
 /** The town of World 7: the only map with the station's buttons. */
@@ -68,6 +72,8 @@ export type RawWhereabouts = {
   farm: { x: number; y: number; width: number; height: number } | null;
   /** The same for the Summoning table. */
   table: { x: number; y: number; width: number; height: number } | null;
+  /** The same for the weekly boss in the World 2 town. */
+  weeklyBoss: { x: number; y: number; width: number; height: number } | null;
   /** What the character does, and the place it was last sent to. */
   walk: { kind: number; node: number } | null;
   /** Where the character stands: its middle, and the place of the map. */
@@ -114,8 +120,8 @@ export const READ_WHEREABOUTS = `function () {
   const place = ask(() => String(all.CustomLists.h.Research[38][${STATION_BUTTON}]), "string");
   const alpha = number(() => button.__alpha);
   const scale = number(() => button.__scaleX);
-  const boxOf = (id) => {
-    const region = number(() => all.CurrentMap) === ${WORLD_6_TOWN}
+  const boxOf = (map, id) => {
+    const region = number(() => all.CurrentMap) === map
       ? (list(() => engine.regions.mVals) || []).find((one) => one && one.ID === id)
       : null;
     const box = region && {
@@ -174,8 +180,9 @@ export const READ_WHEREABOUTS = `function () {
     freeMaps: freeMaps && freeMaps.filter((map) => typeof map === "number"),
     hasRelic: inventory && inventory.includes("Quest105"),
     button: place === null || alpha === null || scale === null ? null : { place, alpha, scale },
-    farm: boxOf(${FARM_REGION}),
-    table: boxOf(${TABLE_REGION}),
+    farm: boxOf(${WORLD_6_TOWN}, ${FARM_REGION}),
+    table: boxOf(${WORLD_6_TOWN}, ${TABLE_REGION}),
+    weeklyBoss: boxOf(${WORLD_2_TOWN}, ${BOSS_REGION}),
     walk: walk.kind === null || walk.node === null ? null : walk,
     player: player.x === null || player.node === null ? null : player,
     quickRef: isQuickRefDrawn && quickRef ? quickRef.slice() : null,
@@ -263,6 +270,10 @@ export const whereaboutsOf = (
     map === WORLD_6_TOWN && raw.table !== null
       ? { at: middleOn(raw.table, camera), rope: ropeOn(camera) }
       : null;
+  const weeklyBoss =
+    map === WORLD_2_TOWN && raw.weeklyBoss !== null
+      ? { at: middleOn(raw.weeklyBoss, camera) }
+      : null;
   const { player } = raw;
   const trader =
     map === BROODNEST && player !== null
@@ -295,6 +306,7 @@ export const whereaboutsOf = (
       raw.blockMovement === 0 &&
       (map !== WORLD_7_TOWN || at !== null) &&
       (map !== WORLD_6_TOWN || (farm !== null && summoningTable !== null)) &&
+      (map !== WORLD_2_TOWN || weeklyBoss !== null) &&
       (map !== BROODNEST || trader !== null),
     teleport: {
       left: teleports,
@@ -320,6 +332,7 @@ export const whereaboutsOf = (
               raw.walk?.kind === HEADING && raw.walk.node === FARM_NODE,
           },
     summoningTable,
+    weeklyBoss,
     trader,
     quickRef:
       raw.quickRef?.flatMap((takes, i) => (takes === 1 ? [i] : [])) ?? null,

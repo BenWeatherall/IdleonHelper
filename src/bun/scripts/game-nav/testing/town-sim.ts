@@ -1,7 +1,7 @@
 // A small world to travel in: the maps, the world map, the World 7 town with
 // its camera and the Sushi Station's button that opens to the mouse, and the
 // World 6 town with the farm that the character walks to, the Summoning table
-// and the rope down to it. It takes the input
+// the rope down to it, and the weekly boss in the World 2 town. It takes the input
 // as the game does, and can lose some of it.
 
 import {
@@ -36,6 +36,9 @@ const FARM_AT: Point = { x: 537, y: 565 };
 /** The Summoning table and the rope to its floor, in the same town. */
 const TABLE_AT: Point = { x: 519, y: 784 };
 const ROPE_X = 609;
+/** The weekly boss in the World 2 town. Made up. */
+const BOSS_TOWN = 50;
+const BOSS_AT: Point = { x: 1180, y: 700 };
 const CAMERA_Y = 484;
 /** The camera while the character is on the farm's platform. */
 const UP_CAMERA_Y = 189;
@@ -127,6 +130,10 @@ export const createTownSim = (options: TownSimOptions) => {
   const table = (): Point => ({
     x: TABLE_AT.x - state.cameraX,
     y: TABLE_AT.y - cameraY() + TITLE_BAR,
+  });
+  const boss = (): Point => ({
+    x: BOSS_AT.x - state.cameraX,
+    y: BOSS_AT.y - CAMERA_Y + TITLE_BAR,
   });
   /** What can be clicked of the rope, from the farm's platform. */
   const rope = (): Point => ({ x: ROPE_X - state.cameraX, y: 499 });
@@ -238,6 +245,13 @@ export const createTownSim = (options: TownSimOptions) => {
       ) {
         downAt ??= clock() + (options.walksMs ?? 1500);
       }
+    }
+    if (
+      state.screen?.name === "none" &&
+      state.map === BOSS_TOWN &&
+      isOver(at, boss())
+    ) {
+      state.screen = { name: "weekly battle" };
     }
     if (state.screen?.name === "none" && isOver(at, BAR.auto!)) {
       auto = auto === "on" ? "off" : "on";
@@ -378,6 +392,7 @@ export const createTownSim = (options: TownSimOptions) => {
                     rope: { at: rope(), takesClick: isUp },
                   }
                 : null,
+            weeklyBoss: state.map === BOSS_TOWN ? { at: boss() } : null,
             trader:
               state.map === BROODNEST
                 ? {

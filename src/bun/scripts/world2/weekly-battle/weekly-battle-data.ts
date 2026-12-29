@@ -73,7 +73,7 @@ const parseCSV = (csv: string): string[][] => {
   return lines;
 };
 
-const parseDate = (dateStr: string): string | null => {
+export const parseDate = (dateStr: string): string | null => {
   if (!dateStr || dateStr.trim() === "" || dateStr === "—") {
     return null;
   }
@@ -104,10 +104,13 @@ const parseDate = (dateStr: string): string | null => {
   }
 
   const fullYear = year.length === 2 ? `20${year}` : year;
+  // Not the PC's own time: that is the day before in half of the world.
   const date = new Date(
-    Number.parseInt(fullYear, 10),
-    monthIndex,
-    Number.parseInt(day, 10)
+    Date.UTC(
+      Number.parseInt(fullYear, 10),
+      monthIndex,
+      Number.parseInt(day, 10)
+    )
   );
   if (Number.isNaN(date.getTime())) {
     return null;
@@ -191,6 +194,11 @@ export const fetchWeeklyBattleData = async (): Promise<WeeklyBattleData> => {
         bossName = trimmed;
       }
     }
+  }
+
+  // The sheet's own formula failed: it has no strategy for this week.
+  if (bossName?.startsWith("#")) {
+    bossName = "No strategy published for this week";
   }
 
   if (!(dateFrom && dateTo && bossName)) {

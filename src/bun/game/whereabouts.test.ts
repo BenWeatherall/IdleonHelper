@@ -131,6 +131,7 @@ test("reads the game's own fields, and no name", () => {
     button: { place: "82,23", alpha: 1, scale: 0.96 },
     farm: null,
     table: null,
+    weeklyBoss: null,
     player: null,
     walk: null,
     quickRef: null,
@@ -165,6 +166,7 @@ test("a game with none of it answers null for each, and does not throw", () => {
     button: null,
     farm: null,
     table: null,
+    weeklyBoss: null,
     player: null,
     walk: null,
     quickRef: null,
@@ -392,6 +394,21 @@ test("the table is only of its town, and the town waits for it", () => {
   const without = whereaboutsOf({ ...read(farmTown()), table: null }, null);
   expect(without?.summoningTable).toBeNull();
   expect(without?.isSettled).toBe(false);
+});
+
+test("places the weekly boss in its town only, and the town waits for it", () => {
+  // The box is made up: the live one was not read yet.
+  const box = { x: 1150, y: 200, width: 60, height: 80 };
+  const town = { ...read(farmTown()), map: 50, camera: { x: 700, y: 100 } };
+  expect(whereaboutsOf({ ...town, weeklyBoss: box }, null)).toMatchObject({
+    weeklyBoss: { at: { x: 480, y: 172 } },
+    isSettled: true,
+  });
+  expect(whereaboutsOf(town, null)).toMatchObject({
+    weeklyBoss: null,
+    isSettled: false,
+  });
+  expect(whereaboutsOf(read(farmTown()), null)?.weeklyBoss).toBeNull();
 });
 
 /** The Troll Broodnest; its places are the game's own (N.js), the camera is

@@ -1,6 +1,6 @@
 # Live whereabouts
 
-Where the character in play is, what a teleport would take, and where the Sushi Station's button, the farm, the Summoning table and Legumulyte's ledge are, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `to-sushi-station.ts`, `to-farming.ts`, `to-summoning.ts`, `to-trader.ts` and `to-construction.ts` in `src/bun/scripts/game-nav`.
+Where the character in play is, what a teleport would take, and where the Sushi Station's button, the farm, the Summoning table, the weekly boss and Legumulyte's ledge are, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `to-sushi-station.ts`, `to-farming.ts`, `to-summoning.ts`, `to-weekly-battle.ts`, `to-trader.ts` and `to-construction.ts` in `src/bun/scripts/game-nav`.
 
 ## Sources
 
@@ -28,6 +28,7 @@ Where the character in play is, what a teleport would take, and where the Sushi 
 
 | `Engine.regions`, ID 11, on map 250 (not a save key) | box | What takes the click for Farming in the World 6 town: `realX`, `realY`, `regionWidth`, `regionHeight` | N.js. 485, 527, 104x76 live | game code | 2026-12-29 |
 | `Engine.regions`, ID 23, on map 250 (not a save key) | box | What takes the click for Summoning in the World 6 town, as above | N.js. 475, 734, 88x100 live | game code | 2026-12-29 |
+| `Engine.regions`, ID 16, on map 50 (not a save key) | box | What takes the click for the Weekly Battle in the World 2 town, as above | N.js. Its place was not read live yet | game code | 2026-12-29 |
 | `PlayerMoveMaps[0]`, `[2]` (not a save key) | int, per character name | What the character does and the place it was last sent to. 5 and 15: it walks to the farm | N.js. 1 and 15 live, standing there with Farming open | game code | 2026-12-29 |
 | `OtherPlayers[name].realX` (not a save key) | px | The middle of the character on the map | N.js | game code | 2026-12-29 |
 | `ActorEvents_20._PlayerNode` (not a save key) | int | The place of the map it stands on. In the script of `OtherPlayers[name]` | N.js. 2 live on map 256 | game code | 2026-12-29 |
@@ -58,6 +59,10 @@ From N.js, on map 250. A press in the table's box opens Summoning at once, where
 The rope down is at x 609 between the platform at y 620 and the floor at y 862 (`NodeNeighborConnectorX`, `NodeY`, read live). A click within 25 px of it, from 32 under the platform to 42 over the floor and above y 470 of the window, sends the character to the other end. With the character at the farm the camera was at y 189, so only about 6 px of the rope took a click. Live on 2026-12-29 one click on the rope brought the character down in about 1 s, and one on the table opened Summoning 0.3 s later.
 
 The image `summoning.png` is of a small figure that hops at the left of the table, seen 57 px left of the middle of the box and 24 to 29 above it. That is outside the box, so by the code a click on the figure does not open Summoning.
+
+## The weekly boss
+
+From N.js, on map 50. A press in the box opens the Weekly Battle at once, wherever the character is, while the character may move, the mouse is above y 474 of the game, and the account's highest class level is 60 or more. The boss drawn there is another one each week. Whether the box is in the window after a teleport is `unknown`.
 
 ## Legumulyte's ledge
 
