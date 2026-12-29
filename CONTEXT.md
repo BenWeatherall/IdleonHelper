@@ -79,6 +79,18 @@ _Avoid_: Paused (that is the player's), held Queue, stuck
 The box titled "A MESSAGE FROM LAVA" that the game puts at the top of the **Game window**, over whatever is there. It stays until its X is clicked; Escape does not close it.
 _Avoid_: Popup, banner
 
+**Open screen**:
+The screen the game says is open by its own state, such as the Codex or Construction, read over its debug port when that is on. It is not what a **Frame** shows: the screen may not be drawn yet, or be covered. Often it cannot be told, and then the **Frame** decides.
+_Avoid_: Current menu, layout, page
+
+**Live whereabouts**:
+Where the character is by the game's own state, with what a teleport would take and whether the game lets it move, read over its debug port. Like the **Open screen** it often cannot be told.
+_Avoid_: Position, location; whereabouts alone, which are those read from a **Save**
+
+**Drawn picture**:
+A picture the game is drawing at this moment, with its box and the name of the place its scripts keep it in, read over its debug port. It is the game's own, not cut from a **Frame**, and says nothing of what lies over it.
+_Avoid_: Sprite, element, widget
+
 **Target**:
 Something a **Script** looks for on a **Frame**: a template image, how to match it (plain or colour-filtered), where on the window to look, and how close a match must be.
 _Avoid_: Image, template, needle

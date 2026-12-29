@@ -1,6 +1,7 @@
 import { bossFarmer, gemBossFarmer } from "./boss-farmer";
 import candy from "./candy";
 import cardApplyPreset from "./cards/card-apply-preset";
+import cardMeasureDropRate from "./cards/card-measure-drop-rate";
 import cardSelectPreset from "./cards/card-select-preset";
 import { cloudsaveScripts } from "./cloudsave";
 import { debugScripts } from "./debug";
@@ -12,6 +13,7 @@ export const generalScripts = [
   bossFarmer,
   gemBossFarmer,
   cardApplyPreset,
+  cardMeasureDropRate,
   cardSelectPreset,
   ...cloudsaveScripts,
   ...debugScripts,

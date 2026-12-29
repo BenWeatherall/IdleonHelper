@@ -3,6 +3,7 @@ import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
+import { mustBeOpen } from "../../game-nav/ask-screen";
 import {
   BEGIN_MATCH,
   BOARD,
@@ -189,6 +190,7 @@ export const summoningStartEndless = defineScript({
   id: "world6.summoning.startEndlessAutobattler",
   name: "Endless Autobattler",
   run: async ({ token, game }) => {
+    await mustBeOpen(game, "summoning");
     logger.log("summoning - starting endless autobattler loop");
     let round = 0;
     while (!token.isCancelled()) {
@@ -212,6 +214,7 @@ export const summoningStartAutobattler = defineScript({
   id: "world6.summoning.startAutobattler",
   name: "Autobattler",
   run: async ({ token, game }) => {
+    await mustBeOpen(game, "summoning");
     logger.log("summoning - autobattler: starting single-match run");
 
     // Seen first, clicked only after the board is read, so not clickWhenSeen.

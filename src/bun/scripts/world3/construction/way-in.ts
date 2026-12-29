@@ -4,7 +4,7 @@
 import { parseConstructionSave } from "../../../../parsers/construction-save";
 import { errorMessage } from "../../../../shared/error-message";
 import type { ConstructionSave } from "../../../../types/construction-save";
-import type { Game, Point } from "../../../game/game";
+import type { Game } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { keepOffGiftBar, type OffGiftBar } from "../../_shared/gift-bar";
@@ -13,6 +13,14 @@ import {
   type ReachState,
   reachState,
 } from "../../_shared/reach-state";
+import {
+  BOTTOM_BAR,
+  findCodex,
+  QUICK_REF_BUTTON,
+  quickRefPoint,
+  SHOWS,
+} from "../../game-nav/quick-ref-moves";
+import { goToConstruction } from "../../game-nav/to-construction";
 import type { CogMemory } from "./cog-memory";
 import {
   CLOSE,
@@ -47,54 +55,44 @@ export type ScreenDeps = ReachDeps & {
 
 export type ModeDeps = ScreenDeps & { save: RunSave };
 
-/** The buttons of the bottom bar. ATTACKS puts the attacks over CODEX while
- *  it is open. */
-export const BOTTOM_BAR = {
-  codex: { image: "ui/codex" },
-  attacks: { image: "ui/attacks/attacks" },
-} as const;
 /** The Quick Ref tab of the open Codex, and what is only on that tab. */
 export const QUICK_REF_TAB = { image: "ui/codex/quik-ref" } as const;
 export const QUICK_REF_PAGE = {
   image: "ui/codex/quik-ref/storage/storage",
 } as const;
-/** Construction's button on the Quick Ref tab. */
-const CONSTRUCTION: Point = { x: 777, y: 316 };
 
 const OPEN_TRIES = 3;
-/** Longer than a slow game takes to show a click (#292, #314). */
-const SHOWS = { timeoutMs: 3500 } as const;
 const POLL_MS = 100;
 
-/** One try; the reason when it did not open. */
-const tryToOpen = async ({
-  game,
-  log,
-  wait,
-  now,
-  closeMessage,
-}: ScreenDeps): Promise<string | null> => {
-  await closeMessage();
-  if ((await readTab(game)) !== null) {
-    return null;
+/** Reads until it is so, or a click has had its time to show. */
+const comesTrue = async (
+  { wait, now }: ScreenDeps,
+  isSo: () => Promise<boolean>
+): Promise<boolean> => {
+  for (const end = now() + SHOWS.timeoutMs; ;) {
+    const isLast = now() >= end;
+    if (await isSo()) {
+      return true;
+    }
+    if (isLast) {
+      return false;
+    }
+    await wait(POLL_MS);
   }
+};
+
+/** To the Quick Ref tab by the picture alone; the reason when it did not get
+ *  there. */
+const toQuickRefAsSeen = async (deps: ScreenDeps): Promise<string | null> => {
+  const { game } = deps;
   const seen = await game.look({ ...BOTTOM_BAR, tab: QUICK_REF_TAB });
   let tab = seen.tab[0];
   if (tab === undefined) {
-    let codex = seen.codex[0];
-    if (codex === undefined) {
-      const attacks = seen.attacks[0];
-      if (attacks === undefined) {
-        return "neither CODEX nor ATTACKS is in view";
-      }
-      log("info", "close ATTACKS: it covers CODEX");
-      await game.click(attacks.point);
-      [codex] = await game.waitFor(BOTTOM_BAR.codex, SHOWS);
-      if (codex === undefined) {
-        return "CODEX did not come into view after a click on ATTACKS";
-      }
+    const button = await findCodex(deps, seen);
+    if (typeof button === "string") {
+      return button;
     }
-    await game.click(codex.point);
+    await game.click(button);
     [tab] = await game.waitFor(QUICK_REF_TAB, SHOWS);
     if (tab === undefined) {
       return "the Codex did not open";
@@ -106,21 +104,51 @@ const tryToOpen = async ({
       return "the Quick Ref tab of the Codex did not open";
     }
   }
-  await game.click(CONSTRUCTION);
-  for (const end = now() + SHOWS.timeoutMs; ;) {
-    const isLast = now() >= end;
-    if ((await readTab(game)) !== null) {
-      return null;
-    }
-    if (isLast) {
-      return "Construction did not open from the Quick Ref tab";
-    }
-    await wait(POLL_MS);
-  }
+  return null;
 };
 
-/** Opens Construction from wherever the character is. */
+/** One try by the picture; the reason when it did not open. */
+const tryToOpen = async (deps: ScreenDeps): Promise<string | null> => {
+  const { game, closeMessage } = deps;
+  await closeMessage();
+  const isDrawn = async () => (await readTab(game)) !== null;
+  const at = await game.openScreen();
+  if (at?.name === "construction") {
+    return (await comesTrue(deps, isDrawn))
+      ? null
+      : "Construction is open, but its tabs are not in view";
+  }
+  if (await isDrawn()) {
+    return null;
+  }
+  const reason = await toQuickRefAsSeen(deps);
+  if (reason !== null) {
+    return reason;
+  }
+  await game.click(quickRefPoint(QUICK_REF_BUTTON.construction));
+  return (await comesTrue(deps, isDrawn))
+    ? null
+    : "Construction did not open from the Quick Ref tab";
+};
+
+/** Opens Construction from wherever the character is: by the game's own state
+ *  (ADR 0080), else by the picture, which has the last word on what is open. */
 export const openConstruction = async (deps: ScreenDeps): Promise<void> => {
+  const trip = await goToConstruction(deps);
+  if (trip === "there") {
+    await deps.closeMessage();
+    if (
+      await comesTrue(deps, async () => (await readTab(deps.game)) !== null)
+    ) {
+      return;
+    }
+    deps.log(
+      "warn",
+      "the game says Construction is open, its tabs are not seen"
+    );
+  } else if (trip === "failed") {
+    deps.log("warn", "going by the images instead");
+  }
   for (let tries = 1; tries <= OPEN_TRIES; tries++) {
     if (tries > 1) {
       await deps.closePanels();
@@ -155,12 +183,23 @@ export const reachOrStop = async <S extends string | number>(
   );
 };
 
+/** The open tab in the picture. Null too where the game says otherwise: the
+ *  picture is then behind, or of something else. */
+const readOpenTab = async (game: Game): Promise<ConstructionTab | null> => {
+  const at = await game.openScreen();
+  const seen = await readTab(game);
+  if (at === null) {
+    return seen;
+  }
+  return at.name === "construction" && at.tab === seen ? seen : null;
+};
+
 export const openTab = (
   deps: ScreenDeps,
   tab: ConstructionTab
 ): Promise<void> =>
   reachOrStop(deps, `open the ${tab === "cogs" ? "Cogs" : "Buildings"} tab`, {
-    read: () => readTab(deps.game),
+    read: () => readOpenTab(deps.game),
     isThere: (open) => open === tab,
     click: TAB_POINTS[tab],
   });
@@ -283,8 +322,16 @@ export const openSparePage = async (
 export const closeConstruction = ({ game, ...deps }: ScreenDeps) =>
   reachOrStop({ game, ...deps }, "close Construction", {
     read: async () => {
+      const at = await game.openScreen();
+      if (at !== null && at.name !== "construction") {
+        return "closed";
+      }
       if ((await readTab(game)) !== null) {
         return "open";
+      }
+      if (at !== null) {
+        // Open, but covered: CODEX stays in view beside it.
+        return null;
       }
       // With no tab in view it may also be covered.
       return (await game.look(BOTTOM_BAR.codex)).length > 0 ? "closed" : null;

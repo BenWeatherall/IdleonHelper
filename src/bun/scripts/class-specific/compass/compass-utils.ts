@@ -8,6 +8,7 @@ import {
   delay,
 } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
+import { waitUntilOpen } from "../../game-nav/ask-screen";
 import { navigation } from "../../game-nav/index";
 
 const SCROLL_IN_TIMES = 8;
@@ -65,6 +66,9 @@ export const openCompass = async (game: Game): Promise<void> => {
   );
   if (!clicked) {
     throw new Error("Compass skill not found on attack bar");
+  }
+  if ((await waitUntilOpen(game, "compass")) === false) {
+    throw new Error("The Compass did not open");
   }
 };
 

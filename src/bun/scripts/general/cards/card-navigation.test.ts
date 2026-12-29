@@ -133,6 +133,32 @@ describe("navigateToCategory", () => {
     expect(list.yOf(2)).toBe(TOP.y + HOLD);
   });
 
+  test("reads the headers in the card list only, not in the sets panel beside it", async () => {
+    const list = cardList({ firstY: -60 });
+
+    await go(list, "Easy Resources");
+
+    const targets = list.calls.flatMap((call) =>
+      call.op === "look" || call.op === "waitFor"
+        ? Object.values(call.targets)
+        : []
+    );
+    expect(targets.length).toBeGreaterThan(0);
+    for (const { region } of targets) {
+      // The sets panel ends at x 370.
+      expect(region?.x).toBeGreaterThan(370);
+    }
+  });
+
+  test("goes through Extreme Resources on the way to the bosses", async () => {
+    const list = cardList({ firstY: -1150 });
+
+    await go(list, "Bosses & Nightmares", 9);
+
+    expect(CARD_CATEGORIES[10]!.categoryName).toBe("Extreme Resources");
+    expect(list.yOf(12)).toBe(TOP.y + HOLD);
+  });
+
   test("on an already known target, does nothing", async () => {
     const list = cardList({ firstY: 0 });
 

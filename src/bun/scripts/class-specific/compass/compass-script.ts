@@ -8,6 +8,7 @@ import { COMPASS_UPGRADE_DEFS } from "../../../../parsers/compass-data";
 import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
+import { buyByData } from "./buy-by-data";
 import {
   COMPASS_CENTER,
   dismissPanel,
@@ -89,6 +90,18 @@ export default defineScript<[UpgraderStep[]]>({
 
     // Setup
     await openCompass(game);
+    if ((await game.compass()) !== null) {
+      await buyByData(
+        steps,
+        (index) => COMPASS_UPGRADE_DEFS[index]?.name ?? `index-${index}`,
+        game,
+        token
+      );
+      logger.log(`Compass: done (${steps.length} upgrades processed)`);
+      return;
+    }
+
+    // The game cannot be asked: the images lead from node to node.
     await scrollInAtCenter(game, COMPASS_CENTER);
 
     await dismissPanel(game);

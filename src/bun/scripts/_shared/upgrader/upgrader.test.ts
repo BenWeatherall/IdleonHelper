@@ -40,6 +40,17 @@ describe("attackSkillOpener", () => {
   });
 });
 
+test("a skill that opened nothing is told by the game's own state", async () => {
+  const fake = createFakeGame(() => [{ x: 1, y: 1 }]);
+  const opener = attackSkillOpener("a", "b", "Skill", "test", "grimoire");
+  const showing = (name: "grimoire" | "research") => ({
+    ...fake.game,
+    openScreen: async () => ({ name }),
+  });
+  expect(await opener(showing("grimoire"))).toBe(true);
+  expect(await opener(showing("research"))).toBe(false);
+});
+
 describe("inactiveTabOpener", () => {
   test("clicks the inactive tab when it is showing", async () => {
     const fake = createFakeGame(() => [{ x: 9, y: 9 }]);
@@ -91,19 +102,24 @@ describe("runUpgraderLoop", () => {
       createCancellationToken()
     );
 
-    expect(fake.calls).toEqual([{ op: "snapshot", args: [{ matcher }] }]);
+    // The list may be where the player left it: it is always put in place first.
+    expect(fake.calls).toEqual([
+      { op: "click", point: { x: 700, y: 90 }, options: undefined },
+      { op: "snapshot", args: [{ matcher }] },
+    ]);
   });
 
   test("stops before any input when the panel will not open", async () => {
     const fake = createFakeGame();
 
-    await runUpgraderLoop(
+    const run = runUpgraderLoop(
       [{ index: 0, levels: 1 }],
       config(async () => false),
       false,
       fake.game,
       createCancellationToken()
     );
+    await expect(run).rejects.toThrow("the panel did not open");
 
     expect(fake.calls).toEqual([]);
   });

@@ -17,7 +17,7 @@ public static class MouseSimulator
   {
     ct.ThrowIfCancellationRequested();
 
-    var hWnd = WindowCapture.GetWindowHandle();
+    var hWnd = WindowCapture.GetWindowHandle(ct);
     var lParam = MakeLong(point.X, point.Y);
 
     for (var i = 0; i < times; i++)
@@ -52,7 +52,7 @@ public static class MouseSimulator
   {
     ct.ThrowIfCancellationRequested();
 
-    var hwnd = WindowCapture.GetWindowHandle();
+    var hwnd = WindowCapture.GetWindowHandle(ct);
     var current = start;
 
     PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, MakeLong(start.X, start.Y));
@@ -113,7 +113,7 @@ public static class MouseSimulator
       throw new ArgumentException("durationMs must be greater than 0");
     }
 
-    var hwnd = WindowCapture.GetWindowHandle();
+    var hwnd = WindowCapture.GetWindowHandle(ct);
     var current = start;
     var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
@@ -183,7 +183,7 @@ public static class MouseSimulator
 
   public static async Task Scroll(Point point, int delta, int times, CancellationToken ct, int interval = 100)
   {
-    var hWnd = WindowCapture.GetWindowHandle();
+    var hWnd = WindowCapture.GetWindowHandle(ct);
 
     var clientLParam = (IntPtr)MakeLong(point.X, point.Y);
 
@@ -213,7 +213,7 @@ public static class MouseSimulator
   {
     ct.ThrowIfCancellationRequested();
 
-    var hWnd = WindowCapture.GetWindowHandle();
+    var hWnd = WindowCapture.GetWindowHandle(ct);
     PostMessage(hWnd, (uint)MouseMessages.WmMousemove, IntPtr.Zero, MakeLong(point.X, point.Y));
     return Task.CompletedTask;
   }

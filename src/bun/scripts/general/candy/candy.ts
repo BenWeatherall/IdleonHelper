@@ -7,5 +7,15 @@ export default defineScript<[string]>({
   name: "Candy",
   startsOver: always,
   run: ({ token, game, args: [candyType] }) =>
-    useCandy({ token, game, candyType, openItems: navigation.ui.toItems }),
+    useCandy({
+      token,
+      game,
+      candyType,
+      openItems: async (game) => {
+        if (await navigation.ui.toItems(game)) {
+          return true;
+        }
+        throw new Error("The Items screen did not open");
+      },
+    }),
 });

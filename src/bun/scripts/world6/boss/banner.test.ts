@@ -1,10 +1,17 @@
-import { describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { createFakeGame } from "../../_shared/testing/fake-game";
-import { clickBannerReset, openBossBanner } from "./banner";
+import { lowerShowdown, openBossBanner } from "./banner";
 import { W6_BOSS_MATCHER as matcher } from "./constants";
 
 const header = { image: "world6/boss/banner_header", matcher };
-const banner = { image: "world6/boss/banner", matcher };
+const banner = { image: "world6/boss/banner_top", matcher };
 
 describe("openBossBanner", () => {
   test("is done when the header already shows", async () => {
@@ -54,21 +61,64 @@ describe("openBossBanner", () => {
   });
 });
 
-describe("clickBannerReset", () => {
-  test("double-clicks the reset button once seen", async () => {
-    const fake = createFakeGame(() => [{ x: 2, y: 3 }]);
+/** The banner's reset, as the game does it: one click asks, the next lowers. */
+const bannerWith = (loses: (click: number) => boolean = () => false) => {
+  const state = { showdown: 90, isAsking: false, clicks: 0 };
+  const fake = createFakeGame(({ image }) => {
+    const isShown =
+      image === "world6/boss/banner_reset" ||
+      image ===
+        (state.isAsking
+          ? "world6/boss/reset_again"
+          : "world6/boss/attempts_left");
+    return isShown ? [{ x: 52, y: 482 }] : [];
+  });
+  fake.game.click = async () => {
+    state.clicks++;
+    if (loses(state.clicks)) {
+      return;
+    }
+    if (state.isAsking) {
+      state.showdown--;
+    }
+    state.isAsking = !state.isAsking;
+  };
+  return { game: fake.game, state };
+};
+const noWait = async () => {
+  now += 100;
+  setSystemTime(now);
+};
+let now = 1_000_000;
+beforeEach(() => {
+  setSystemTime(now);
+});
+afterEach(() => {
+  setSystemTime();
+});
 
-    expect(await clickBannerReset(fake.game)).toBe(true);
-    expect(fake.calls).toEqual([
-      {
-        op: "clickWhenSeen",
-        target: { image: "world6/boss/banner_reset", matcher },
-        options: { click: { times: 2 } },
-      },
-    ]);
+describe("lowerShowdown", () => {
+  test("takes exactly one off", async () => {
+    const { game, state } = bannerWith();
+    expect(await lowerShowdown(game, noWait)).toBe(true);
+    expect(state).toEqual({ showdown: 89, isAsking: false, clicks: 2 });
   });
 
-  test("fails when the reset button never shows", async () => {
-    expect(await clickBannerReset(createFakeGame().game)).toBe(false);
+  test.each([1, 2])("click %p is lost: still exactly one off", async (lost) => {
+    const { game, state } = bannerWith((click) => click === lost);
+    expect(await lowerShowdown(game, noWait)).toBe(true);
+    expect(state.showdown).toBe(89);
+  });
+
+  test("a game that takes no click is not called lowered", async () => {
+    const { game, state } = bannerWith(() => true);
+    expect(await lowerShowdown(game, noWait)).toBe(false);
+    expect(state.showdown).toBe(90);
+  });
+
+  test("the second click lost for good is not called lowered", async () => {
+    const { game, state } = bannerWith((click) => click > 1);
+    expect(await lowerShowdown(game, noWait)).toBe(false);
+    expect(state.showdown).toBe(90);
   });
 });

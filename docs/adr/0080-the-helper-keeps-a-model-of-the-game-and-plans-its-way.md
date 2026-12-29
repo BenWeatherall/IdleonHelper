@@ -1,0 +1,127 @@
+# The helper keeps a model of the game and plans its way
+
+_Builds on ADR 0079. Changes its rule 4 and ADR 0064's rule 1 for elements that are paired. Decided 2026-12-28. Built so far: the read of the drawn pictures, the recorder and the pairing. The first pairs are in `docs/game-data/open-screen.md`. Since then also the read of where the character is (`docs/game-data/whereabouts.md`), the route finder (`_shared/route/route.ts`) and the first trip, to the Sushi Station from any map (`game-nav/to-sushi-station.ts`). The trip ran on the live game once, on 2026-12-28. The second trip, to Construction (`game-nav/to-construction.ts`), ran there the same day._
+
+Every **Script** finds its own way to its screen today, by images, fixed points and keys held for fixed times. From now on one model knows where the game is and how to get elsewhere: a Script asks for "Sushi Station open", and the helper finds the way there from any map.
+
+1. **Several small states, not one machine.** Map, position, **Open screen** and what lies over it are tracked apart. One machine would need a state for every mix of them.
+2. **A move says four things**: what must be true before it, what to do, what is true after it, and what it costs. The route is the cheapest row of moves from here to the goal.
+3. **The game says where it is, not the model.** After each move the state is read again. When it is not the one expected, the route is planned anew, up to a limit. "Cannot tell" stays an answer, and nothing is clicked on it.
+4. **An element has two sources**: the game's own **Drawn picture**, and the image as before. Where only one can be had, it is used alone. Where both are had and disagree, nothing is clicked.
+5. **It only reads the game.** Moves are clicks and keys, as a player's. None of the game's functions is called and no value is set.
+6. **Clickable is a state too.** The game takes a click on a town button only while the button is fully drawn, no menu is open and the character may move. The model reads the same things.
+7. **A world teleport costs an item.** The route counts it, prefers a free way, and logs each one spent. A Script says whether to go back afterwards, as leaving a map ends the farming there.
+
+## How images and pictures are paired
+
+The game keeps each picture it draws in a named place in its scripts: CODEX is `ActorEvents_29._UIbutton3`. The names stand in no list, so they are learned from the images we have. The recorder saves a **Frame** and the pictures drawn at that moment while the player opens screens. The pairing looks for each image on each Frame, and keeps the pictures that lie around it at the same offset every time.
+
+- A pair belongs to a screen, as the game uses some places for different pictures.
+- It counts after three visits that agree. One that was also drawn without its image, or that is only a part of a larger picture, is shown for review and not used by itself.
+- Images that never pair stay images. Text and parts of a larger picture are such.
+
+## The first trip
+
+- `openStation` plans the trip first. When the game cannot tell, or three tries of a move change nothing, the images are the way as before. They keep the last word on whether the station is open.
+- With no way that is allowed, it stops and does not try the images: they would teleport too, also with the relic that kills the character.
+- One trip may use up one teleport. The game's own count says whether one was used.
+- The button is placed by the game's data. Its label's image must be seen on it before the click (rule 4).
+
+Live on 2026-12-28, at 960x572: from map 1 to the open station in 5.3 s, with one free teleport and one click on the button. The character arrived with the button in view. So the walk, a teleport that uses one up, and input that the game loses are tested on the simulator only.
+
+## The second trip
+
+- `openConstruction` plans it: CODEX, which takes the place of any open screen, then Quick Ref and Construction. It needs no teleport, so the character stays where it is.
+- The game says which Quick Ref buttons it takes a click on (`docs/game-data/whereabouts.md`). The point is worked out from the game's own rule, as no image of that button is kept.
+- CODEX is found by its image, as ATTACKS can cover it. A screen that is not known may be just that, so the trip leaves it to the images.
+- What the trips share is in `game-nav/trip.ts`, and the way over Quick Ref to any feature in `game-nav/quick-ref-moves.ts`.
+
+Live on 2026-12-28, at 960x572: from the open Sushi Station to Construction in 1.0 s, and back to the station in 1.0 s after it was closed. The first try failed: it closed the station with Escape, and the game dropped the key. So **whether the game takes keys is a state too** (`docs/game-input.md`): Escape and the walk are planned only while it does, and a click on CODEX gives it the focus where one is needed.
+
+## The third trip
+
+- `openFarming` plans it: close what is open, teleport to the World 6 town, walk until the farm is in the window, click it. The character walks the rest by itself. Collect Crops starts with it, and Bean Trading goes back to the farm with it.
+- The game says whether the character is on its way. So a click that was lost is sent again after 3.5 s, and a long walk is waited for.
+- The state is asked right before the click: with Farming open, the same click would harvest a plot.
+- The farm's image cannot be asked for as the station's label is, as the character hides it when it stands there. Seen elsewhere, nothing is clicked; not seen, the game's place is used alone (rule 4).
+- What the ways into a town share is in `game-nav/town-moves.ts`.
+
+Live on 2026-12-29, at 960x572: from the World 1 town to open Farming in 10.5 s with 7 inputs, none sent twice. That took a click on CODEX for the keys, one free teleport, one walk of 1.3 s and one click on the farm. Closed again, it opened from beside the farm in 0.7 s with one click. Lost input, a teleport that uses one up, a walk from the far end of the town and AUTO on are tested on the simulator only.
+
+## The shared panels
+
+- Items, Map, Players, the Codex, its Quick Ref and Cards tabs, Storage and Alchemy open by the data first (`game-nav/open-by-data.ts`), for every Script that uses the shared navigation. The images are the way when the game cannot tell or the data way fails.
+- A button of the bar is clicked where the game draws it, once its image is seen there. A panel that the game has open is never clicked again, as that would close it.
+- AUTO is read from the game. It is clicked only when its image shows the same state in the same place.
+- Weekly Battle, Summoning and Collect Crops send no input while the game says that another screen is open. Grimoire, Tesseract and Compass are confirmed by the game after the skill is used.
+- What lies inside a screen is still found by image or fixed point: bubbles, cards, crops, traps, compass nodes, items and tickets.
+
+Live on 2026-12-28, at 960x572 on a busy map with AUTO on: all eight opened and closed in 32 s with 20 inputs, each in 0.8 to 2.5 s, and none was sent twice. The game and the image agreed on each screen and on AUTO. In the try before it the reads stopped at the Codex and the images went on after 19 s, probably because one answer took longer than the 300 ms allowed. Now an answer may take 1 s, and only three late ones in a row end the reading. The traps, Eagle Eye, Farming, Summoning, the weekly battle and the Grimoire were compared with their pictures the same day. All agreed but the Grimoire: a class skill's screen lies over the attacks, so `MenuType` stays 6, and the helper could not name it. It can now, but plans no way from there, since the bar has no buttons then. The Compass and the Tesseract are set the same way in the game's code. They and the Emperor were not opened yet.
+
+A maximized Game window did not take the 960x572 of a Frame, and points would have landed elsewhere. ADR 0016 now says what the helper does about it.
+
+## Why
+
+- The ways are written many times over, and a screen is reached only from where its Script expects to start.
+- The image way holds keys for fixed times and looks what came of it. The game knows the character's place and the button's.
+- Pictures are placed in the game's own 960x540, whatever the size of the window.
+
+## Considered Options
+
+- **One state machine for everything.** Rejected: the states multiply, and most are never planned from.
+- **Calling the game's own functions** to teleport or to open a screen. Rejected: that drives the game, which ADR 0011 and ADR 0079 rule out.
+- **Click areas read from the game's code alone.** Exact, but about 600 of 1,680 are worked out as the game runs, and each must be found by hand. Kept for what does not pair.
+- **Positions without names.** They break as soon as something moves.
+
+## Consequences
+
+- An update can rename or renumber the pictures. The pairs are then made again; until then the images carry on.
+- Without the debug port there are no pictures, and every element is found by its image. The risk of the open port is the one in ADR 0079.
+- Two ways stand side by side until the Scripts have moved, one at a time.
+- Recorded Frames show character names. They stay in the app's data folder and never go into the repo.
+
+## Inside a screen: Trapping
+
+The game's code has, for each panel, the rectangle it tests a click against. That is a better source than the panel's picture and an offset, and Place Traps and Collect Traps now use it (docs/game-data/trapping.md). A button is clicked at the game's place, once its image is seen inside that rectangle and the state allows it. The state read afterwards says whether the click landed, and only a lost one is sent again. Trash All lies exactly on Collect All, so Collect Traps never clicks while Eagle Eye deletes. What was asked for is checked before anything is deleted. Without the debug port, or when the game stops answering, the images go on as before.
+
+Live on 2026-12-28, with every click that deletes, places or collects refused: the drone's panel, two critters, characters 1 to 3 and back, all seven kinds of box with their times, and Eagle Eye in delete mode, in 9 s with 23 inputs. None was sent twice. Deleting, placing and collecting were not run live yet.
+
+## Inside a screen: the Grimoire and the Tesseract
+
+Their upgraders now ask the game which upgrade is in the first row and at what level each one is (docs/game-data/class-upgrades.md). Nothing is bought until the list has scrolled to the right row and the image of its button is seen in that row. A step goes up to its planned level, not by a number of clicks: levels bought since the plan was made are not bought again, and only clicks that did not land are sent again. When the game falls silent on the way the Script stops, as the images do not show what was bought. A click that shows more than 1.5 s late would still buy one level too many.
+
+The Grimoire live on 2026-12-28, with every click on an UPGRADE button held back: opened from the attacks bar, nine upgrades brought into view from the first row to the last, each button where the game has it, and no click sent twice. With its clicks held back the Script tried three times, went on, and named both upgrades as short. Then, with the clicks let through, it bought two levels of one upgrade (105 to 107): one lot of two clicks, none sent again, no other level changed. Larger lots and a lost buying click were not seen live.
+
+The Tesseract live the same day, with its buying clicks held back: eight upgrades brought into view, each button where the game has it, and no click sent on a locked upgrade, which has no button. Buying there was not run live.
+
+## Inside a screen: the Compass
+
+Its Script now asks the game where each upgrade lies on the map and which one is chosen (docs/game-data/compass.md), instead of going from image to image along a graph. It drags the map until the wanted upgrade is well inside the view, clicks it, and buys only when the game says that upgrade is chosen and the image of UPGRADE is seen where its panel has it. An open panel is closed before any drag, as a drag let go over UPGRADE can buy. Upgrades go by the game's own number, not by name: by name, "Tempest Accuracy..?" was taken for "Tempest Accuracy", and 14 upgrades had no image and were skipped. The images are kept for when the game cannot be asked.
+
+Live on 2026-12-28, with every click on UPGRADE held back: 15 upgrades across the map chosen one after another in 12 s, with 21 drags, and a locked one left alone. The first try showed that the panel goes by the middle of an upgrade's picture, not its corner as read from the code: the button was 28 pixels off, and the image check let none of the wrong clicks through. After the fix the button was within 3 pixels of its image each time. Then, with the clicks let through, it bought two levels of "Tempest Accuracy..?" (20 to 22): one drag, one lot of two clicks, none sent again, no other level changed. Larger lots and a lost buying click were not seen live.
+
+## Inside a screen: the boss fights
+
+Boss Farmer now asks the game whether the boss is dead, whether Repeat takes a click and how many keys are left (docs/game-data/boss-fights.md). It counts a fight only when the keys were taken and the next one is on; before, a lost click or a lack of keys counted as a fight. It can start at the boss's door, which its page asked for but which had never worked, as the image it waited for is not there. Every way it can end early is now an error with its reason, where a missing Repeat used to end it as if done. King Doot and the Emperor stay with the image, as does a game that cannot be asked.
+
+It turns AUTO on at the start of each fight, by the game's own state and the button's image, and off again after the last when it was found off.
+
+Live on 2026-12-28, two fights with Amarok from its door: two clicks, both landed, 60 keys paid as expected. AUTO was not yet part of that run: the first fight began with it off, and it was not the script that turned it on. The AUTO part was then run by itself in the boss room: on, left alone when on, and off again, each with one click. In a third fight, begun with AUTO off, the script gave up at once: the game told of AUTO as soon as the room had loaded, but its button was not seen yet. It now waits up to 5 s for the button. A fourth fight, begun the same way, went through: AUTO on with one click 0.4 s after the room had loaded, the kill, and AUTO off again. Not live: a lost click, running out of keys, the other four bosses, and the way by images.
+
+## Inside a screen: the Emperor
+
+The W6 Boss Farmer now goes by the game's own state (docs/game-data/emperor.md): the banner, the fight and the way back by the map, a kill by the game's count of them, a lowered Showdown by the same count, and the tries left before each fight, where it went by the last Cloudsave. The climb ends when the character stands still on the line; it was a wait of 3 s. The banner, RESET and the line are still found by their images, and ENTER is clicked only when the banner is seen too. Without the game's answer the images do it all, as before.
+
+AUTO's button is seen later than the game tells of AUTO once a map has loaded. `keepAuto` itself now waits up to 5 s for it, for every Script that uses it.
+
+Tested on a stand-in with each click of a round lost in turn. Live on 2026-12-28, from the open banner: the Showdown lowered by one with two clicks, ENTER, the line and AUTO on, each with one click. The fight itself took well over an hour with a character that is barely strong enough. The Script's own steps were set on it again while it ran, and saw it to the end: the kill by the game's count (84 to 85), 5 s for the loot, AUTO off, and out by the portal with one click, back at the castle 4 s later. The last of the loot was picked up only after those 5 s, so the wait is now 8 s. On 2026-12-29 a stronger character went through the whole loop once, unbroken, without lowering the Showdown: from the closed banner to the kill 31 s after AUTO, 8 s for the loot, and back at the castle. Each step took one click but the way out: the first click on the portal did not get the character out within 7 s, the second did. Not live: giving up a fight.
+
+A fight has no limit in time, but it is given up when his health has reached no new low for 30 minutes: AUTO off, out by the portal, and no other try is spent. His hits heal him 2% each, so his health swings. That fight stood near 90% after 9 minutes and looked like one without an end; later it went from 70% up to 79% and down to 52% within 5 minutes, about 3 of them without a new low. After that it came down to 2.4%, back up to about 17%, and to 0, once with almost 15 minutes between two new lows. So 3 minutes, the first plan, would have left it early, and 15 only just not. The 30 are a choice from this one fight. Without the game's answer there is no such check: the digits of the bar are too coarse, and misread too often.
+
+## Inside a screen: Farming
+
+Collecting crops now goes by the game's own state (docs/game-data/farming.md): which plots are grown, their overgrowth, and whether a click on them harvests. It asks before each click, and waits while Farming is closed, a tool is chosen in the bag or the crop info is open, as a click then digs the crop up or locks it. A plot is clicked again only when it still reads as before 1.5 s later, five times at most. The bag is looked for by its image once each time the screen opens. The points are the middle of where the game counts a click for each plot.
+
+This also mends two faults of the way by images, which reads the overgrowth labels: a grown plot at 1x has none, so ">= 0x" left it, and 2x and 4x were raised to 8x. Without the game's answer that way still runs, faults included.
+
+Live on 2026-12-29, one plot at ">= 262144x", with a click on any other refused: one click, and 131 ms later the plot read as harvested. No other plot was harvested. The test was not run on a lost click, a chosen tool, a Medal plot or several plots at once.

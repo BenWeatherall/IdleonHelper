@@ -240,15 +240,14 @@ export default defineScript<[Selections, number]>({
 
     const opened = await navigation.alchemy.toBrewing(game);
     if (!opened) {
-      logger.log("alchemy-upgrade - navigation to brewing failed, exiting");
-      return;
+      throw new Error("The Brewing tab of Alchemy did not open");
     }
 
     await resetAllColumnsToFirstPage(game, token);
 
     const upArrows = await detectUpArrows(game);
     if (!upArrows) {
-      return;
+      throw new Error("Not every cauldron's arrow is in view");
     }
 
     await searchAndUpgrade(outstanding, upArrows, game, token);

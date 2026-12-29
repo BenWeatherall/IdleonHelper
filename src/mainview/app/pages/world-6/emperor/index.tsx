@@ -12,6 +12,7 @@ import { useMainState } from "@/hooks/use-main-state.ts";
 import { PRESET_CONFIGS } from "@/parsers/card-presets";
 import { useGameData } from "@/providers/game-data-provider";
 import { useUiPrefsStore } from "@/store/ui-prefs.ts";
+import { EmperorLineUps } from "./line-ups";
 
 const SKIP_PRESET = "skip";
 
@@ -51,7 +52,8 @@ const Emperor = () => {
           "defeat the world-6 emperor on a loop. stand on the platform next to the banner before starting. " +
           "configure your dmg and dr presets in card-presets first - the script swaps to your chosen one, " +
           "opens the banner, optionally resets, fights with auto-attack, then portals back to the banner. " +
-          'uncheck "reset" to push higher boss levels (longer fights, no timeout). ' +
+          'uncheck "reset" to push higher boss levels (longer fights, no timeout while they are being won). ' +
+          "if it reaches no new low for 30 minutes, the script leaves the fight and stops. " +
           "loops once per remaining emperor attempt from your last cloudsave."
         }
         tag="script"
@@ -69,7 +71,7 @@ const Emperor = () => {
           <TermCheckbox
             checked={!skipReset}
             disabled={isRunning}
-            label="reset boss before each fight (uncheck to push higher levels)"
+            label="lower the showdown by one before each fight (uncheck to push higher levels)"
             onChange={(checked) => setW6Emperor({ skipReset: !checked })}
           />
           <div>
@@ -120,6 +122,12 @@ const Emperor = () => {
             </span>
           </div>
         )}
+      </Block>
+      <Block
+        note="tries are limited, so the drop rate cards get the most loot out of them. the others are for when your time is short, or for pushing higher levels. fill a preset with any of them on the card-presets page."
+        title="emperor.cards"
+      >
+        <EmperorLineUps tries={attempts} />
       </Block>
     </>
   );

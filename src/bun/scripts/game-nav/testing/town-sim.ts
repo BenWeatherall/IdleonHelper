@@ -1,0 +1,306 @@
+// A small world to travel in: the maps, the world map, the World 7 town with
+// its camera and the Sushi Station's button that opens to the mouse, and the
+// World 6 town with the farm that the character walks to. It takes the input
+// as the game does, and can lose some of it.
+
+import {
+  GAME_MAPS,
+  WORLDS,
+  worldOf,
+} from "../../../../shared/research/world-map";
+import type {
+  Game,
+  OpenScreen,
+  Point,
+  LiveWhereabouts,
+} from "../../../game/game";
+import { BAR, createFakeGame } from "../../_shared/testing/fake-game";
+import { Key } from "../../keys";
+import { FARM } from "../to-farming";
+import { STATION_LABEL } from "../world-7-town";
+import { MAP_BUTTON, TELEPORT_BUTTON } from "../world-map";
+
+const TOWN = 300;
+/** The middle of the station's button in the town. */
+const BUTTON: Point = { x: 1295, y: 545 };
+/** The middle of the farm in the World 6 town. */
+const FARM_TOWN = 250;
+const FARM_AT: Point = { x: 537, y: 565 };
+const CAMERA_Y = 484;
+/** The game shows 960 of the town's 2912 pixels. */
+const MOST_CAMERA_X = 1952;
+const PX_PER_MS = 0.35;
+const TITLE_BAR = 32;
+
+export type TownSimOptions = {
+  map: number;
+  screen?: OpenScreen | null;
+  cameraX?: number;
+  /** Where the camera is after a teleport into the town. */
+  arrivesAt?: number;
+  teleport?: Partial<LiveWhereabouts["teleport"]>;
+  isUnlocked?: boolean;
+  /** False as when another window was used: keys are dropped until a click. */
+  takesKeys?: boolean;
+  /** How many of each input are lost, from the first. */
+  loses?: Partial<Record<"click" | "key" | "hover" | "teleport", number>>;
+  /** How long the maps take to change. */
+  loadsMs?: number;
+  /** Where the label is seen from the button's middle; null when it is not. */
+  labelOff?: Point | null;
+  /** How long the character walks to the farm. */
+  walksMs?: number;
+  /** Where the farm's image is seen from its middle; null when it is hidden. */
+  farmOff?: Point | null;
+  /** The clock; by default one that only waits move on. */
+  now?: () => number;
+  /** False as without the debug port. */
+  says?: boolean;
+};
+
+export const createTownSim = (options: TownSimOptions) => {
+  let waited = 0;
+  const clock = (): number => options.now?.() ?? waited;
+  const loses = { click: 0, key: 0, hover: 0, teleport: 0, ...options.loses };
+  const state = {
+    map: options.map,
+    screen: options.screen === undefined ? { name: "none" } : options.screen,
+    cameraX: options.cameraX ?? 768,
+    left: options.teleport?.left ?? 10,
+    selected: options.map,
+    loadedAt: 0,
+    mouse: null as { at: Point; since: number } | null,
+  } as {
+    map: number;
+    screen: OpenScreen | null;
+    cameraX: number;
+    left: number;
+    selected: number;
+    loadedAt: number;
+    mouse: { at: Point; since: number } | null;
+  };
+  let takesKeys = options.takesKeys ?? true;
+  const CODEX: Point = { x: 714, y: 537 };
+  const input: string[] = [];
+  const isLost = (kind: keyof typeof loses): boolean => loses[kind]-- > 0;
+
+  const rules = {
+    companion: 0,
+    townsFree: false,
+    freeMaps: [] as number[],
+    isDeadly: false,
+    ...options.teleport,
+  };
+  const isFree = () =>
+    rules.companion === 1 || (rules.townsFree && state.map % 50 === 0);
+  const isLoading = () => clock() < state.loadedAt;
+  const button = (): Point => ({
+    x: BUTTON.x - state.cameraX,
+    y: BUTTON.y - CAMERA_Y + TITLE_BAR,
+  });
+  const farm = (): Point => ({
+    x: FARM_AT.x - state.cameraX,
+    y: FARM_AT.y - CAMERA_Y + TITLE_BAR,
+  });
+  /** When the character gets to the farm; null while it is not on its way. */
+  let arrivesAtFarm: number | null = null;
+  const walkOn = () => {
+    if (arrivesAtFarm !== null && clock() >= arrivesAtFarm) {
+      arrivesAtFarm = null;
+      state.screen = { name: "farming" };
+    }
+  };
+  const isOver = ({ x, y }: Point, at: Point): boolean =>
+    Math.abs(x - at.x) <= 50 && Math.abs(y - at.y) <= 30;
+  const isGrown = () =>
+    state.screen?.name === "none" &&
+    state.mouse !== null &&
+    isOver(state.mouse.at, button()) &&
+    clock() - state.mouse.since >= 300;
+
+  const travel = () => {
+    if (isLost("teleport") || state.selected === state.map) {
+      return;
+    }
+    if (!isFree()) {
+      if (state.left < 1) {
+        return;
+      }
+      state.left--;
+    }
+    state.map = state.selected;
+    state.screen = { name: "none" };
+    state.mouse = null;
+    state.loadedAt = clock() + (options.loadsMs ?? 1000);
+    state.cameraX = options.arrivesAt ?? 768;
+  };
+
+  const clicked = (at: Point) => {
+    takesKeys = true;
+    if (isOver(at, CODEX)) {
+      state.screen =
+        state.screen?.name === "codex"
+          ? { name: "none" }
+          : { name: "codex", isQuickRef: false };
+      return;
+    }
+    if (state.screen?.name === "map") {
+      if (isOver(at, TELEPORT_BUTTON)) {
+        travel();
+      } else if (at.x === 38) {
+        const world = WORLDS - (at.y - 86) / 32;
+        if (world === worldOf(state.selected)) {
+          travel();
+        } else {
+          state.selected = (world - 1) * 50;
+        }
+      }
+      return;
+    }
+    if (
+      state.screen?.name === "none" &&
+      state.map === TOWN &&
+      isOver(at, button()) &&
+      options.isUnlocked !== false
+    ) {
+      state.screen = { name: "sushi station" };
+    }
+    if (
+      state.screen?.name === "none" &&
+      state.map === FARM_TOWN &&
+      isOver(at, farm())
+    ) {
+      arrivesAtFarm = clock() + (options.walksMs ?? 1500);
+    }
+  };
+
+  const farmOff =
+    options.farmOff === undefined ? { x: 0, y: 0 } : options.farmOff;
+  const isFarmSeen = () =>
+    farmOff !== null &&
+    state.map === FARM_TOWN &&
+    state.screen?.name === "none" &&
+    farm().x >= 0;
+  const labelOff =
+    options.labelOff === undefined ? { x: 0, y: 0 } : options.labelOff;
+  const fake = createFakeGame((target) =>
+    target.image === "ui/codex"
+      ? [CODEX]
+      : target.image === STATION_LABEL.image && labelOff !== null && isGrown()
+        ? [{ x: button().x + labelOff.x, y: button().y + labelOff.y }]
+        : target.image === FARM.image && isFarmSeen()
+          ? [{ x: farm().x + farmOff!.x, y: farm().y + farmOff!.y }]
+          : []
+  );
+  const wait = async (ms: number) => {
+    waited += ms;
+  };
+  const click: Game["click"] = async (point) => {
+    input.push(`click ${point.x},${point.y}`);
+    if (!isLoading() && !isLost("click")) {
+      clicked(point);
+    }
+    waited += 50;
+  };
+  const game: Game = {
+    ...fake.game,
+    click,
+    clickWhenSeen: (async (target: unknown) => {
+      if (JSON.stringify(target) !== JSON.stringify(MAP_BUTTON)) {
+        return null;
+      }
+      input.push("click MAP");
+      if (!isLost("click")) {
+        takesKeys = true;
+        state.screen = { name: "map" };
+      }
+      return { x: 779, y: 537 };
+    }) as Game["clickWhenSeen"],
+    hover: async (at) => {
+      input.push(`hover ${at.x},${at.y}`);
+      if (!isLost("hover")) {
+        state.mouse = { at, since: clock() };
+      }
+    },
+    key: async (key, more) => {
+      const ms = more?.holdTime ?? 0;
+      const way = key === Key.RIGHT ? 1 : -1;
+      input.push(`key ${way > 0 ? "right" : "left"}`);
+      waited += ms;
+      if (takesKeys && !isLost("key")) {
+        state.cameraX = Math.max(
+          0,
+          Math.min(MOST_CAMERA_X, state.cameraX + way * ms * PX_PER_MS)
+        );
+      }
+    },
+    readText: async () => ({
+      text:
+        state.screen?.name === "map"
+          ? `${state.selected === state.map ? "Current" : "Selected"}Map:${GAME_MAPS.get(state.selected)!.name.replaceAll(" ", "")}`
+          : "",
+      places: [],
+    }),
+    classify: async ({ regions }) =>
+      regions.map((_, i) => ({
+        image: null,
+        score: 0,
+        nonZeroPixels: WORLDS - i === worldOf(state.selected) ? 300 : 0,
+      })),
+    openScreen: async () => {
+      walkOn();
+      return options.says === false ? null : state.screen;
+    },
+    whereabouts: async () => {
+      walkOn();
+      return options.says === false
+        ? null
+        : {
+            map: state.map,
+            screen: state.screen,
+            isSettled: !isLoading(),
+            isChangingMap: isLoading(),
+            takesKeys,
+            quickRef: null,
+            auto: "on",
+            bar: BAR,
+            teleport: { ...rules, left: state.left },
+            stationButton:
+              state.map === TOWN
+                ? {
+                    at: button(),
+                    isGrown: isGrown(),
+                    isUnlocked: !isGrown() || options.isUnlocked !== false,
+                  }
+                : null,
+            farm:
+              state.map === FARM_TOWN
+                ? { at: farm(), isHeading: arrivesAtFarm !== null }
+                : null,
+          };
+    },
+  };
+  const closePanels = async () => {
+    input.push("close panels");
+    if (takesKeys) {
+      state.screen = { name: "none" };
+    }
+  };
+  const log: string[] = [];
+  return {
+    state,
+    input,
+    log,
+    clock,
+    deps: {
+      game,
+      log: (_level: string, msg: string) => {
+        log.push(msg);
+      },
+      wait,
+      now: clock,
+      closeMessage: async () => {},
+      closePanels,
+    },
+  };
+};

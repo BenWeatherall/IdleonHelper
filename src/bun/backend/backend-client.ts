@@ -7,6 +7,7 @@ import type { ConnectionStatus } from "../../types/scripts";
 import { createGameControl } from "../game/game-control";
 import { resolveImagePath } from "../game/image-path";
 import { createLiveConnection } from "../game/live-game";
+import { createScreenReader } from "../game/open-screen";
 import { assetsDir } from "../paths";
 import { logger } from "../utils/index";
 import { startBackend, writeToBackend } from "./backend-process";
@@ -33,9 +34,19 @@ const setStatus = (status: ConnectionStatus, error: string | null): void => {
   statusChangeCallback?.(status, error);
 };
 
+const screenReader = createScreenReader();
+
 const connection = createLiveConnection({
   send: writeToBackend,
   resolveImage: (image) => resolveImagePath(image, assetsDir()),
+  openScreen: screenReader.read,
+  whereabouts: screenReader.readWhereabouts,
+  traps: screenReader.readTraps,
+  compass: screenReader.readCompass,
+  boss: screenReader.readBoss,
+  farming: screenReader.readFarming,
+  emperor: screenReader.readEmperor,
+  upgrades: screenReader.readUpgrades,
   // Called inside the Run's context, so the entry is tagged with the Run.
   log: ({ level, message }) => logger[level](`[Backend] ${message}`),
 });

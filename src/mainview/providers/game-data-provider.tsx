@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { parseAlchemy } from "@/parsers/alchemy";
 import { type BossFarmerData, parseBossFarmer } from "@/parsers/boss-farmer";
+import { parseCards } from "@/parsers/cards";
 import { parseCompass } from "@/parsers/compass";
 import { parseDaily } from "@/parsers/daily";
 import { type EmperorData, parseEmperor } from "@/parsers/emperor";
@@ -8,6 +9,7 @@ import { parseGrimoire } from "@/parsers/grimoire";
 import { type MissingSalt, parseMissingSalts } from "@/parsers/missing-salts";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { parseTesseract } from "@/parsers/tesseract";
+import type { CardInventory } from "@/shared/cards/inventory";
 import type { Daily } from "@/shared/daily-allowance";
 import { useRawJsonStore } from "@/store/raw-json.ts";
 import type { AlchemyData } from "@/types/alchemy";
@@ -19,6 +21,7 @@ import type { TesseractData } from "@/types/tesseract";
 
 type GameDataContextType = {
   bossFarmer: BossFarmerData | null;
+  cards: CardInventory | null;
   daily: Daily | null;
   missingSalts: MissingSalt[] | null;
   emperor: EmperorData | null;
@@ -31,6 +34,7 @@ type GameDataContextType = {
 
 const EMPTY_GAME_DATA: GameDataContextType = {
   bossFarmer: null,
+  cards: null,
   daily: null,
   missingSalts: null,
   emperor: null,
@@ -68,6 +72,7 @@ const parseGameData = (json: RawJson | null): GameDataContextType => {
   }
   return {
     bossFarmer: parseOrNull(json, parseBossFarmer, "boss-farmer"),
+    cards: parseOrNull(json, parseCards, "cards"),
     daily: parseOrNull(json, parseDaily, "daily"),
     missingSalts: parseOrNull(json, parseMissingSalts, "missing salts"),
     emperor: parseOrNull(json, parseEmperor, "emperor"),

@@ -1,5 +1,5 @@
 import type { UpgraderStep } from "@/types/upgrader";
-import type { Game } from "../../../game/game";
+import type { Game, Target, UpgradeSkill } from "../../../game/game";
 import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import {
   type CancellationToken,
@@ -7,6 +7,7 @@ import {
 } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import type { EnsureOpen } from "./openers";
+import { upgradeByData } from "./upgrade-by-data";
 import {
   placementFor,
   UPGRADER_CLICK_SETTLE_MS,
@@ -26,6 +27,9 @@ export type UpgraderConfig = {
   geometry: UpgraderGeometry;
   upgradeNameOf: (index: number) => string;
   logPrefix: string;
+  /** For a list the game tells of itself. The image is that of a row's button,
+   *  looked for there before each click. */
+  live?: { skill: UpgradeSkill; image: Target };
 };
 
 export async function runUpgraderLoop(
@@ -47,10 +51,18 @@ export async function runUpgraderLoop(
 
   const opened = await config.ensureOpen(game);
   if (!opened) {
+    throw new Error(`${config.logPrefix}: the panel did not open`);
+  }
+
+  if (config.live && (await game.upgrades(config.live.skill)) !== null) {
+    await upgradeByData(steps, config, config.live, dryRun, game, token);
+    logger.log(`${config.logPrefix} - finished${dryLabel}`);
     return;
   }
 
-  let currentTopRow = 0;
+  // Not known: the list may still be where the player left it, and a click on
+  // the wrong row buys the wrong upgrade.
+  let currentTopRow: number | null = null;
 
   for (let i = 0; i < steps.length; i++) {
     token.throwIfCancelled();

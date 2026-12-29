@@ -29,7 +29,7 @@ const closeGameMenu = async (
   log: (level: "info" | "warn", msg: string) => void
 ): Promise<void> => {
   for (let escapes = 1; escapes <= MAX_ESCAPES; escapes++) {
-    await closeMenu(game, token);
+    await closeMenu(game, token, log);
     const deadline = Date.now() + ESCAPE_SHOWS_MS;
     for (;;) {
       // Asked before the look, so the last look is never an early one.
@@ -62,7 +62,7 @@ export const closePanels = async (
     await closeGameMenu(game, token, log);
     return;
   }
-  await closeMenu(game, token);
+  await closeMenu(game, token, log);
   const opened = await game.waitFor(GAME_MENU, { timeoutMs: ESCAPE_SHOWS_MS });
   if (opened.length > 0) {
     log(

@@ -1,8 +1,10 @@
 import type { Game } from "../../../game/game";
 import { setState } from "../../../state-hub";
 import type { CancellationToken } from "../../../utils/cancellation-token";
-import { delay, logger } from "../../../utils/index";
+import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
+import { farmByData } from "./farm-by-data";
+import { farmByImages } from "./farm-by-images";
 
 const INITIAL_STATE = {
   avgIterationMs: 0,
@@ -20,7 +22,11 @@ export const runBossFarmerLoop = async ({
   total: number;
   logPrefix: string;
 }): Promise<void> => {
-  logger.log(`${logPrefix}: starting ${total} iterations...`);
+  if (total <= 0) {
+    logger.log(`${logPrefix}: no fights asked for.`);
+    return;
+  }
+  logger.log(`${logPrefix}: starting ${total} fights...`);
   setState("bossFarmer", {
     iteration: 0,
     total,
@@ -28,67 +34,32 @@ export const runBossFarmerLoop = async ({
     ...INITIAL_STATE,
   });
 
-  let lastClickTime = 0;
-  let totalTimedMs = 0;
-  let timedIterations = 0;
+  let firstKillAt = 0;
+  const onKill = (kills: number): void => {
+    const now = Date.now();
+    firstKillAt ||= now;
+    // From kill to kill: the first fight may have been under way already.
+    const avgIterationMs = kills > 1 ? (now - firstKillAt) / (kills - 1) : 0;
+    setState("bossFarmer", {
+      iteration: kills,
+      total,
+      running: true,
+      avgIterationMs,
+      estimatedRemainingMs: avgIterationMs * (total - kills),
+    });
+  };
 
   try {
-    for (let i = 0; i < total; i++) {
-      token.throwIfCancelled();
-
-      logger.log(`Iteration ${i + 1}/${total}: waiting for repeat image...`);
-      const result = await game.waitFor(
-        { image: "general/repeat" },
-        { timeoutMs: 120_000, intervalMs: 225 }
+    const place = (await game.boss())?.place;
+    if (place === "none") {
+      throw new Error(
+        "Not at a boss. Open the boss's door in the game, or start in the fight"
       );
-
-      if (result.length === 0) {
-        logger.error("Repeat image not found within timeout. Stopping.");
-        return;
-      }
-
-      const matchPoint = result[0]!.point;
-      logger.log("Found repeat image. Waiting 5s for loot...");
-
-      token.throwIfCancelled();
-      await delay(5000, token);
-
-      if (i < total - 1) {
-        logger.log(`Clicking to start fight ${i + 2}...`);
-        token.throwIfCancelled();
-        await game.click(matchPoint);
-        await delay(500, token);
-
-        const now = Date.now();
-        if (lastClickTime > 0) {
-          totalTimedMs += now - lastClickTime;
-          timedIterations++;
-        }
-        lastClickTime = now;
-      } else {
-        logger.log("Last iteration complete. Skipping click.");
-      }
-
-      const remaining = total - (i + 1);
-      let timing = INITIAL_STATE;
-
-      if (timedIterations > 0) {
-        const avgIterationMs = totalTimedMs / timedIterations;
-        timing = {
-          avgIterationMs,
-          estimatedRemainingMs: avgIterationMs * remaining,
-        };
-      }
-
-      setState("bossFarmer", {
-        iteration: i + 1,
-        total,
-        running: true,
-        ...timing,
-      });
     }
-
-    logger.log(`${logPrefix}: all ${total} iterations complete.`);
+    const farm =
+      place === "door" || place === "room" ? farmByData : farmByImages;
+    await farm({ game, token }, total, onKill);
+    logger.log(`${logPrefix}: all ${total} fights complete.`);
   } finally {
     setState("bossFarmer", {
       iteration: 0,

@@ -9,6 +9,7 @@ import type { CancellationToken } from "../utils/cancellation-token";
 import {
   type Classification,
   type Game,
+  type OpenScreen,
   type ReadTextRequest,
   isTarget,
   type Sighting,
@@ -17,6 +18,14 @@ import {
   type Target,
   type Targets,
   type TextRead,
+  type LiveBoss,
+  type LiveFarming,
+  type LiveCompass,
+  type LiveEmperor,
+  type LiveTraps,
+  type LiveUpgrades,
+  type UpgradeSkill,
+  type LiveWhereabouts,
 } from "./game";
 import type { CleanupGame, GameAdapter } from "./game-run";
 import {
@@ -77,7 +86,16 @@ const keyOf = (look: RecordedLook): LookKey => {
     case "snapshot":
       return { op: look.op, matcher: look.matcher };
     case "sessionLocked":
+    case "openScreen":
+    case "whereabouts":
+    case "traps":
+    case "compass":
+    case "boss":
+    case "farming":
+    case "emperor":
       return { op: look.op };
+    case "upgrades":
+      return { op: look.op, skill: look.skill };
     default:
       return "target" in look
         ? { op: look.op, target: look.target }
@@ -157,6 +175,116 @@ export const createReplayGame = (
       : false;
   };
 
+  /** The open screen: "cannot tell" when the step recorded none. */
+  const openScreen = async (): Promise<OpenScreen | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "openScreen"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "openScreen" }>>(
+          { op: "openScreen" },
+          false
+        ).screen
+      : null;
+  };
+
+  /** Where the character is: "cannot tell" when the step recorded none. */
+  const whereabouts = async (): Promise<LiveWhereabouts | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "whereabouts"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "whereabouts" }>>(
+          { op: "whereabouts" },
+          false
+        ).at
+      : null;
+  };
+
+  /** The Emperor: "cannot tell" when the step recorded none. */
+  const emperor = async (): Promise<LiveEmperor | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "emperor"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "emperor" }>>(
+          { op: "emperor" },
+          false
+        ).emperor
+      : null;
+  };
+
+  /** The Farming plots: "cannot tell" when the step recorded none. */
+  const farming = async (): Promise<LiveFarming | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "farming"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "farming" }>>(
+          { op: "farming" },
+          false
+        ).farming
+      : null;
+  };
+
+  /** The boss fight: "cannot tell" when the step recorded none. */
+  const boss = async (): Promise<LiveBoss | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "boss"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "boss" }>>({ op: "boss" }, false)
+          .boss
+      : null;
+  };
+
+  /** The Compass: "cannot tell" when the step recorded none. */
+  const compass = async (): Promise<LiveCompass | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "compass"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "compass" }>>(
+          { op: "compass" },
+          false
+        ).compass
+      : null;
+  };
+
+  /** The traps: "cannot tell" when the step recorded none. */
+  const traps = async (): Promise<LiveTraps | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "traps"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "traps" }>>({ op: "traps" }, false)
+          .traps
+      : null;
+  };
+
+  /** A skill's upgrades: "cannot tell" when the step recorded none. */
+  const upgrades = async (
+    skill: UpgradeSkill
+  ): Promise<LiveUpgrades | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "upgrades" && look.skill === skill
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "upgrades" }>>(
+          { op: "upgrades", skill },
+          false
+        ).upgrades
+      : null;
+  };
+
   /**
    * A text read: the recorded answer, or, when the step recorded none for
    * this request (older Recordings, or a read of another line), no text at
@@ -219,6 +347,14 @@ export const createReplayGame = (
       }).path,
     }),
     sessionLocked: () => sessionLocked(),
+    openScreen: () => openScreen(),
+    whereabouts: () => whereabouts(),
+    traps: () => traps(),
+    compass: () => compass(),
+    boss: () => boss(),
+    farming: () => farming(),
+    emperor: () => emperor(),
+    upgrades: (skill) => upgrades(skill),
   };
 
   const cleanup: CleanupGame = {

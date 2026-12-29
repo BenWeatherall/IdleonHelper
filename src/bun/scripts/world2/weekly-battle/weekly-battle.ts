@@ -1,6 +1,7 @@
 import { getState, setState } from "../../../state-hub";
 import { logger } from "../../../utils/logger";
 import { defineScript } from "../../define-script";
+import { mustBeOpen } from "../../game-nav/ask-screen";
 import {
   fetchWeeklyBattleData,
   type WeeklyBattleData,
@@ -54,6 +55,8 @@ export default defineScript<[number[]]>({
   run: async ({ args: [steps], game }) => {
     logger.log(`Weekly battle steps: ${steps.join(", ")}`);
 
+    await mustBeOpen(game, "weekly battle");
+
     logger.log("Checking weekly battle state (cooldown, restart, select)...");
     const state = await game.look({
       cooldown: { image: "weekly-battle/wait" },
@@ -74,7 +77,7 @@ export default defineScript<[number[]]>({
       await game.click(STEP_1_COORDS);
       logger.log("Weekly battle restarted successfully");
       // Re-check select screen after restart
-      const isSelectVisibleAfterRestart = await game.look({
+      const isSelectVisibleAfterRestart = await game.waitFor({
         image: "weekly-battle/select",
       });
       if (isSelectVisibleAfterRestart.length === 0) {

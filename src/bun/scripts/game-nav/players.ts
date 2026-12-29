@@ -3,7 +3,7 @@
 
 import type { Game, HsvMatcher, Point, Target } from "../../game/game";
 import { logger } from "../../utils/logger";
-import { navigateTo } from "./helpers";
+import { navigateTo, openPanel } from "./helpers";
 
 const WHITE: HsvMatcher = {
   kind: "hsv",
@@ -40,7 +40,9 @@ const SLOTS: readonly Point[] = [
 const SLOT_TOLERANCE_PX = 20;
 
 export const openPlayers = (game: Game): Promise<boolean> =>
-  navigateTo(PLAYERS_LEAVE.image, "ui/players", undefined, game, "Players");
+  openPanel("players", PLAYERS_LEAVE.image, game, (game) =>
+    navigateTo(PLAYERS_LEAVE.image, "ui/players", undefined, game, "Players")
+  );
 
 /** The slot, from 0, of a sighting of `CURRENTLY_PLAYING`; null when there is
  *  none at a slot. */

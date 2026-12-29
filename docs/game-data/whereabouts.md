@@ -1,0 +1,56 @@
+# Live whereabouts
+
+Where the character in play is, what a teleport would take, and where the Sushi Station's button and the farm are, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `to-sushi-station.ts`, `to-farming.ts` and `to-construction.ts` in `src/bun/scripts/game-nav`.
+
+## Sources
+
+- **N.js**: the installed game's code (`app.asar` of 2026-12-20), read 2026-12-28.
+- **Live**: read on the running game, 2026-12-28, in the World 7 town and on map 1.
+
+## Fields
+
+| Key                                                          | Type / unit | Meaning                                                                                                                         | How we know                                                             | Confidence | Checked    |
+| ------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------- | ---------- |
+| `CurrentMap`                                                 | int         | The map, see [open-screen.md](open-screen.md#fields)                                                                            | Live                                                                    | verified   | 2026-12-28 |
+| `CurrenciesOwned.WorldTeleports` (cloud: `CYWorldTeleports`) | int         | Teleports left                                                                                                                  | N.js: one is taken by a teleport that is not free, and drawn on the map | game code  | 2026-12-28 |
+| `OptionsListAccount[95]` (cloud: `OptLacc[95]`)              | int         | 1: a teleport from one town to another is free                                                                                  | N.js. 1 live                                                            | game code  | 2026-12-28 |
+| `DNSM.CompanionBon["30"]` (not a save key)                   | number      | 1: every teleport is free. 1.5: one is needed but not taken                                                                     | N.js. 1 live                                                            | game code  | 2026-12-28 |
+| `ActorEvents_201._GenINFO[59]` (not a save key)              | list of int | Maps that are free to teleport to. In the script of `PixelHelperActor[3]`                                                       | N.js. 27, 11 and 216 live                                               | game code  | 2026-12-28 |
+| `InventoryOrder`                                             | strings     | `Quest105` in it: a teleport destroys that item and kills the character                                                         | N.js                                                                    | game code  | 2026-12-28 |
+| `BlockMovement`                                              | number      | 0: the character may move. A teleport sets it to 1, a chest to 10000                                                            | N.js. 0 live                                                            | game code  | 2026-12-28 |
+| `Engine.enter`, `.leave` (not save keys)                     | object      | The fade between two maps; its `active` is true while it runs                                                                   | N.js, `isTransitioning`. Both null live, with none running              | game code  | 2026-12-28 |
+| `Engine.cameraX`, `.cameraY` (not save keys)                 | px          | The left and top edge of what is shown of the map                                                                               | Live: 768, 484                                                          | verified   | 2026-12-28 |
+| `CustomLists.Research[38]` (not a save key)                  | "x,y"       | The place of each button of the World 7 town, from (1163, 492) of the town                                                      | N.js                                                                    | game code  | 2026-12-28 |
+| `ActorEvents_741._UIinventory17[73]` (not a save key)        | pictures    | 0: the bubble over the paper stack. 1 to 4: the buttons. The second opens the Sushi Station                                     | N.js: it sets `MenuType2` to 102                                        | game code  | 2026-12-28 |
+| `ActorEvents_312._GenINFO[54]` (not a save key)              | list        | For each button of the Codex' Quick Ref tab, 1 when it takes a click. In the script of `PixelHelperActor[6]`. 8 is Construction | N.js, `cardQuickRef`. All 14 were 1 live                                | game code  | 2026-12-28 |
+| `ActorEvents_312._UIinventoryOn7[46]` (not a save key)       | int         | 1 while the Quick Ref tab is drawn                                                                                              | N.js                                                                    | game code  | 2026-12-28 |
+| `document.hasFocus()` (not a save key)                       | boolean     | False: the game drops every key, see [game-input.md](../game-input.md)                                                          | Live: Escape did nothing, and worked after a click                      | verified   | 2026-12-28 |
+
+| `Engine.regions`, ID 11, on map 250 (not a save key) | box | What takes the click for Farming in the World 6 town: `realX`, `realY`, `regionWidth`, `regionHeight` | N.js. 485, 527, 104x76 live | game code | 2026-12-29 |
+| `PlayerMoveMaps[0]`, `[2]` (not a save key) | int, per character name | What the character does and the place it was last sent to. 5 and 15: it walks to the farm | N.js. 1 and 15 live, standing there with Farming open | game code | 2026-12-29 |
+
+## What a teleport takes
+
+From N.js. Nothing when companion 30 is 1, when the map is in the free list, or from town to town with `OptionsListAccount[95]`. Else one, which must be left; with companion 30 at 1.5 it is not taken.
+
+Two quests bar maps too: over 150 needs `Gobo5`, over 250 `Lafu_Shi6`. The reader does not read them: such a teleport changes nothing, and the way gives up after three tries.
+
+## The town's buttons
+
+From N.js, looked at every 30 ms on map 300:
+
+- They grow for 0.3 s while the **mouse** is over x 1083 to 1413, y 484 to 634 of the town, and the character may move. Away from there they shrink again and the bubble is back. Where the character stands does not matter by this code.
+- A button the account has not unlocked gets opacity 0 as they grow. Before that its opacity says nothing.
+- A click counts in a box of 100x60 at the button's place, with no screen of a feature open.
+- The Sushi Station's middle is so (1295, 545) of the town. With the camera at 768, 484 that is (527, 93) on a **Frame**. Clicked there live: it opened the station.
+
+## The farm
+
+From N.js, on map 250. A click in the farm's box counts while no screen is open, the character may move, and the mouse is above y 474 of the game. With the character at place 15 it opens Farming at once. Else the character is sent there, and Farming opens when it arrives. How long the longest walk takes is `unknown`; whether AUTO disturbs the walk is `unknown` too. Live on 2026-12-29 with AUTO off, Farming opened 1.3 s after the click, from a short way off.
+
+## Quick Ref
+
+From N.js: with the Codex open on tab 2 and drawn, a click in x 399 to 940, y 125 to 417 of the game counts for button `floor((x - 399) / 108) + 5 * floor((y - 122) / 108)`, when that button's flag is 1. Construction's middle is so (777, 316) on a **Frame**, the point our Scripts clicked before. When the game sets a flag to 1 is `unknown`: a 0 is not taken for "locked", only for "no click now".
+
+- **AUTO and the bottom bar** are read along: `PlayerAutoMoveTOGGLE`, and the middle of ATTACKS, AUTO, ITEMS, CODEX, MAP and PLAYERS as drawn (names in `open-screen.md`). Live on 2026-12-28 the six places matched the recorded boxes.
+- **Quick Ref buttons** by number (N.js): 1 Storage, 5 Alchemy, 8 Construction.

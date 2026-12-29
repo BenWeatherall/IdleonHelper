@@ -9,10 +9,15 @@ import type {
   SlotsRead,
 } from "../../../game/game";
 import type { CleanupGame } from "../../../game/game-run";
-import type { CancellationToken } from "../../../utils/cancellation-token";
+import {
+  type CancellationToken,
+  delay,
+} from "../../../utils/cancellation-token";
 import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
 import { closeLavaMessage } from "../../game-nav/lava-message";
+import { goToSushiStation } from "../../game-nav/to-sushi-station";
 import { findTownLabel } from "../../game-nav/world-7-town";
+import { closePanels } from "../../game-nav/world-map";
 import { TIER_LABEL } from "./board-reader";
 import {
   SUSHI_CLICK_OPTIONS,
@@ -228,6 +233,10 @@ export const readMoveAfterClick = async (
  * Sushi Station label if the World 7 town shows it (after Escape closes open
  * panels, and a walk to either side); else MAP, WORLD 7, TELEPORT and the
  * label. Gives up after `OPEN_ATTEMPTS`.
+ *
+ * With the game's debug port the way is planned by the game's own state first
+ * (ADR 0080); the images are the way when that cannot tell or did not get
+ * there, and always have the last word on what is open.
  */
 export const openStation = async (
   game: Game,
@@ -241,6 +250,28 @@ export const openStation = async (
     }
     return switchTab(game, "sushi");
   };
+
+  const trip = await goToSushiStation({
+    game,
+    log,
+    wait: (ms) => delay(ms, token),
+    now: Date.now,
+    closeMessage: () => closeLavaMessage(game, token, log),
+    closePanels: () => closePanels(game, token, log),
+  });
+  if (trip === "barred") {
+    return false;
+  }
+  if (trip === "there") {
+    await game.waitFor(STATION_TABS);
+    if (await tabs()) {
+      log("info", "station opened — by the game's own state");
+      return true;
+    }
+    log("warn", "the game says the station is open, but its tabs are not seen");
+  } else if (trip === "failed") {
+    log("warn", "going by the images instead");
+  }
 
   const reasons: string[] = [];
   for (let attempt = 1; attempt <= OPEN_ATTEMPTS; attempt++) {

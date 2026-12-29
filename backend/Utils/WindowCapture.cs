@@ -15,52 +15,21 @@ namespace IdleonHelperBackend.Utils;
 [SupportedOSPlatform("windows10.0.19041.0")]
 public static class WindowCapture
 {
-    private const int WindowHeight = 572;
-    private const int WindowWidth = 960;
-    private const int ResizeDelayMs = 50;
-
     private const uint PwClientOnly = 0x1;
     private const uint PwRenderFullContent = 0x2;
 
     /// <summary>One Frame of the window's client area, BGR, and the process it is of.</summary>
     internal static (Mat Image, int ProcessId) Capture(GameWindow window, CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
-        var hwnd = window.Handle();
-        var processId = GameWindow.ProcessId(hwnd);
-        EnsureCorrectWindowSize(hwnd, ct);
-        return (PrintClient(hwnd), processId);
+        var hwnd = window.Fitted(ct);
+        return (PrintClient(hwnd), GameWindow.ProcessId(hwnd));
     }
 
     /// <summary>
-    /// The Game window, for input as for Frames. Without the live switch there is
-    /// none.
+    /// The Game window at its right size, for input as for Frames. Without the
+    /// live switch there is none.
     /// </summary>
-    public static IntPtr GetWindowHandle() => LiveGame.Require().Handle();
-
-    private static void EnsureCorrectWindowSize(IntPtr hwnd, CancellationToken ct)
-    {
-        var (width, height) = GetWindowSize(hwnd);
-
-        if (width == WindowWidth && height == WindowHeight)
-            return;
-
-        ResizeWindow(hwnd, ct);
-    }
-
-    private static (int width, int height) GetWindowSize(IntPtr hwnd)
-    {
-        return !GetWindowRect(hwnd, out var rect)
-            ? throw new InvalidOperationException("Failed to get window size")
-            : (rect.Right - rect.Left, rect.Bottom - rect.Top);
-    }
-
-    private static void ResizeWindow(IntPtr hwnd, CancellationToken ct)
-    {
-        GetWindowRect(hwnd, out var rect);
-        MoveWindow(hwnd, rect.Left, rect.Top, WindowWidth, WindowHeight, true);
-        Task.Delay(ResizeDelayMs, ct).Wait(ct);
-    }
+    public static IntPtr GetWindowHandle(CancellationToken ct) => LiveGame.Require().Fitted(ct);
 
     /// <summary>
     /// PrintWindow(PW_CLIENTONLY | PW_RENDERFULLCONTENT) into a top-down 32-bit
@@ -131,13 +100,7 @@ public static class WindowCapture
     #region P/Invoke
 
     [DllImport("user32.dll")]
-    private static extern bool GetWindowRect(IntPtr hWnd, out Rect lpRect);
-
-    [DllImport("user32.dll")]
     private static extern bool GetClientRect(IntPtr hWnd, out Rect lpRect);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool MoveWindow(IntPtr hWnd, int x, int y, int nWidth, int nHeight, bool bRepaint);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);

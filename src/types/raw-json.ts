@@ -144,7 +144,7 @@ export type IdleonRawData = {
   Lab?: string;
   /** Rift progress, first of the list.
    *
-   * Used by: `parseConstructionSave`, `readSquareConditions`.
+   * Used by: `parseConstructionSave`, `readSquareConditions`, `parseCards`.
    * @see docs/game-data/construction.md#fields-of-other-features */
   Rift?: unknown[];
 
@@ -163,8 +163,9 @@ export type IdleonRawData = {
   Gaming?: (number | string)[] | string;
   /** Gem shop purchases, a JSON-encoded list of counts.
    *
-   * Used by: `parseConstructionSave`.
-   * @see docs/game-data/construction.md#fields-of-other-features */
+   * Used by: `parseConstructionSave`, `parseCards`.
+   * @see docs/game-data/construction.md#fields-of-other-features
+   * @see docs/game-data/cards.md */
   GemItemsPurchased?: string;
   /** Grimoire (Death Bringer) upgrade levels — number array, indexed by
    *  grimoire upgrade id. Used by `parseGrimoire`. */
@@ -192,8 +193,14 @@ export type IdleonRawData = {
    *   compass cost calc.
    *
    * Used by: every domain parser (sushi / grimoire / tesseract / compass /
-   * boss-farmer). */
+   * boss-farmer), `parseCards`. */
   OptLacc?: number[];
+
+  /** How many of each card were collected, by monster id; a JSON-encoded map.
+   *
+   * Used by: `parseCards`.
+   * @see docs/game-data/cards.md */
+  Cards0?: string | Record<string, unknown>;
 
   /** The storage chest: the item in each slot, by the game's own name for it.
    *
@@ -236,7 +243,7 @@ export type IdleonRawData = {
    * Used by: `parseSushiStation` (Doublers), `src/parsers/alchemy.ts`,
    * grimoire, tesseract and compass (cost-discount inputs),
    * `readSquareConditions` (Lore Boss 7), `parseMinehead` (doubled upgrades,
-   * Legend talent 40).
+   * Legend talent 40), `parseCards` (level 7 cards).
    * @see docs/game-data/sushi-station.md
    * @see docs/game-data/minehead.md
    * @see docs/game-data/research.md#what-some-grid-squares-wait-for */

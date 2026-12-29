@@ -1,0 +1,357 @@
+// The read of where the character is, run on a stand-in for the game's engine.
+
+import { expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
+import {
+  type RawWhereabouts,
+  READ_WHEREABOUTS,
+  STATION_BUTTON,
+  whereaboutsOf,
+} from "./whereabouts";
+
+const NAME = "SomeCharacter";
+
+/** The World 7 town as the live game answered it on 2026-12-28. */
+const townGame = () => ({
+  cameraX: 768,
+  cameraY: 484,
+  engine: {
+    scene: { name: "uAquaaTown" },
+    enter: null as null | { active: boolean },
+    leave: null as null | { active: boolean },
+    allActors: {
+      mVals: [
+        null,
+        {
+          dead: false,
+          recycled: false,
+          behaviors: {
+            cache: {
+              h: {
+                ActorEvents_741: {
+                  script: {
+                    _UIinventory17: {
+                      73: [1, 0.2, 0.96, 0.4, 0.6].map((scale) => ({
+                        __alpha: 1,
+                        __scaleX: scale,
+                      })),
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+    },
+    gameAttributes: {
+      h: {
+        UserInfo: [NAME],
+        CurrentMap: 300,
+        BlockMovement: 0,
+        CurrenciesOwned: { h: { WorldTeleports: 260 } },
+        DNSM: { h: { CompanionBon: { h: { 30: 1 } } } },
+        OptionsListAccount: Object.assign([], { 95: 1 }),
+        InventoryOrder: ["Copper", "Quest105"],
+        CustomLists: {
+          h: {
+            Research: Object.assign([], {
+              38: ["0,0", "82,23", "100,81", "82,23"],
+            }),
+          },
+        },
+        PixelHelperActor: Object.assign([], {
+          3: {
+            behaviors: {
+              cache: {
+                h: {
+                  ActorEvents_201: {
+                    script: {
+                      _GenINFO: Object.assign([], { 59: [27, 11, "x"] }),
+                    },
+                  },
+                },
+              },
+            },
+          },
+          6: {
+            behaviors: {
+              cache: {
+                h: {
+                  ActorEvents_312: {
+                    script: {
+                      _UIinventoryOn7: { 46: 0 },
+                      _GenINFO: { 54: [1, 0, 1] },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        }),
+      },
+    },
+  },
+});
+
+/** Nothing in it can be changed. */
+const freeze = <T>(value: T): T => {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const one of Object.values(value)) {
+      freeze(one);
+    }
+  }
+  return value;
+};
+
+// Strict, so that a write to the frozen game throws.
+const read = (game: unknown): RawWhereabouts =>
+  structuredClone(
+    runInNewContext(`"use strict"; (${READ_WHEREABOUTS}).call(game)`, {
+      game: freeze(game),
+      document: { hasFocus: () => false },
+    })
+  ) as RawWhereabouts;
+
+test("reads the game's own fields, and no name", () => {
+  const raw = read(townGame());
+  expect(raw).toEqual({
+    scene: "uAquaaTown",
+    map: 300,
+    isChanging: false,
+    hasFocus: false,
+    blockMovement: 0,
+    camera: { x: 768, y: 484 },
+    teleports: 260,
+    companion: 1,
+    townsFree: 1,
+    freeMaps: [27, 11],
+    hasRelic: true,
+    button: { place: "82,23", alpha: 1, scale: 0.96 },
+    farm: null,
+    walk: null,
+    quickRef: null,
+    auto: null,
+    bar: {
+      attacks: null,
+      auto: null,
+      items: null,
+      codex: null,
+      map: null,
+      players: null,
+    },
+  });
+  expect(STATION_BUTTON).toBe(1);
+  expect(JSON.stringify(raw)).not.toContain(NAME);
+});
+
+test("a game with none of it answers null for each, and does not throw", () => {
+  const raw = read({ engine: { gameAttributes: { h: {} } } });
+  expect(raw).toEqual({
+    scene: null,
+    map: null,
+    isChanging: false,
+    hasFocus: false,
+    blockMovement: null,
+    camera: null,
+    teleports: null,
+    companion: 0,
+    townsFree: null,
+    freeMaps: null,
+    hasRelic: null,
+    button: null,
+    farm: null,
+    walk: null,
+    quickRef: null,
+    auto: null,
+    bar: {
+      attacks: null,
+      auto: null,
+      items: null,
+      codex: null,
+      map: null,
+      players: null,
+    },
+  });
+  expect(whereaboutsOf(raw, { name: "none" })).toBeNull();
+});
+
+test("places the station's button on the Frame", () => {
+  const at = whereaboutsOf(read(townGame()), { name: "none" });
+  expect(at?.stationButton).toEqual({
+    at: { x: 527, y: 93 },
+    isGrown: true,
+    isUnlocked: true,
+  });
+  expect(at?.teleport).toEqual({
+    left: 260,
+    companion: 1,
+    townsFree: true,
+    freeMaps: [27, 11],
+    isDeadly: true,
+  });
+});
+
+test("the button is only of the town, and the town waits for it", () => {
+  const raw = read(townGame());
+  const elsewhere = whereaboutsOf({ ...raw, map: 1 }, { name: "none" });
+  expect(elsewhere?.stationButton).toBeNull();
+  expect(elsewhere?.isSettled).toBe(true);
+  expect(whereaboutsOf({ ...raw, button: null }, null)?.isSettled).toBe(false);
+});
+
+test("is not settled between maps or while the game holds the character", () => {
+  const game = townGame();
+  game.engine.leave = { active: true };
+  expect(whereaboutsOf(read(game), null)?.isSettled).toBe(false);
+  const raw = read(townGame());
+  expect(whereaboutsOf({ ...raw, blockMovement: 1 }, null)?.isSettled).toBe(
+    false
+  );
+});
+
+test("the Quick Ref buttons that take a click, only while the tab is drawn", () => {
+  const game = townGame();
+  expect(whereaboutsOf(read(game), null)?.quickRef).toBeNull();
+  const drawn = townGame();
+  drawn.engine.gameAttributes.h.PixelHelperActor[6]!.behaviors.cache.h.ActorEvents_312!.script._UIinventoryOn7[46] = 1;
+  expect(whereaboutsOf(read(drawn), null)?.quickRef).toEqual([0, 2]);
+});
+
+test("takes no keys without the focus, and is not held to it when unknown", () => {
+  const raw = read(townGame());
+  const keys = (hasFocus: boolean | null) =>
+    whereaboutsOf({ ...raw, hasFocus }, null)?.takesKeys;
+  expect([keys(false), keys(true), keys(null)]).toEqual([false, true, true]);
+});
+
+test("cannot tell on the character list", () => {
+  const raw = read(townGame());
+  expect(whereaboutsOf({ ...raw, scene: "PlayerSelect" }, null)).toBeNull();
+});
+
+test("AUTO and the bottom bar, placed by the game's own drawing", () => {
+  const game = townGame();
+  const root = { __visible: true };
+  const layer = {
+    __visible: true,
+    __alpha: 1,
+    __transform: { tx: 0, ty: 480, a: 1, d: 1 },
+    parent: root,
+  };
+  const button = (tx: number, isDrawn = true) => ({
+    __visible: isDrawn,
+    __alpha: 1,
+    __transform: { tx, ty: 0, a: 1, d: 1 },
+    __bitmapData: { width: 60, height: 54 },
+    parent: layer,
+  });
+  const raw = read({
+    ...game,
+    engine: {
+      ...game.engine,
+      root,
+      gameAttributes: {
+        h: {
+          ...game.engine.gameAttributes.h,
+          PlayerAutoMoveTOGGLE: 1,
+          PixelHelperActor: Object.assign(
+            [],
+            game.engine.gameAttributes.h.PixelHelperActor,
+            {
+              0: {
+                behaviors: {
+                  cache: {
+                    h: {
+                      ActorEvents_29: {
+                        script: {
+                          _UIbutton1: { img: button(554) },
+                          _UIbutton3: button(684),
+                          _UIbutton4: button(749, false),
+                          _UIinventory: { 333: button(825) },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            }
+          ),
+        },
+      },
+    },
+  });
+  const at = whereaboutsOf(raw, null);
+  expect(at?.auto).toBe("on");
+  expect(at?.bar).toEqual({
+    attacks: null,
+    auto: null,
+    items: { x: 584, y: 539 },
+    codex: { x: 714, y: 539 },
+    map: null,
+    players: { x: 855, y: 539 },
+  });
+});
+
+/** The World 6 town as the live game answered it on 2026-12-29. */
+const farmTown = (kind = 1, node = 2) => {
+  const game = townGame();
+  return {
+    ...game,
+    cameraX: 470,
+    cameraY: 189,
+    engine: {
+      ...game.engine,
+      regions: {
+        mVals: [
+          null,
+          { ID: 9, realX: 1665, realY: 396, regionWidth: 78, regionHeight: 48 },
+          {
+            ID: 11,
+            realX: 485,
+            realY: 527,
+            regionWidth: 104,
+            regionHeight: 76,
+          },
+        ],
+      },
+      gameAttributes: {
+        h: {
+          ...game.engine.gameAttributes.h,
+          CurrentMap: 250,
+          PlayerMoveMaps: [kind, 0, node].map((value) => ({
+            h: { [NAME]: value },
+          })),
+        },
+      },
+    },
+  };
+};
+
+test("places the farm on the Frame", () => {
+  const raw = read(farmTown());
+  expect(raw.farm).toEqual({ x: 485, y: 527, width: 104, height: 76 });
+  expect(JSON.stringify(raw)).not.toContain(NAME);
+  const at = whereaboutsOf(raw, { name: "none" });
+  expect(at?.farm).toEqual({ at: { x: 67, y: 408 }, isHeading: false });
+  expect(at?.isSettled).toBe(true);
+});
+
+test("tells when the character walks to the farm, and not elsewhere", () => {
+  const isHeading = (kind: number, node: number) =>
+    whereaboutsOf(read(farmTown(kind, node)), null)?.farm?.isHeading;
+  expect([isHeading(5, 15), isHeading(1, 15), isHeading(5, 16)]).toEqual([
+    true,
+    false,
+    false,
+  ]);
+});
+
+test("the farm is only of its town, and the town waits for it", () => {
+  expect(whereaboutsOf(read(townGame()), null)?.farm).toBeNull();
+  const raw = read(farmTown());
+  const without = whereaboutsOf({ ...raw, farm: null }, null);
+  expect(without?.farm).toBeNull();
+  expect(without?.isSettled).toBe(false);
+});

@@ -1,12 +1,17 @@
 import { critters, trapConfigs } from "../../../../parsers/trapping";
 import type { Game, Point } from "../../../game/game";
 import { setState } from "../../../state-hub";
-import { delay } from "../../../utils/cancellation-token";
+import {
+  type CancellationToken,
+  delay,
+} from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { defineScript } from "../../define-script";
 import { closeMenu } from "../../keys";
+import { placeByData, type Placing } from "./place-by-data";
+import { parseTimerToMs } from "./timer";
+import { FAST_CLICK, NoAnswer } from "./trap-panel";
 
-const FAST_CLICK = { times: 10, interval: 30, holdTime: 15 };
 const NAV_DELAY = 200;
 
 const sortRowMajor = (points: Point[]): Point[] => {
@@ -25,6 +30,164 @@ const clickFast = async (image: string, game: Game): Promise<void> => {
   if (clicked === null) {
     throw new Error(`Could not find ${image}`);
   }
+};
+
+/** Without the game's own state: by the images alone. */
+const deleteByImages = async (
+  game: Game,
+  token: CancellationToken
+): Promise<void> => {
+  // Open trapping UI
+  const isOpen = await game.look({
+    image: "trapping/trapping_delete_trap",
+  });
+  if (isOpen.length === 0) {
+    logger.log("Opening trapping UI...");
+    await game.clickWhenSeen({ image: "trapping/trapping_drone" });
+    await delay(250, token);
+    const confirmed = await game.look({
+      image: "trapping/trapping_delete_trap",
+    });
+    if (confirmed.length === 0) {
+      throw new Error("Failed to open trapping UI");
+    }
+  }
+
+  // Delete all existing traps
+  logger.log("Deleting all traps...");
+  await game.clickWhenSeen({ image: "trapping/trapping_delete_trap" });
+  await delay(250, token);
+  await game.clickWhenSeen({ image: "trapping/trapping_trash_all" });
+  await closeMenu(game, token);
+};
+
+const placeByImages = async (
+  game: Game,
+  token: CancellationToken,
+  { critterImage, trapImage, trapIndex, timerIndex }: Placing
+): Promise<void> => {
+  // Reopen and select critter
+  logger.log("Reopening UI, selecting critter...");
+  await game.clickWhenSeen({ image: "trapping/trapping_drone" });
+  await game.clickWhenSeen({ image: critterImage });
+
+  // Navigate to first character
+  const atFirstChar = await game.look({
+    image: "trapping/trapping_char_back_off",
+  });
+  if (atFirstChar.length === 0) {
+    logger.log("Navigating to first character...");
+    await clickFast("trapping/trapping_char_back", game);
+    await delay(NAV_DELAY, token);
+  }
+
+  // Character loop
+  let characterNum = 1;
+  let isFirstCharacter = true;
+  let savedTimerCoords: Point | null = null;
+
+  while (true) {
+    token.throwIfCancelled();
+    setState("placeTraps", { current: characterNum });
+    logger.log(`Character ${characterNum}: placing trap...`);
+
+    // Click place trap
+    let placeTrapClicked = await game.clickWhenSeen({
+      image: "trapping/trapping_place_trap",
+    });
+
+    if (placeTrapClicked === null) {
+      const needsCritter = await game.look({
+        image: "trapping/trapping_select_critter",
+      });
+      if (needsCritter.length > 0) {
+        logger.log("Critter not selected, retrying...");
+        await game.clickWhenSeen({ image: critterImage });
+        placeTrapClicked = await game.clickWhenSeen({
+          image: "trapping/trapping_place_trap",
+        });
+      }
+      if (placeTrapClicked === null) {
+        throw new Error(
+          `Place Trap button not found for character ${characterNum}`
+        );
+      }
+    }
+
+    // Navigate to trap type page (first character only)
+    if (isFirstCharacter) {
+      const atFirstTrap = await game.look({
+        image: "trapping/trapping_trap_back_off",
+      });
+      if (atFirstTrap.length === 0) {
+        logger.log("Navigating to first trap page...");
+        await clickFast("trapping/trapping_trap_back", game);
+        await delay(NAV_DELAY, token);
+      }
+
+      if (trapIndex > 0) {
+        logger.log(`Navigating to ${trapImage} (${trapIndex} clicks)...`);
+        const nextBtn = await game.clickWhenSeen(
+          { image: "trapping/trapping_trap_next" },
+          { click: { times: trapIndex } }
+        );
+        if (nextBtn === null) {
+          throw new Error("Trap next button not found");
+        }
+      }
+    }
+
+    // Verify trap type visible
+    const trapVisible = await game.look({ image: trapImage });
+    if (trapVisible.length === 0) {
+      throw new Error(`${trapImage} not visible after navigation`);
+    }
+
+    // Select timer from grid
+    if (isFirstCharacter || !savedTimerCoords) {
+      const findResult = (await game.waitFor({ image: trapImage })).map(
+        (s) => s.point
+      );
+      if (findResult.length === 0) {
+        throw new Error(`No ${trapImage} found`);
+      }
+
+      const sorted = sortRowMajor(findResult);
+      if (timerIndex >= sorted.length) {
+        throw new Error(
+          `Timer index ${timerIndex} out of range (found ${sorted.length} positions)`
+        );
+      }
+
+      savedTimerCoords = sorted[timerIndex]!;
+      logger.log(
+        `Timer grid: ${sorted.length} slots, picking slot ${timerIndex} at (${savedTimerCoords.x}, ${savedTimerCoords.y})`
+      );
+    }
+
+    await game.click(savedTimerCoords, FAST_CLICK);
+
+    // Return to character select
+    await game.clickWhenSeen({ image: "trapping/trapping_drone" });
+    await delay(300, token);
+
+    // Check for next character
+    const noMoreCharacters = await game.look({
+      image: "trapping/trapping_char_next_off",
+    });
+    if (noMoreCharacters.length > 0) {
+      break;
+    }
+
+    await game.clickWhenSeen({ image: "trapping/trapping_char_next" });
+
+    isFirstCharacter = false;
+    characterNum++;
+  }
+
+  // Close
+  await closeMenu(game, token);
+  logger.log(`Done! Placed traps for ${characterNum} characters.`);
 };
 
 export default defineScript<[string, string, string]>({
@@ -56,153 +219,34 @@ export default defineScript<[string, string, string]>({
     );
 
     try {
-      // Open trapping UI
-      const isOpen = await game.look({
-        image: "trapping/trapping_delete_trap",
-      });
-      if (isOpen.length === 0) {
-        logger.log("Opening trapping UI...");
-        await game.clickWhenSeen({ image: "trapping/trapping_drone" });
-        await delay(250, token);
-        const confirmed = await game.look({
-          image: "trapping/trapping_delete_trap",
-        });
-        if (confirmed.length === 0) {
-          throw new Error("Failed to open trapping UI");
-        }
-      }
-
-      // Delete all existing traps
-      logger.log("Deleting all traps...");
-      await game.clickWhenSeen({ image: "trapping/trapping_delete_trap" });
-      await delay(250, token);
-      await game.clickWhenSeen({ image: "trapping/trapping_trash_all" });
-      await closeMenu(game, token);
-
-      // Reopen and select critter
-      logger.log("Reopening UI, selecting critter...");
-      await game.clickWhenSeen({ image: "trapping/trapping_drone" });
-      await game.clickWhenSeen({ image: critterImage });
-
-      // Navigate to first character
-      const atFirstChar = await game.look({
-        image: "trapping/trapping_char_back_off",
-      });
-      if (atFirstChar.length === 0) {
-        logger.log("Navigating to first character...");
-        await clickFast("trapping/trapping_char_back", game);
-        await delay(NAV_DELAY, token);
-      }
-
-      // Character loop
-      let characterNum = 1;
-      let isFirstCharacter = true;
-      let savedTimerCoords: Point | null = null;
-
-      while (true) {
-        token.throwIfCancelled();
-        setState("placeTraps", { current: characterNum });
-        logger.log(`Character ${characterNum}: placing trap...`);
-
-        // Click place trap
-        let placeTrapClicked = await game.clickWhenSeen({
-          image: "trapping/trapping_place_trap",
-        });
-
-        if (placeTrapClicked === null) {
-          const needsCritter = await game.look({
-            image: "trapping/trapping_select_critter",
+      const placing: Placing = {
+        critterIndex: critters.findIndex((c) => c.value === critter),
+        critterImage,
+        trapIndex,
+        trapImage,
+        timerIndex,
+        seconds: parseTimerToMs(timer) / 1000,
+      };
+      let isDeleted = false;
+      if ((await game.traps()) !== null) {
+        try {
+          await placeByData({ game, token }, placing, () => {
+            isDeleted = true;
           });
-          if (needsCritter.length > 0) {
-            logger.log("Critter not selected, retrying...");
-            await game.clickWhenSeen({ image: critterImage });
-            placeTrapClicked = await game.clickWhenSeen({
-              image: "trapping/trapping_place_trap",
-            });
+          await closeMenu(game, token);
+          return;
+        } catch (error) {
+          if (!(error instanceof NoAnswer)) {
+            throw error;
           }
-          if (placeTrapClicked === null) {
-            throw new Error(
-              `Place Trap button not found for character ${characterNum}`
-            );
-          }
+          logger.warn(`${error.message}: going on by the images`);
+          await closeMenu(game, token);
         }
-
-        // Navigate to trap type page (first character only)
-        if (isFirstCharacter) {
-          const atFirstTrap = await game.look({
-            image: "trapping/trapping_trap_back_off",
-          });
-          if (atFirstTrap.length === 0) {
-            logger.log("Navigating to first trap page...");
-            await clickFast("trapping/trapping_trap_back", game);
-            await delay(NAV_DELAY, token);
-          }
-
-          if (trapIndex > 0) {
-            logger.log(
-              `Navigating to ${trapType} page (${trapIndex} clicks)...`
-            );
-            const nextBtn = await game.clickWhenSeen(
-              { image: "trapping/trapping_trap_next" },
-              { click: { times: trapIndex } }
-            );
-            if (nextBtn === null) {
-              throw new Error("Trap next button not found");
-            }
-          }
-        }
-
-        // Verify trap type visible
-        const trapVisible = await game.look({ image: trapImage });
-        if (trapVisible.length === 0) {
-          throw new Error(`Trap type ${trapType} not visible after navigation`);
-        }
-
-        // Select timer from grid
-        if (isFirstCharacter || !savedTimerCoords) {
-          const findResult = (await game.waitFor({ image: trapImage })).map(
-            (s) => s.point
-          );
-          if (findResult.length === 0) {
-            throw new Error(`No trap images found for ${trapType}`);
-          }
-
-          const sorted = sortRowMajor(findResult);
-          if (timerIndex >= sorted.length) {
-            throw new Error(
-              `Timer index ${timerIndex} out of range (found ${sorted.length} positions)`
-            );
-          }
-
-          savedTimerCoords = sorted[timerIndex]!;
-          logger.log(
-            `Timer grid: ${sorted.length} slots, picking ${timer} at (${savedTimerCoords.x}, ${savedTimerCoords.y})`
-          );
-        }
-
-        await game.click(savedTimerCoords, FAST_CLICK);
-
-        // Return to character select
-        await game.clickWhenSeen({ image: "trapping/trapping_drone" });
-        await delay(300, token);
-
-        // Check for next character
-        const noMoreCharacters = await game.look({
-          image: "trapping/trapping_char_next_off",
-        });
-        if (noMoreCharacters.length > 0) {
-          break;
-        }
-
-        await game.clickWhenSeen({ image: "trapping/trapping_char_next" });
-
-        isFirstCharacter = false;
-        characterNum++;
       }
-
-      // Close
-      await closeMenu(game, token);
-      logger.log(`Done! Placed traps for ${characterNum} characters.`);
+      if (!isDeleted) {
+        await deleteByImages(game, token);
+      }
+      await placeByImages(game, token, placing);
     } finally {
       setState("placeTraps", { current: null });
     }

@@ -1,6 +1,9 @@
 import { getClickOptionsFromPreset } from "../../../game/game-defaults";
+import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
+import { otherScreen } from "../../game-nav/ask-screen";
+import { collectByData } from "./collect-by-data";
 import {
   buildOvergrowthRegions,
   FARMING_GRID,
@@ -8,6 +11,9 @@ import {
   OVERGROWTH_MATCHER,
   OVERGROWTH_TEMPLATES,
 } from "./farming-constants";
+import { openFarming } from "./open-farming";
+
+const CLOSED_POLL_MS = 500;
 
 const parseMultiplier = (match: string): number => {
   const digits = match.replace(/\D+/g, "");
@@ -24,14 +30,45 @@ export default defineScript<[number]>({
       minOvergrowth === 0
         ? 0
         : Math.max(2 ** minOvergrowth, MIN_OVERGROWTH_MULTIPLIER);
+    const opened = await openFarming(game, token, (level, msg) =>
+      logger[level](`farming-collect-crops - ${msg}`)
+    );
+    const isTold = (await game.farming()) !== null;
+    if (opened === "barred" || (opened === "closed" && isTold)) {
+      throw new Error("Farming did not open");
+    }
+    if (isTold) {
+      const asked = minOvergrowth === 0 ? 0 : 2 ** minOvergrowth;
+      logger.log(
+        `farming-collect-crops - collecting ${asked === 0 ? "every grown plot" : `overgrowth >= ${asked}x`}, by the game's own state`
+      );
+      await collectByData(
+        { game, wait: (ms) => delay(ms, token), now: Date.now },
+        asked
+      );
+    }
+
     const label = minOvergrowth === 0 ? "0x" : `${minMultiplier}x`;
     logger.log(`farming-collect-crops - collecting overgrowth >= ${label}`);
 
     const regions = buildOvergrowthRegions();
     const clickOptions = getClickOptionsFromPreset("8x");
 
+    let wasClosed = false;
     while (true) {
       token.throwIfCancelled();
+
+      // The points are fixed: on another screen they would click its buttons.
+      const isClosed = (await otherScreen(game, "farming")) !== null;
+      if (isClosed) {
+        if (!wasClosed) {
+          logger.log("farming-collect-crops - waiting: Farming is not open");
+        }
+        wasClosed = true;
+        await delay(CLOSED_POLL_MS, token);
+        continue;
+      }
+      wasClosed = false;
 
       const results = await game.classify({
         regions,

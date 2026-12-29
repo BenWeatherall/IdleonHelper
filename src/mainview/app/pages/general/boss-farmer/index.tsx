@@ -37,7 +37,7 @@ const BossFarmer = () => {
     <>
       <PageHead path="general / boss-farmer" title="boss-farmer" />
       <Block
-        note="open the boss-select menu in-game. set your boss and difficulty first, then return here."
+        note="open the boss's door in-game and set the difficulty, or start in the fight. each fight costs boss keys."
         tag="script"
         title="boss.run"
       >

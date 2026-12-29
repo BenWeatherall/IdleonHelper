@@ -41,6 +41,8 @@ const state: AppState = {
     armed: false,
   },
   scriptConfigs: {},
+  cardDropRate: null,
+  emperorFight: null,
   sushiAuto: null,
   constructionJewelCogs: null,
   constructionTrimmedSlots: null,

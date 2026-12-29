@@ -18,6 +18,7 @@ const CUT_OFF = { itemId: "item-1", startsOver: true };
 const STARTS_OVER = [
   "general.candy.run",
   "general.cardPresets.apply",
+  "general.cardPresets.measureDropRate",
   "general.cardPresets.select",
   "general.closeAndCloudsave",
   "general.cloudsave.run",

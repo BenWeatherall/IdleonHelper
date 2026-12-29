@@ -8,6 +8,7 @@ import {
   clickPlay,
   clickSlot,
   MAIN_MENU_PLAY,
+  PAGE_TURN_MS,
   pageBack,
   pageNext,
 } from "../../game-nav/main-menu";
@@ -29,7 +30,8 @@ const findCurrentPlayingSlot = async (game: Game): Promise<number | null> =>
  * Returns its page and slot, both from 0, or null if not located.
  */
 const locateActiveCharacter = async (
-  game: Game
+  game: Game,
+  token: CancellationToken
 ): Promise<{ page: 0 | 1; slot: number } | null> => {
   // Always start on page 1 - clicking page_back is a no-op if already there.
   const backClicked = await game.clickWhenSeen(PLAYERS_PAGE_BACK);
@@ -37,6 +39,8 @@ const locateActiveCharacter = async (
     logger.log("cloudsave - players page_back not found, assuming page 1");
   }
 
+  // The page is still turning right after the click.
+  await delay(PAGE_TURN_MS, token);
   const slotOnPage1 = await findCurrentPlayingSlot(game);
   if (slotOnPage1 !== null) {
     return { page: 0, slot: slotOnPage1 };
@@ -49,6 +53,7 @@ const locateActiveCharacter = async (
     return null;
   }
 
+  await delay(PAGE_TURN_MS, token);
   const slotOnPage2 = await findCurrentPlayingSlot(game);
   if (slotOnPage2 !== null) {
     return { page: 1, slot: slotOnPage2 };
@@ -103,7 +108,7 @@ export const cloudsave = async (
     return false;
   }
 
-  const located = await locateActiveCharacter(game);
+  const located = await locateActiveCharacter(game, token);
   if (!located) {
     return false;
   }
@@ -117,7 +122,11 @@ export const cloudsave = async (
 
   // One arrow is enough: no page but the first two is ever looked at above.
   await (located.page === 1 ? pageNext(game) : pageBack(game));
+  // Clicks sent close together can merge into one, and a slot picked on the
+  // wrong page is another character.
+  await delay(PAGE_TURN_MS, token);
   await clickSlot(game, located.slot);
+  await delay(PAGE_TURN_MS, token);
   await clickPlay(game);
 
   logger.log("cloudsave - done");

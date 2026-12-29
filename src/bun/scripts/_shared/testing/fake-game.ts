@@ -5,6 +5,7 @@
 
 import type {
   Game,
+  LiveWhereabouts,
   Point,
   ReadSlotsRequest,
   ReadTextRequest,
@@ -16,6 +17,16 @@ import type {
 } from "../../../game/game";
 import { namedTargets, perTarget } from "../../../game/game";
 
+/** A bottom bar as the game has it on any map. */
+export const BAR: LiveWhereabouts["bar"] = {
+  attacks: { x: 508, y: 539 },
+  auto: { x: 443, y: 539 },
+  items: { x: 584, y: 539 },
+  codex: { x: 714, y: 539 },
+  map: { x: 779, y: 539 },
+  players: { x: 855, y: 539 },
+};
+
 export type FakeCall =
   | { op: "look" | "waitFor"; targets: Targets; options?: unknown }
   | { op: "classify"; request: unknown }
@@ -26,7 +37,18 @@ export type FakeCall =
   | { op: "clickWhenSeen"; target: Target; options?: unknown }
   | { op: "drag" | "dragFor" | "scroll" | "key" | "snapshot"; args: unknown[] }
   | { op: "hover"; point: Point }
-  | { op: "sessionLocked" };
+  | { op: "sessionLocked" }
+  | {
+      op:
+        | "openScreen"
+        | "whereabouts"
+        | "traps"
+        | "compass"
+        | "boss"
+        | "farming"
+        | "emperor"
+        | "upgrades";
+    };
 
 /** Answers one Target: the points it is seen at, or none. */
 export type Sees = (target: Target, op: "look" | "waitFor") => Point[];
@@ -122,6 +144,39 @@ export const createFakeGame = (
     sessionLocked: async () => {
       calls.push({ op: "sessionLocked" });
       return false;
+    },
+    // As without the debug port.
+    openScreen: async () => {
+      calls.push({ op: "openScreen" });
+      return null;
+    },
+    whereabouts: async () => {
+      calls.push({ op: "whereabouts" });
+      return null;
+    },
+    traps: async () => {
+      calls.push({ op: "traps" });
+      return null;
+    },
+    emperor: async () => {
+      calls.push({ op: "emperor" });
+      return null;
+    },
+    farming: async () => {
+      calls.push({ op: "farming" });
+      return null;
+    },
+    boss: async () => {
+      calls.push({ op: "boss" });
+      return null;
+    },
+    compass: async () => {
+      calls.push({ op: "compass" });
+      return null;
+    },
+    upgrades: async () => {
+      calls.push({ op: "upgrades" });
+      return null;
     },
   };
 

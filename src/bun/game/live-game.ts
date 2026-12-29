@@ -14,6 +14,15 @@ import {
   type Classification,
   type Game,
   type LookOptions,
+  type OpenScreen,
+  type LiveBoss,
+  type LiveFarming,
+  type LiveCompass,
+  type LiveEmperor,
+  type LiveTraps,
+  type LiveUpgrades,
+  type UpgradeSkill,
+  type LiveWhereabouts,
   namedTargets,
   perTarget,
   type Point,
@@ -56,6 +65,22 @@ export type LiveConnectionDeps = {
    * logger tags the entry with the Run and it reaches the Run's transcript.
    */
   log: (event: LogEvent) => void;
+  /** Asks the game which screen is open (open-screen.ts); null without it. */
+  openScreen?: () => Promise<OpenScreen | null>;
+  /** Asks the game where the character is (whereabouts.ts); null without it. */
+  whereabouts?: () => Promise<LiveWhereabouts | null>;
+  /** Asks the game about its traps (traps.ts); null without it. */
+  traps?: () => Promise<LiveTraps | null>;
+  /** Asks the game about the Emperor (emperor.ts); null without it. */
+  emperor?: () => Promise<LiveEmperor | null>;
+  /** Asks the game about the Farming plots (farming.ts); null without it. */
+  farming?: () => Promise<LiveFarming | null>;
+  /** Asks the game about the boss fight (boss.ts); null without it. */
+  boss?: () => Promise<LiveBoss | null>;
+  /** Asks the game about its Compass (compass.ts); null without it. */
+  compass?: () => Promise<LiveCompass | null>;
+  /** Asks the game about a class skill's upgrades (upgrades.ts); null without it. */
+  upgrades?: (skill: UpgradeSkill) => Promise<LiveUpgrades | null>;
   /** Captures the current async context; defaults to AsyncLocalStorage's. */
   captureContext?: () => ContextRunner;
   /** Deadline budgets; tests shrink them. */
@@ -509,6 +534,56 @@ export const createLiveConnection = (
         send("snapshot", { matcher: options?.matcher ?? null, ...frame }),
 
       sessionLocked: async () => (await send("sessionLocked", {})).locked,
+
+      // Not of the backend: the game's page answers it (ADR 0079).
+      openScreen: async () => {
+        token.throwIfCancelled();
+        const screen = (await deps.openScreen?.()) ?? null;
+        token.throwIfCancelled();
+        return screen;
+      },
+      whereabouts: async () => {
+        token.throwIfCancelled();
+        const at = (await deps.whereabouts?.()) ?? null;
+        token.throwIfCancelled();
+        return at;
+      },
+      traps: async () => {
+        token.throwIfCancelled();
+        const traps = (await deps.traps?.()) ?? null;
+        token.throwIfCancelled();
+        return traps;
+      },
+      emperor: async () => {
+        token.throwIfCancelled();
+        const emperor = (await deps.emperor?.()) ?? null;
+        token.throwIfCancelled();
+        return emperor;
+      },
+      farming: async () => {
+        token.throwIfCancelled();
+        const farming = (await deps.farming?.()) ?? null;
+        token.throwIfCancelled();
+        return farming;
+      },
+      boss: async () => {
+        token.throwIfCancelled();
+        const boss = (await deps.boss?.()) ?? null;
+        token.throwIfCancelled();
+        return boss;
+      },
+      compass: async () => {
+        token.throwIfCancelled();
+        const compass = (await deps.compass?.()) ?? null;
+        token.throwIfCancelled();
+        return compass;
+      },
+      upgrades: async (skill) => {
+        token.throwIfCancelled();
+        const upgrades = (await deps.upgrades?.(skill)) ?? null;
+        token.throwIfCancelled();
+        return upgrades;
+      },
     };
     return { game, probeLook };
   };

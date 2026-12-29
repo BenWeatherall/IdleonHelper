@@ -6,10 +6,12 @@ import {
   ALCHEMY_TAB,
 } from "../world2/alchemy-upgrade/alchemy-upgrade-constants";
 import { codex } from "./codex";
-import { navigateTo } from "./helpers";
+import { navigateTo, openPanel } from "./helpers";
 
 const toAlchemy = async (game: Game): Promise<boolean> =>
-  navigateTo(ALCHEMY_EXIT, ALCHEMY_TAB, codex.toQuikRef, game, "Alchemy");
+  openPanel("alchemy", ALCHEMY_EXIT, game, (game) =>
+    navigateTo(ALCHEMY_EXIT, ALCHEMY_TAB, codex.toQuikRef, game, "Alchemy")
+  );
 
 const toBrewing = async (game: Game): Promise<boolean> =>
   navigateTo(

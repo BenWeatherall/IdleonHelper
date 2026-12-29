@@ -220,6 +220,227 @@ export type SnapshotOptions = { matcher?: Matcher };
 
 export type Snapshot = { path: string };
 
+/**
+ * A screen of the game, as the game's own state names it (ADR 0079). "none" is
+ * a map with no menu over it. How sure each one is: docs/game-data/open-screen.md.
+ */
+export type OpenScreen =
+  | {
+      name:
+        | "none"
+        | "items"
+        | "map"
+        | "players"
+        | "game menu"
+        | "attacks"
+        | "storage"
+        | "alchemy"
+        | "traps"
+        | "trap totals"
+        | "farming"
+        | "summoning"
+        | "weekly battle"
+        | "emperor"
+        | "grimoire"
+        | "compass"
+        | "tesseract"
+        | "research"
+        | "minehead"
+        | "sushi station";
+    }
+  | { name: "codex"; isQuickRef: boolean; isCards?: true }
+  | { name: "construction"; tab: "buildings" | "cogs" };
+
+/** Where the character is and what it could do next, by the game's own state
+ *  (ADR 0080). Points are on the Frame. */
+export type LiveWhereabouts = {
+  map: number;
+  /** As `openScreen` answers it. */
+  screen: OpenScreen | null;
+  /** False between two maps, and while the game holds the character still. */
+  isSettled: boolean;
+  /** Between two maps. */
+  isChangingMap: boolean;
+  /** False while the game's page has no focus: it drops every key then, until
+   *  a click gives it the focus (docs/game-input.md). */
+  takesKeys: boolean;
+  teleport: {
+    left: number;
+    /** Companion 30: 1 makes every teleport free, 1.5 needs one but keeps it. */
+    companion: number;
+    /** From one town to another is free. */
+    townsFree: boolean;
+    freeMaps: number[];
+    /** The character holds the relic that a teleport destroys, which kills it. */
+    isDeadly: boolean;
+  };
+  /** The Sushi Station's button in the World 7 town; null on another map. */
+  stationButton: {
+    /** Its middle; outside the Frame when the camera is elsewhere. */
+    at: Point;
+    /** Fully drawn. The game draws it only with the mouse near it. */
+    isGrown: boolean;
+    /** Only to be trusted once it is grown. */
+    isUnlocked: boolean;
+  } | null;
+  /** The farm in the World 6 town, which opens Farming; null on another map. */
+  farm: {
+    /** The middle of what takes the click; outside the Frame when the camera
+     *  is elsewhere. */
+    at: Point;
+    /** The character is on its way there, and Farming opens when it arrives. */
+    isHeading: boolean;
+  } | null;
+  /** The buttons of the Codex' Quick Ref tab that the game takes a click on,
+   *  by its own numbers; null while that tab is not drawn. */
+  quickRef: number[] | null;
+  /** AUTO, as the game has it. */
+  auto: "on" | "off" | null;
+  /** The middle of each button of the bottom bar, where the game draws it; null
+   *  for one that is not drawn. Something may still lie over it. */
+  bar: Record<BarButton, Point | null>;
+};
+
+export type BarButton =
+  | "attacks"
+  | "auto"
+  | "items"
+  | "codex"
+  | "map"
+  | "players";
+
+/** A button on a Frame, by the edges the game itself tests a click against. */
+export type Box = { left: number; right: number; top: number; bottom: number };
+
+export type UpgradeSkill = "grimoire" | "tesseract";
+
+/** The upgrade list of a class skill, by the game's own state (ADR 0080). */
+export type LiveUpgrades = {
+  isOpen: boolean;
+  /** The upgrade in the first of the eight rows, counted from 0. */
+  topRow: number;
+  levels: number[];
+  /** The highest level of each. */
+  most: number[];
+  /** The UPGRADE button of each row in view. */
+  rows: Box[];
+  /** Where a click on the scrollbar brings each upgrade into the first row. */
+  tops: Point[];
+};
+
+/** The Emperor of World 6, by the game's own state (ADR 0080). */
+export type LiveEmperor = {
+  /** In front of his castle, with his banner open or not; or in the fight. */
+  place: "castle" | "banner" | "fight" | "elsewhere";
+  /** The Showdown is one more. A kill adds one, RESET takes one off. */
+  kills: number;
+  /** Left now, the days saved up included. */
+  tries: number;
+  /** His health left, in the fight only; null when it is not told. */
+  hp: number | null;
+  /** In the map's own pixels. */
+  player: Point;
+};
+
+/** The Farming plots, by the game's own state (ADR 0080). */
+export type LiveFarming = {
+  /** The screen is open and takes clicks on the plots. */
+  isOpen: boolean;
+  /** What a click on a grown plot does: a tool of the bag may dig it up, and
+   *  over the crop info a second click locks it. */
+  clickDoes: "harvest" | "use a tool" | "lock";
+  /** From the bottom left on, nine to a row; empty ones are here too. */
+  plots: {
+    isMedal: boolean;
+    /** Grown, so a click harvests it. */
+    isRipe: boolean;
+    /** The overgrowth: 1, 2, 4 and so on. */
+    multiplier: number;
+    /** Grown since it was ripe; back to 0 at the harvest. */
+    extraGrowth: number;
+    /** In a Frame. */
+    point: Point;
+  }[];
+};
+
+/** A boss fight of worlds 1 to 5, by the game's own state (ADR 0080). */
+export type LiveBoss =
+  /** Not at a boss; or in the room of King Doot or the Emperor, which work in
+   *  another way. */
+  | { place: "none" | "other room" }
+  /** The panel at the boss's door is open; the button is ENTER. */
+  | { place: "door"; keys: number; cost: number; button: Box }
+  | {
+      place: "room";
+      keys: number;
+      /** What one more fight costs. */
+      cost: number;
+      hp: number;
+      isDead: boolean;
+      /** Repeat has come up and takes a click. */
+      canRepeat: boolean;
+      button: Box;
+    };
+
+export type LiveCompassNode = {
+  level: number;
+  /** The highest level. */
+  most: number;
+  isUnlocked: boolean;
+  /** Its middle; far outside the window when the map lies elsewhere. */
+  at: Point;
+};
+
+/** The Compass, by the game's own state (ADR 0080). */
+export type LiveCompass = {
+  isOpen: boolean;
+  /** A press or a drag on the map is under way. */
+  isHeld: boolean;
+  /** 1 is the closest. */
+  zoom: number;
+  /** The upgrade whose panel is open. */
+  selected: number | null;
+  nodes: LiveCompassNode[];
+  /** UPGRADE on the open panel; null without one, or when not known. */
+  upgradeButton: Box | null;
+};
+
+/** The traps and their panels, by the game's own state (ADR 0080). */
+export type LiveTraps = {
+  /** The drone's panel, the trap boxes with their times, or Eagle Eye. */
+  panel: "none" | "drone" | "boxes" | "eagle eye" | "other";
+  /** The critter chosen on the drone's panel, counted from 0. */
+  critter: number | null;
+  /** How many critters can be chosen. */
+  unlocked: number;
+  /** The character the drone's panel is on, counted from 0. */
+  character: number;
+  /** The kind of trap box, counted from 0, and the last the character in play
+   *  can turn to. */
+  page: number;
+  lastPage: number;
+  /** The times of this kind of box. */
+  seconds: number[];
+  /** Eagle Eye deletes: its button for all traps is then Trash All, at the
+   *  very place of Collect All. */
+  isDeleting: boolean;
+  /** For each character, how many traps it has. */
+  placed: number[];
+  /** Traps of all characters that can be collected. */
+  ready: number;
+  /** Those of the open panel. */
+  buttons: {
+    back?: Box;
+    next?: Box;
+    place?: Box;
+    delete?: Box;
+    /** Collect All or Trash All, see `isDeleting`. */
+    all?: Box;
+    critters: Box[];
+    timers: Box[];
+  };
+};
+
 export type Game = {
   /** Look once at the current Frame, no waiting. */
   look(target: Target, options?: LookOptions): Promise<Sighting[]>;
@@ -289,6 +510,30 @@ export type Game = {
    * does not end a Cycle (ADR 0016). Cheap: no Frame is taken.
    */
   sessionLocked(): Promise<boolean>;
+  /**
+   * Which screen the game says is open; null when that cannot be told, always
+   * so without the game's debug port: go by the picture then (ADR 0079). It
+   * says nothing of what is drawn already or lies over the screen, so look
+   * before you click on something there. No Frame is taken.
+   */
+  openScreen(): Promise<OpenScreen | null>;
+  /**
+   * Where the character is; null when that cannot be told, always so without
+   * the game's debug port (ADR 0080). No Frame is taken.
+   */
+  whereabouts(): Promise<LiveWhereabouts | null>;
+  /** The traps and their panels; null as `whereabouts`. */
+  traps(): Promise<LiveTraps | null>;
+  /** The Emperor; null as `whereabouts`, and while a map loads. */
+  emperor(): Promise<LiveEmperor | null>;
+  /** The Farming plots; null as `whereabouts`, or while a map loads. */
+  farming(): Promise<LiveFarming | null>;
+  /** The boss fight; null as `whereabouts`, or while a map loads. */
+  boss(): Promise<LiveBoss | null>;
+  /** The Compass and its upgrades; null as `whereabouts`. */
+  compass(): Promise<LiveCompass | null>;
+  /** The upgrade list of a class skill; null as `whereabouts`. */
+  upgrades(skill: UpgradeSkill): Promise<LiveUpgrades | null>;
 };
 
 /** Tells the single-Target form from the named multi-Target form. */

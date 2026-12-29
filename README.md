@@ -59,6 +59,21 @@ bun dev
 bun run start
 ```
 
+## Let the game say which screen is open (optional)
+
+The app can ask the game which screen is open instead of looking for images of
+it ([ADR 0079](docs/adr/0079-the-game-says-which-screen-is-open-when-its-debug-port-is-on.md)).
+In Steam, open the game's Properties, put this into Launch Options and start the
+game again:
+
+```text
+--remote-debugging-port=43917
+```
+
+**While the game runs with it, any program on the PC can control the game and
+its signed-in session.** The app itself only reads. To turn it off, clear the
+option and start the game again; the app then goes by the picture alone.
+
 ## Check
 
 All of these must be green before a PR opens:

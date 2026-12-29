@@ -51,6 +51,20 @@ internal sealed class GameWindow(GameProgram program)
   private const int ResizeWidth = 40;
   private const int ResizeHeight = 48;
 
+  /// <summary>The size every Frame, image and point is made for.</summary>
+  public const int FitWidth = 960;
+  public const int FitHeight = 572;
+
+  /// <summary>How long the window may take to leave the maximized state. A guess: the game can stall.</summary>
+  private static readonly TimeSpan RestoreLimit = TimeSpan.FromSeconds(5);
+  private const int RestorePollMs = 20;
+
+  /// <summary>
+  /// After a change of size, the time for the game to lay out its picture
+  /// anew, and for a window that takes its old size back to do so. A guess.
+  /// </summary>
+  private const int SettleMs = 300;
+
   private IntPtr _cached = IntPtr.Zero;
 
   public IntPtr Handle()
@@ -70,6 +84,49 @@ internal sealed class GameWindow(GameProgram program)
   {
     GetWindowThreadProcessId(hwnd, out var id);
     return (int)id;
+  }
+
+  /// <summary>
+  /// The window at the size the images and points are made for. A maximized
+  /// one is restored first, without activating it: it takes no other size.
+  /// Throws when the size does not hold, so nothing is seen or clicked at the
+  /// wrong place.
+  /// </summary>
+  public IntPtr Fitted(CancellationToken ct)
+  {
+    ct.ThrowIfCancellationRequested();
+    var hwnd = Handle();
+    if (IsIconic(hwnd))
+      throw new InvalidOperationException("The Game window is minimized. Restore it and try again");
+    if (IsFit(hwnd)) return hwnd;
+
+    if (IsZoomed(hwnd))
+    {
+      // Asked, not made to: a game that hangs would hold this call up with it.
+      ShowWindowAsync(hwnd, SwShowNoActivate);
+      var waited = Stopwatch.StartNew();
+      while (IsZoomed(hwnd) && waited.Elapsed < RestoreLimit) Pause(RestorePollMs, ct);
+    }
+    if (!IsZoomed(hwnd))
+    {
+      var (left, top, _, _) = Bounds(hwnd);
+      Move(hwnd, left, top, FitWidth, FitHeight);
+      Pause(SettleMs, ct);
+    }
+
+    if (IsFit(hwnd)) return hwnd;
+    var now = Bounds(hwnd);
+    throw new InvalidOperationException(
+      $"The Game window stays {(IsZoomed(hwnd) ? "maximized" : "at another size")} ({now.Width}x{now.Height}), "
+      + $"and the helper needs {FitWidth}x{FitHeight}. Take the game out of maximized or full-screen mode and try again");
+  }
+
+  private static bool IsFit(IntPtr hwnd) =>
+    !IsZoomed(hwnd) && Bounds(hwnd) is { Width: FitWidth, Height: FitHeight };
+
+  private static void Pause(int ms, CancellationToken ct)
+  {
+    if (ct.WaitHandle.WaitOne(ms)) ct.ThrowIfCancellationRequested();
   }
 
   /// <summary>
@@ -116,6 +173,7 @@ internal sealed class GameWindow(GameProgram program)
   #region P/Invoke
 
   private const uint WmClose = 0x0010;
+  private const int SwShowNoActivate = 4;
 
   [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
   private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? className, string title);
@@ -125,6 +183,12 @@ internal sealed class GameWindow(GameProgram program)
 
   [DllImport("user32.dll")]
   private static extern bool IsIconic(IntPtr hwnd);
+
+  [DllImport("user32.dll")]
+  private static extern bool IsZoomed(IntPtr hwnd);
+
+  [DllImport("user32.dll")]
+  private static extern bool ShowWindowAsync(IntPtr hwnd, int command);
 
   [DllImport("user32.dll", SetLastError = true)]
   private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);

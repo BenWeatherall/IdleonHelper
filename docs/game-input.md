@@ -42,11 +42,21 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 ## Clicks
 
 - **A click can show late.** Two clicks on AUTO did not show within half a second (seen live, #411). `keepAuto` in `scripts/game-nav/auto.ts` waits up to 2 s before it clicks again, and is the pattern for a toggle.
-- **Escape is a toggle too.** With no panel open it opens the game menu, which can show late (#526). `closePanels` in `game-nav/world-map.ts` waits up to 1.5 s for the menu, and sends another Escape only while the menu still shows. An Escape that is lost with a panel open is not noticed there; the Script has to read its own screen. The Research screen once stayed open on every Escape sent in 7 minutes (seen live, #550; why is **unknown**), and a click on its EXIT closed it: `clearingResearch` in `world7/research/research-screen.ts` does that after the Escape.
+- **Escape is a toggle too.** With no panel open it opens the game menu, which can show late (#526). `closePanels` in `game-nav/world-map.ts` waits up to 1.5 s for the menu, and sends another Escape only while the menu still shows. An Escape that is lost with a panel open is not noticed there; the Script has to read its own screen. The Research screen once stayed open on every Escape sent in 7 minutes (seen live, #550; why was not seen then; the lost focus below would explain it, a `guess`), and a click on its EXIT closed it: `clearingResearch` in `world7/research/research-screen.ts` does that after the Escape.
 - A single click should survive a stall where the game acts on the release, because press and release are at the same point (from the game code; 849 Cook clicks in one soak had no miss). A target that acts while the button is held can miss it.
 - **Fast repeated clicks can merge into fewer** (from the game code, not measured). Do not count clicks sent; read the count.
 - **Never click a picked character of the main menu again:** the second click presses Play (game code). `freeze/pick-character.ts` clicks a place only while its character's feet are on the Frame, which the picked one's are not, and goes back to the page when no panel came.
 - For `hover`, see its comment in `src/bun/game/game.ts`.
+
+## Keys are dropped without the focus
+
+The game's page drops **every key** while it has not the focus, as after the player used another window. A click gives it the focus. Seen live on 2026-12-28: three Escapes did nothing to the open Sushi Station with `document.hasFocus()` false; after one click on CODEX it was true, and the next Escape closed the Codex. None of the conditions in the game's own Escape code stood in the way.
+
+- Clicks and `hover` work without the focus.
+- With the debug port, `game.whereabouts()` says it: `takesKeys`. The trips of ADR 0080 plan with it.
+- **`closePanels` and `closeMenu` see to it** (`game-nav/give-keys.ts`): while the game takes no keys they click CODEX, which takes the place of any open screen, and then send the Escape. A click that did not land is sent again, 3 times at most. Seen live once, on 2026-12-28: `closePanels` closed the open Sushi Station with one click and one Escape, with `takesKeys` false before.
+- **Use them only where all is to be closed.** For a popup within a screen send the key alone, right after a click, as Alchemy and Collect Traps do.
+- **Without the debug port** it cannot be told, and the first key may still be lost. So may one of a long walk, when another window takes the focus meanwhile.
 
 ## What does not help
 
@@ -65,7 +75,7 @@ No fixed timing removes the losses, so a redo is needed with every one of them. 
 
 **For one drag, use `checkedDrag`** in `src/bun/scripts/_shared/checked-drag.ts`. Give it the drag, a read of the result, and a judge that says `landed`, `unchanged` or `other`. It reads until the drag landed or 1.5 s are over, and sends it again only on `unchanged`, 3 times at most. It returns the outcome and how often it sent; what to do on `unchanged` or `other` is the Script's to decide.
 
-- **The judge compares with a read from before the drag**, and names what only this drag can have changed. `general/cards/card-navigation.ts` (where a header lies) and `world6/farming/bean-trading-get-tickets.ts` (which inventory slots are empty) are the examples. Both were built on a fake Game and not yet checked in the live game (2026-12-23, #483).
+- **The judge compares with a read from before the drag**, and names what only this drag can have changed. `general/cards/card-navigation.ts` (where a header lies) and `world6/farming/bean-trading-get-tickets.ts` (which inventory slots are empty) are the examples. The first one was checked in the live game on 2026-12-25: it noticed a lost drag and sent it again. The second was built on a fake Game and not yet checked there (2026-12-23, #483).
 - **A drag that cannot change anything looks lost**, such as one on a list that is at its end. Do not make `unchanged` an error where that can happen.
 
 **For one click that brings about a state, use `reachState`** in `src/bun/scripts/_shared/reach-state.ts` ([ADR 0064](adr/0064-a-screen-is-read-before-and-after-each-click.md)): a tab, a switch, a panel, a button that turns into another one. Give it a read of the state, the state you want and the point. It clicks only on a state it can read, waits 3.5 s for the change, and clicks again only while the state still reads as before, 3 times at most. It answers `there`, `unchanged` or `unknown` (it cannot be told); on the last two the caller stops and names the step. **A state that can pass before the first look needs a second sign**: a Building that is Full a second after it went into its Build slot shows BUILD again, as before the click, so the `buildings` mode reads the Build slot too (#599).
@@ -83,7 +93,7 @@ Some Scripts have their own loop, because their read does more than check the dr
 
 Drags whose result is not checked today:
 
-- the first drag of the Compass Scripts, and the second one of `centerNode` in `class-specific/compass/compass-utils.ts`
+- the first drag of the Compass Scripts, and the second one of `centerNode` in `class-specific/compass/compass-utils.ts`. Only when the game cannot be asked: `buy-by-data.ts` reads each of its drags back
 - `world6/farming/bean-trading-trade-crops.ts`, which only waits for the trade dialog and stops when it does not come
 
 ## A frozen game is something else

@@ -307,6 +307,56 @@ export const recordGame = (
       return locked;
     },
 
+    // No Frame either: the game's page answers it.
+    openScreen: async () => {
+      const screen = await inner.openScreen();
+      steps[steps.length - 1]!.looks.push({ op: "openScreen", screen });
+      save();
+      return screen;
+    },
+    whereabouts: async () => {
+      const at = await inner.whereabouts();
+      steps[steps.length - 1]!.looks.push({ op: "whereabouts", at });
+      save();
+      return at;
+    },
+    traps: async () => {
+      const traps = await inner.traps();
+      steps[steps.length - 1]!.looks.push({ op: "traps", traps });
+      save();
+      return traps;
+    },
+    emperor: async () => {
+      const emperor = await inner.emperor();
+      steps[steps.length - 1]!.looks.push({ op: "emperor", emperor });
+      save();
+      return emperor;
+    },
+    farming: async () => {
+      const farming = await inner.farming();
+      steps[steps.length - 1]!.looks.push({ op: "farming", farming });
+      save();
+      return farming;
+    },
+    boss: async () => {
+      const boss = await inner.boss();
+      steps[steps.length - 1]!.looks.push({ op: "boss", boss });
+      save();
+      return boss;
+    },
+    compass: async () => {
+      const compass = await inner.compass();
+      steps[steps.length - 1]!.looks.push({ op: "compass", compass });
+      save();
+      return compass;
+    },
+    upgrades: async (skill) => {
+      const upgrades = await inner.upgrades(skill);
+      steps[steps.length - 1]!.looks.push({ op: "upgrades", skill, upgrades });
+      save();
+      return upgrades;
+    },
+
     click: (point, options) =>
       sent(withOptions({ op: "click", point }, options), () =>
         inner.click(point, options)

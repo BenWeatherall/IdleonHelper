@@ -39,7 +39,19 @@ describe("weekly battle", () => {
 
     await run(fake.game, [1]);
 
-    expect(fake.ops().filter((op) => op !== "look")).toEqual([]);
+    expect(fake.ops()).toEqual(["openScreen", "look"]);
+  });
+
+  test("on another screen, sends no input", async () => {
+    const fake = createFakeGame(() => [{ x: 1, y: 1 }]);
+    const game = {
+      ...fake.game,
+      openScreen: async () => ({ name: "items" }) as const,
+    };
+
+    await expect(run(game, [1])).rejects.toThrow("is not open");
+
+    expect(fake.ops()).toEqual([]);
   });
 
   test("restarts first when the restart button shows", async () => {

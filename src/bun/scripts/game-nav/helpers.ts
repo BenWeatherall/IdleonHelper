@@ -1,5 +1,6 @@
 import type { Game, Hsv, Matcher, Target } from "../../game/game";
 import { logger } from "../../utils/logger";
+import { openByData, type Panel } from "./open-by-data";
 
 /** Opens a screen; true once it is open. */
 export type Navigate = (game: Game) => Promise<boolean>;
@@ -53,6 +54,29 @@ const navigate = async (
 
   logger.error(
     `Failed to navigate to ${screenName} - ${confirmation.image} not visible after clicking`
+  );
+  return false;
+};
+
+/**
+ * Opens a panel as the game's data leads (ADR 0080), and by the images when it
+ * cannot. The images keep the last word: a panel the game has open is waited
+ * for and never clicked again, as a second click on its button would close it.
+ */
+export const openPanel = async (
+  panel: Panel,
+  confirmationImage: string,
+  game: Game,
+  byImages: Navigate
+): Promise<boolean> => {
+  if ((await openByData(game, panel)) !== "there") {
+    return byImages(game);
+  }
+  if ((await game.waitFor({ image: confirmationImage })).length > 0) {
+    return true;
+  }
+  logger.error(
+    `The game has ${panel} open, but ${confirmationImage} is not in view`
   );
   return false;
 };

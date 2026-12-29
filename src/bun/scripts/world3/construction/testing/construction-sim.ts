@@ -10,12 +10,13 @@ import {
 } from "../../../../../shared/construction/buildings";
 import type { RawJson } from "../../../../../types/raw-json";
 import type {
+  OpenScreen,
   Point,
   ReadSlotsRequest,
   ReadTextRequest,
   SlotRead,
 } from "../../../../game/game";
-import { createFakeGame } from "../../../_shared/testing/fake-game";
+import { BAR, createFakeGame } from "../../../_shared/testing/fake-game";
 import type { ModeDeps } from "../way-in";
 
 export type Tower = {
@@ -62,6 +63,12 @@ export type SimOptions = {
   bars?: boolean;
   /** Whether the game loses this click; `nth` counts those of that name. */
   loses?: (click: string, nth: number) => boolean;
+  /** The game says which screen is open, as with its debug port (ADR 0079). */
+  saysScreen?: boolean;
+  /** False when the game takes no click on Construction in Quick Ref. */
+  quickRefTakes?: boolean;
+  /** Another screen that is open at first; CODEX takes its place. */
+  over?: OpenScreen;
   /** Called before a click counts, by its name. */
   onClick?: (click: string, sim: SimState) => void;
   /** Reads that something covers. */
@@ -295,6 +302,7 @@ export const createConstructionSim = (options: SimOptions) => {
         return;
       case "codex":
         if (!state.attacksOpen) {
+          over = null;
           state.at = state.at === "codex" ? "world" : "codex";
           state.isQuickRef = false;
         }
@@ -510,9 +518,54 @@ export const createConstructionSim = (options: SimOptions) => {
       };
     }
   );
+  let over = options.over ?? null;
+  const openScreen = async (): Promise<OpenScreen | null> => {
+    if (!options.saysScreen) {
+      return null;
+    }
+    if (over !== null) {
+      return over;
+    }
+    switch (state.at) {
+      case "construction":
+        return { name: "construction", tab: state.tab };
+      case "codex":
+        return { name: "codex", isQuickRef: state.isQuickRef };
+      default:
+        return { name: "none" };
+    }
+  };
   const deps: ModeDeps = {
     game: {
       ...fake.game,
+      openScreen,
+      whereabouts: async () =>
+        options.saysScreen
+          ? {
+              map: 100,
+              screen: await openScreen(),
+              isSettled: true,
+              isChangingMap: false,
+              takesKeys: false,
+              teleport: {
+                left: 0,
+                companion: 0,
+                townsFree: false,
+                freeMaps: [],
+                isDeadly: true,
+              },
+              stationButton: null,
+              farm: null,
+              auto: "on",
+              bar: BAR,
+              quickRef:
+                state.at === "codex" && state.isQuickRef
+                  ? options.quickRefTakes === false
+                    ? [0]
+                    : [0, 8]
+                  : null,
+            }
+          : null,
       click: async (point) => {
         const click = nameOf(point);
         options.onClick?.(click, state);
@@ -547,6 +600,7 @@ export const createConstructionSim = (options: SimOptions) => {
     closePanels: async () => {
       state.clicks.push("close panels");
       state.at = "world";
+      over = null;
     },
   };
   return { deps, state, logs };

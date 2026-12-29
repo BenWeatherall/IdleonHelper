@@ -48,6 +48,7 @@ describe("cloudsave", () => {
 
     expect(ok).toBe(true);
     expect(fake.ops()).toEqual([
+      "whereabouts",
       "look", // Players already open
       "clickWhenSeen", // page_back
       "look", // currently_playing, page 1
@@ -59,16 +60,16 @@ describe("cloudsave", () => {
       "click", // feet of slot 3
       "click", // play
     ]);
-    expect(fake.calls[1]).toMatchObject({
+    expect(fake.calls[2]).toMatchObject({
       target: { image: "ui/players/page_back", matcher: WHITE },
     });
-    expect(fake.calls[3]).toMatchObject({
+    expect(fake.calls[4]).toMatchObject({
       target: { image: "ui/players/page_next", matcher: WHITE },
     });
-    expect(fake.calls[6]).toMatchObject({
+    expect(fake.calls[7]).toMatchObject({
       targets: { target: { image: "main-menu/play", matcher: PLAY } },
     });
-    expect(fake.calls.slice(7)).toEqual([
+    expect(fake.calls.slice(8)).toEqual([
       { op: "click", point: { x: 918, y: 538 }, options: undefined },
       { op: "click", point: { x: 320, y: 459 }, options: undefined },
       { op: "click", point: { x: 910, y: 423 }, options: undefined },
@@ -107,6 +108,7 @@ describe("cloudsave", () => {
       });
       const click = (point: object) => ({ op: "click", point });
       expect(fake.calls).toEqual([
+        { op: "whereabouts" },
         look({ confirmation: leave, button: { image: "ui/players" } }),
         clickWhenSeen({ image: "ui/players/page_back", matcher: WHITE }),
         look({ target: playing }),
@@ -135,6 +137,7 @@ describe("cloudsave", () => {
 
     expect(ok).toBe(false);
     expect(fake.ops()).toEqual([
+      "whereabouts",
       "look",
       "clickWhenSeen",
       "look",

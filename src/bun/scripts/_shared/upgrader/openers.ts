@@ -1,5 +1,7 @@
 import type { Game } from "../../../game/game";
+import type { OpenScreen } from "../../../game/game";
 import { logger } from "../../../utils/logger";
+import { waitUntilOpen } from "../../game-nav/ask-screen";
 import { navigation } from "../../game-nav/index";
 import { UPGRADER_UI_MATCHER } from "./upgrader-constants";
 
@@ -11,7 +13,8 @@ export const attackSkillOpener = (
   attackIcon: string,
   headerImage: string,
   skillName: string,
-  logPrefix: string
+  logPrefix: string,
+  screen?: OpenScreen["name"]
 ): EnsureOpen => {
   return async (game) => {
     const opened = await navigation.findAttackSkill(
@@ -21,6 +24,10 @@ export const attackSkillOpener = (
     );
     if (!opened) {
       logger.log(`${logPrefix} - ${skillName} skill not found - aborting`);
+      return false;
+    }
+    if (screen !== undefined && (await waitUntilOpen(game, screen)) === false) {
+      logger.log(`${logPrefix} - the game did not open ${screen} - aborting`);
       return false;
     }
     const headerVisible = await game.waitFor({

@@ -10,6 +10,7 @@ import {
   INVENTORY_CENTER,
   TICKET_DROP_TARGET,
 } from "./farming-constants";
+import { openFarming } from "./open-farming";
 
 const MAP_PATH = "ui/map";
 const WORLD6_PATH = "ui/map/world-6";
@@ -128,7 +129,8 @@ const dropTicket = async (
   return true;
 };
 
-const teleportToTown = async (game: Game): Promise<boolean> => {
+/** By the images: to the World 6 town, and into Farming. */
+const goByImages = async (game: Game): Promise<boolean> => {
   logger.log("bean-trading-trade-crops - teleporting to town");
   const mapClicked = await game.clickWhenSeen({ image: MAP_PATH });
   if (mapClicked === null) {
@@ -145,18 +147,6 @@ const teleportToTown = async (game: Game): Promise<boolean> => {
     return false;
   }
 
-  return true;
-};
-
-const collectCrop = async (
-  plotIndex: number,
-  game: Game,
-  token: CancellationToken
-): Promise<boolean> => {
-  logger.log(
-    `bean-trading-trade-crops - collecting crop plot ${plotIndex + 1}/36`
-  );
-
   const stationClicked = await game.clickWhenSeen({
     image: `${TOWN_PATH}/farming_station`,
   });
@@ -172,6 +162,31 @@ const collectCrop = async (
     logger.log("bean-trading-trade-crops - farming station did not open");
     return false;
   }
+  return true;
+};
+
+/** Asks the game for the way; the images go it when the game cannot tell. */
+const goToFarm = async (
+  game: Game,
+  token: CancellationToken
+): Promise<boolean> => {
+  if ((await game.whereabouts()) === null) {
+    return goByImages(game);
+  }
+  const opened = await openFarming(game, token, (level, msg) =>
+    logger[level](`bean-trading-trade-crops - ${msg}`)
+  );
+  return opened === "open";
+};
+
+const collectCrop = async (
+  plotIndex: number,
+  game: Game,
+  token: CancellationToken
+): Promise<void> => {
+  logger.log(
+    `bean-trading-trade-crops - collecting crop plot ${plotIndex + 1}/36`
+  );
 
   await delay(800, token);
 
@@ -183,18 +198,22 @@ const collectCrop = async (
   };
 
   await game.click(cropPosition);
-  return true;
 };
 
 export default defineScript({
   id: "world6.farming.beanTradingTradeCrops",
   name: "Bean Trading - Trade Crops",
   run: async ({ token, game }) => {
+    if ((await game.whereabouts())?.teleport.isDeadly) {
+      throw new Error(
+        "No teleport: the character carries a relic that a teleport destroys, which kills the character"
+      );
+    }
+
     // Verify at least one ticket exists in inventory
     const itemsOpened = await navigation.ui.toItems(game);
     if (!itemsOpened) {
-      logger.log("bean-trading-trade-crops - failed to open inventory");
-      return;
+      throw new Error("The Items screen did not open");
     }
 
     await scrollToFirstPage(game);
@@ -214,31 +233,27 @@ export default defineScript({
 
       // Collect crop (iterations 2-37)
       if (i > 1) {
-        const townOk = await teleportToTown(game);
-        if (!townOk) {
-          return;
+        if (!(await goToFarm(game, token))) {
+          throw new Error("Farming did not open");
         }
 
-        const cropOk = await collectCrop(i - 2, game, token);
-        if (!cropOk) {
-          return;
-        }
+        await collectCrop(i - 2, game, token);
       }
 
       // Teleport to trader and trade
       const traderOk = await teleportToTrader(game);
       if (!traderOk) {
-        return;
+        throw new Error("The trader map was not reached");
       }
 
       const walkOk = await walkToTrader(game);
       if (!walkOk) {
-        return;
+        throw new Error("The trader is not in view");
       }
 
       const dropOk = await dropTicket(token, game);
       if (!dropOk) {
-        return;
+        throw new Error("The ticket was not traded");
       }
     }
 

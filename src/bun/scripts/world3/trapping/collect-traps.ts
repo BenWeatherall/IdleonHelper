@@ -3,30 +3,11 @@ import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { always, defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
-import { pressKey } from "../../keys";
+import { closeMenu, pressKey } from "../../keys";
+import { parseTimerToMs } from "./timer";
+import { collectAll } from "./trap-panel";
 
 const TIMER_HEADROOM_MS = 3000;
-
-const parseTimerToMs = (timer: string): number => {
-  const match = timer.match(/^(\d+)([mhd])$/);
-  if (!match) {
-    throw new Error(`Invalid timer format: ${timer}`);
-  }
-
-  const value = Number.parseInt(match[1]!, 10);
-  const unit = match[2]!;
-
-  switch (unit) {
-    case "m":
-      return value * 60 * 1000;
-    case "h":
-      return value * 60 * 60 * 1000;
-    case "d":
-      return value * 24 * 60 * 60 * 1000;
-    default:
-      throw new Error(`Unknown timer unit: ${unit}`);
-  }
-};
 
 const intervalFromTimer = (timer: string): number =>
   parseTimerToMs(timer) + TIMER_HEADROOM_MS;
@@ -56,6 +37,15 @@ export default defineScript<[string]>({
       }
 
       await delay(500, token);
+
+      if ((await game.traps()) !== null) {
+        const collected = await collectAll({ game, token });
+        logger.log(
+          collected ? "Collected" : "No trap is full yet: nothing to collect"
+        );
+        await closeMenu(game, token);
+        return;
+      }
 
       logger.log("Looking for Collect All button...");
       const collected = await game.clickWhenSeen({

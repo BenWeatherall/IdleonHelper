@@ -13,6 +13,7 @@ import {
   CARD_CATEGORY_BOTTOM,
   CARD_CATEGORY_TOP,
 } from "./card-categories";
+import { CARD_LIST } from "./card-screen";
 
 /** The list is held this far above the middle of a category's header. */
 const GRAB_ABOVE_HEADER = 7;
@@ -23,6 +24,7 @@ const STILL_PX = 2;
 
 const categoryTarget = (index: number): Target => ({
   image: CARD_CATEGORIES[index]!.categoryImage,
+  region: CARD_LIST,
 });
 
 /** Every category, keyed by its index, for one look at the whole list. */

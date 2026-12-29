@@ -11,7 +11,10 @@ export default defineScript({
   run: async ({ token, game }) => {
     token.throwIfCancelled();
     logger.log("Store items script: navigating to Storage...");
-    await navigation.quickRef.toStorage(game);
+    if (!(await navigation.quickRef.toStorage(game))) {
+      throw new Error("Storage did not open");
+    }
+    const failed: string[] = [];
 
     // Check if deposit_all.png is visible (quick check with 100ms timeout)
     token.throwIfCancelled();
@@ -23,7 +26,7 @@ export default defineScript({
       const clicked =
         (await game.clickWhenSeen({ image: DEPOSIT_ALL })) !== null;
       if (!clicked) {
-        logger.log("Failed to click deposit_all button");
+        failed.push("deposit all");
       }
     } else {
       logger.log(
@@ -38,10 +41,10 @@ export default defineScript({
         const depositAllClicked =
           (await game.clickWhenSeen({ image: DEPOSIT_ALL })) !== null;
         if (!depositAllClicked) {
-          logger.log("Failed to click deposit_all button after opening info");
+          failed.push("deposit all");
         }
       } else {
-        logger.log("Failed to click info.png");
+        failed.push("deposit all");
       }
     }
 
@@ -53,7 +56,7 @@ export default defineScript({
         image: "ui/codex/quik-ref/storage/deposit_cash",
       })) !== null;
     if (!depositCashClicked) {
-      logger.log("Failed to click deposit_cash button");
+      failed.push("deposit cash");
     }
 
     // Click deposit_cash_max.png
@@ -64,7 +67,7 @@ export default defineScript({
         image: "ui/codex/quik-ref/storage/deposit_cash_max",
       })) !== null;
     if (!depositCashMaxClicked) {
-      logger.log("Failed to click deposit_cash_max button");
+      failed.push("the most cash");
     }
 
     // Click ui/items.png
@@ -74,6 +77,10 @@ export default defineScript({
       (await game.clickWhenSeen({ image: "ui/items" })) !== null;
     if (!itemsClicked) {
       logger.log("Failed to click ui/items button");
+    }
+
+    if (failed.length > 0) {
+      throw new Error(`Not stored, button not found: ${failed.join(", ")}`);
     }
   },
 });

@@ -1,0 +1,103 @@
+# Cards
+
+How many of each card the account has, and what the cards do for drop rate.
+
+Sources:
+
+- **N.js**: the installed Steam game's `resources/app.asar` (dated 2026-12-20), `distBuild/static/game/N.js`, read on 2026-12-25.
+- **Live game**: the Cards screen and the player's stats of the owner's character, read on 2026-12-25.
+- **Local save**: the card counts of the owner's account in the game's Local save, read on 2026-12-25.
+
+| Key                     | Type / unit             | Meaning                                                                                                                                            | How we know                              | Confidence | Checked    |
+| ----------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------- | ---------- |
+| `Cards0[<monster>]`     | number, cards           | How many of the card were collected, by the game's monster id (`Boss6A` is Emperor). 0 is not collected. [Card level](#card-level) follows from it | N.js, `CardLv`; blank in the Sample Save | game code  | 2026-12-25 |
+| `OptLacc[155]`, `[603]` | string, ids with commas | Cards that are at least level 6, and at least level 7                                                                                              | N.js, `CardLv` (`OptionsListAccount`)    | game code  | 2026-12-25 |
+| `GemItemsPurchased[63]` | int                     | Card slots bought. An account can equip 4 cards and this many more. That it stops at 8 is `inferred` from the 8 places on the screen               | N.js, the Cards screen                   | game code  | 2026-12-25 |
+| `Rift[0]`               | int                     | From 45 on cards have a level 6                                                                                                                    | N.js, `5starCards`                       | game code  | 2026-12-25 |
+| `Spelunk[0][2]`         | int                     | From 1 on cards have one more level                                                                                                                | N.js, `6starCards`                       | game code  | 2026-12-25 |
+
+| `Spelunk[18][21]` | int | Level of the Legend talent "Flopping a Full House": every equipped card gives 15% more a level | N.js, `LegendPTS_bonus`, `CardBonusS`; level 5 gives 1.75x in the live game | verified | 2026-12-25 |
+
+## Card level
+
+A card has level 1 from the first one, and level `s + 2` once its count is over `base * (s + 1 + floor(s / 3) + 16 * floor(s / 4) + 100 * floor(s / 5))^2`, for `s` from 0. `base` is the third field of the card's row in `CardStuff`. `s` stops at 3, one later with `Rift[0]` at 45, and one later with `Spelunk[0][2]`. `Boss3B` uses `1.5 * (s + 1 + floor(s / 3))^2`.
+
+An equipped card gives its bonus times its level, times `1 + 0.15 * Spelunk[18][21]`. The Lab chips `card1` and `card2` double the first and the eighth slot. Checked in the live game: Emperor 5, Mister Brightside 5 and Minichief Spirit 2 are 106%, times 1.75 is 185.5%, and the Cards screen shows +185%.
+
+A card set's level is the average level of all its cards, rounded down.
+
+## Drop rate
+
+Bonuses that work only while equipped, a level (N.js, `CardStuff` and `CardSets`):
+
+| Card or set                               | Bonus                    |
+| ----------------------------------------- | ------------------------ |
+| Emperor                                   | +12%                     |
+| Minichief Spirit                          | +8%                      |
+| Mister Brightside, King Doot              | +6%                      |
+| Crystal Carrot                            | +5%                      |
+| Bop Box                                   | +3.5%                    |
+| Giftmas Blobulyte, Mr Blueberry           | +3%                      |
+| Mimic                                     | +2%                      |
+| Coralcave Guardian, Mantaray, Ancientfish | +1% multi                |
+| Events set                                | +7%                      |
+| Bosses & Nightmares set                   | +6%, also damage and EXP |
+
+The plain ones are added to the other drop rate bonuses; the three multi cards add up and then multiply the total. So 1% multi is worth more than a plain x% once the added part, `1 + sum / 100`, is over `x`.
+
+### The added part, measured
+
+`shown = rest * (part + cards' added / 100) * (1 + cards' multi / 100)` (N.js, `TotalStats("Drop_Rarity")`). `general.cardPresets.measureDropRate` reads two presets and solves it ([ADR 0076](../adr/0076-the-added-part-of-drop-rate-is-measured-with-two-presets.md)). The owner's character on 2026-12-25:
+
+| Preset          | Cards' added | Cards' multi | Drop rate |
+| --------------- | ------------ | ------------ | --------- |
+| 4, damage cards | 0            | 0            | 357.43x   |
+| 3               | +185%        | +1.7%        | 371.76x   |
+
+The part is 83.5, and 81.4 to 85.8 with the rounding. So 1% multi is worth about 84% added there, and Mantaray at level 1 beats Mimic, which gives 14% at level 7, by six times.
+
+With the owner's preset 5, "Drop Rate" (+329%, +1.7% multi), 378.04x was foretold and 378.05x is shown.
+
+The stats show two decimals up to 999x and whole numbers above. The Cards screen rounds down, to 0.1 under 100%.
+
+## Multikill, AFK gains and damage
+
+From N.js (`OverkillStuffs`, `MultiKillTOTAL`, `AFKgainrates`, `DamageDealed`), on the owner's character at Emperor's Castle Doorstep on 2026-12-25:
+
+| Preset  | Cards                                         | Multikill | Tier | Damage | AFK gains |
+| ------- | --------------------------------------------- | --------- | ---- | ------ | --------- |
+| 3 and 5 | none of these                                 | 41771%    | 38   | 2.95M  | 1241%     |
+| 4       | +284% Total Damage, +71.7% Total Damage Multi | 42845%    | 39   | 6.25M  | 1241%     |
+| 1       | +138% Multikill per tier, +56.8% Fighting AFK | 47024%    | 38   | 2.96M  | 1301%     |
+
+- `multikill = floor(base + tier * (per tier + cards))`: 959% and 1074% there. 41771 + 38 x 138.25 = 47024, as shown.
+- Tier `n` starts at the monster's HP times `2^n`, and `5^n` from map 300 on, where multikill is also squeezed. The most tiers are `49 + OptLacc[670]`.
+- Total Damage Multi is a factor of its own. Total Damage is added to others, with a part of 12.2 there; the AFK gains' part is 11.8.
+- Multikill multiplies only the monster's first drop that is no coin, no card and needs no quest, and drop rate multiplies all of them.
+
+The scores that follow are in [ADR 0077](../adr/0077-farming-is-scored-by-what-a-kill-pays-not-by-one-stat.md).
+
+## Bosses
+
+From N.js, not tried in the live game unless it says so:
+
+- `OptLacc[369]`: Emperor kills. Its HP is `135e12 * 1.52^kills`. The banner calls `kills + 1` the "Showdown". RESET on the banner takes one kill off, not all: the first click asks "Click again to lower current Showdown by one", the second does it. Seen live on 2026-12-25 (89 to 88).
+- `OptLacc[370]`: Emperor tries, stored as `1 - tries`; entering a fight adds 1. A day takes off `1 + OptLacc[382]`, but not below minus the most tries, which is `5 + 6 * OptLacc[382]`, and 5 more with Emporium bonus 39.
+- A kill rolls the drop table `Boss6` three times. Only drop rate multiplies it.
+- The bar on top of the fight shows his HP as `2.03ê29/3.86ê29`. Seen live on 2026-12-25: it reads `0/3.86ê29` from the kill until the map is left, about 10 seconds later that time. Showdown 86 had 3.86e29 HP, as the formula says.
+- Critical damage in a hit is at most 5 times. Damage itself is multiplied by `max(1, critical damage / 5)`.
+- World 1 to 5 bosses cost 1, 5 or 30 to 70 keys by difficulty and have at most 2 billion HP.
+
+The scores that follow are in [ADR 0078](../adr/0078-the-emperor-is-scored-by-loot-per-try-and-time-per-round.md).
+
+## How the app picks cards
+
+`src/shared/cards/catalogue-rows.ts` holds the game's whole card table. `bun scripts/build-card-catalogue.ts <game folder>` writes it again after a game update, with the pictures of new cards.
+
+`pickCards` fills a preset with the best owned cards for one stat (`CARD_GOALS`), then with the preset's fixed cards. What it does not know:
+
+- **The added part of drop rate** without cards, until it is measured. 15 is used, a `guess`. It only decides between the multi cards and the plain ones.
+- **Whether the Lab chips are in use.** The two best cards go in the first and the eighth slot, which is right with and without them.
+- **Card drop chance is no goal**: with one of the Vault's upgrades every owned card gives it without being equipped (N.js, `CardBonusS`).
+
+The fixed cards of preset 5 are the owner's best of 2026-12-25, for when there is no Save with cards. Coralcave Guardian, Ancientfish and King Doot were not collected then.

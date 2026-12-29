@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
+import type { CardGoalId } from "@/shared/cards/pick-cards";
 import {
   CONSTRUCTION_DEFAULTS,
   settingsOf,
@@ -17,7 +18,11 @@ import type { TesseractCategory, TesseractRphRates } from "@/types/tesseract";
 type CandyPrefs = { duration: string };
 type BossFarmerPrefs = { iterations: string };
 type W6EmperorPrefs = { presetSlot: number | null; skipReset: boolean };
-type CardsPrefs = { slot: string };
+type CardsPrefs = {
+  slot: string;
+  /** What a preset slot is filled for; a slot that is not here has its own. */
+  goals?: Record<string, CardGoalId | "fixed">;
+};
 type AlchemyPrefs = { selections: Selections; intervalMinutes: number };
 type PrismaticPrefs = { showDone: boolean };
 type TrappingPlacePrefs = { critter: string; trap: string; timer: string };

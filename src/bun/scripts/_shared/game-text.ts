@@ -34,6 +34,24 @@ const NUMBER_GLYPHS: TextGlyph[] = [
   ...named("title", { lower_e: "e", period: ".", percent: "%", slash: "/" }),
 ];
 
+const BONUS_GLYPHS: TextGlyph[] = [
+  ...TITLE_GLYPHS,
+  ...named("title", { plus: "+", period: ".", percent: "%" }),
+];
+
+// Fonts 33 and 244, white and purple. Their "#" and "[" are drawn as an "x".
+const STAT_GLYPHS: TextGlyph[] = [
+  ...each("stat", "digit", DIGITS),
+  ...named("stat", { period: ".", times: "x", percent: "%" }),
+];
+
+// Font 475, of the damage numbers over 1e18, without their icon.
+const TINY_GLYPHS: TextGlyph[] = [
+  ...each("tiny", "digit", DIGITS),
+  ...each("tiny", "upper", "BEKMQT"),
+  ...named("tiny", { period: "." }),
+];
+
 const SMALL_GLYPHS: TextGlyph[] = [
   ...each("small", "digit", DIGITS),
   ...named("small", {
@@ -99,11 +117,45 @@ export const titleText = (
   accept: EXACT,
 });
 
+/** A "+185% Total Drop Rate" of the font of titles, without its spaces;
+ *  `region` starts on the top row of its digits. */
+export const bonusText = (region: Omit<Rect, "height">): ReadTextRequest => ({
+  ...titleText(region),
+  glyphs: BONUS_GLYPHS,
+});
+
+/** A "357.43x" of the player's stats or a "42845%" of the AFK info (fonts 33
+ *  and 244); letters read as "?". `region` starts on the top row of its digits. */
+export const statText = (region: Omit<Rect, "height">): ReadTextRequest => ({
+  region: { ...region, height: 10 },
+  glyphs: STAT_GLYPHS,
+  fillV: FILL_V,
+  accept: EXACT,
+});
+
+/** A "6.25M" in the small blue font of damage over 1e18; its icon reads as "?".
+ *  `region` starts on the top row of its digits. */
+export const damageText = (region: Omit<Rect, "height">): ReadTextRequest => ({
+  region: { ...region, height: 9 },
+  glyphs: TINY_GLYPHS,
+  fillV: FILL_V,
+  accept: EXACT,
+});
+
 /** A "15.9Q/HR" or "1.12M%" of the font of titles; `region` starts on the top
  *  row of its digits. */
 export const numberText = (region: Omit<Rect, "height">): ReadTextRequest => ({
   region: { ...region, height: 10 },
   glyphs: NUMBER_GLYPHS,
+  fillV: FILL_V,
+  accept: EXACT,
+});
+
+/** The "0/893B" on a boss's HP bar (font 80). Over the bright part of the bar
+ *  it does not read; `region` starts on the row above the digits. */
+export const bossHpText = (region: Omit<Rect, "height">): ReadTextRequest => ({
+  region: { ...region, height: 10 },
+  glyphs: [...COG_GLYPHS, ...named("cog", { slash: "/" })],
   fillV: FILL_V,
   accept: EXACT,
 });

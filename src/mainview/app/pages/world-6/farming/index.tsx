@@ -39,7 +39,7 @@ const Farming = () => {
     <>
       <PageHead path="world-6 / farming" title="farming" />
       <Block
-        note="only harvests plots that reached the selected overgrowth multiplier. set to >=0x to collect everything."
+        note="goes to farming by itself first, from any map; that can use one teleport. only harvests plots that reached the selected overgrowth multiplier. set to >=0x to collect everything. it waits while a tool is chosen in the compost bag or the crop info is open."
         tag="script"
         title="farming.collect-crops"
       >

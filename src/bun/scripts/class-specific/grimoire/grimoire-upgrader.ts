@@ -19,12 +19,17 @@ export default defineScript<[UpgraderStep[], boolean]>({
           "ui/attacks/attack_grimoire",
           "class-specific/grimoire_header",
           "Grimoire",
-          LOG_PREFIX
+          LOG_PREFIX,
+          "grimoire"
         ),
         totalRows: GRIMOIRE_UPGRADE_DEFS.length,
         geometry: { scrollbarX: 815 },
         upgradeNameOf: (i) => GRIMOIRE_UPGRADE_DEFS[i]?.name ?? "?",
         logPrefix: LOG_PREFIX,
+        live: {
+          skill: "grimoire",
+          image: { image: "class-specific/grimoire_upgrade" },
+        },
       },
       dryRun,
       game,

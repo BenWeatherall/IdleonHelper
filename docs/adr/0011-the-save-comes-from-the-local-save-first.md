@@ -11,7 +11,7 @@ The game keeps its own copy of the account on the PC it runs on: `mySave`, Haxe-
 - **Stay on the cloud save only (ADR 0007 as it was).** Rejected. It needs Google sign-in for any Save at all and lags the game by up to 4 min.
 - **Replace Firebase and Google sign-in with the Local save.** Rejected. Companions exist only on Firebase and in the game's memory, so the alchemy, research-grid and Sushi Station parsers would give wrong bonuses, and the app would work only on the PC where this account last played.
 - **Port the ~650 key mappings by hand.** Rejected. No outside code runs, but the mapping goes out of date silently on every game update, where the game's own builder follows it or fails loudly.
-- **Reuse the game's sign-in token from its IndexedDB, or read the running game's memory.** Rejected. The first uses another app's credential; the second needs changed Steam launch options and drives the game.
+- **Reuse the game's sign-in token from its IndexedDB, or read the running game's memory.** Rejected. The first uses another app's credential; the second needs changed Steam launch options and drives the game. (Amended by ADR 0079 for which screen is open: that is read there, when the player set the option, and drives nothing. The Save still comes from here.)
 
 ## Consequences
 

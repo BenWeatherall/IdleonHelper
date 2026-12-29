@@ -20,6 +20,7 @@ import type {
   DragOptions,
   KeyOptions,
   Matcher,
+  OpenScreen,
   Point,
   ReadSlotsRequest,
   ReadTextRequest,
@@ -29,6 +30,14 @@ import type {
   Target,
   Targets,
   TextRead,
+  LiveBoss,
+  LiveFarming,
+  LiveCompass,
+  LiveEmperor,
+  LiveTraps,
+  LiveUpgrades,
+  UpgradeSkill,
+  LiveWhereabouts,
 } from "./game";
 
 export const RECORDING_VERSION = 1;
@@ -45,6 +54,10 @@ export const RECORDING_MANIFEST = "recording.json";
  *
  * `sessionLocked` records the answer of the Game's session check (#243); a
  * step that recorded none answers unlocked in replay (older Recordings).
+ * `openScreen` records which screen the game said is open (ADR 0079); a step
+ * that recorded none answers null, "cannot tell". `whereabouts` is the same for
+ * where the character is, `traps` for the traps, `compass` for the Compass, `boss` for a boss fight, `farming` for the Farming plots, `emperor` for the Emperor and
+ * `upgrades` for the upgrades of a class skill (ADR 0080).
  *
  * `searched` (live Runs, #230) is the same Target(s) as the backend searched
  * for them: image as an absolute path, every default filled in. With the
@@ -69,6 +82,14 @@ export type RecordedLook = (
   | { op: "readText"; request: ReadTextRequest; result: TextRead }
   | { op: "snapshot"; matcher?: Matcher; path: string }
   | { op: "sessionLocked"; locked: boolean }
+  | { op: "openScreen"; screen: OpenScreen | null }
+  | { op: "whereabouts"; at: LiveWhereabouts | null }
+  | { op: "traps"; traps: LiveTraps | null }
+  | { op: "compass"; compass: LiveCompass | null }
+  | { op: "boss"; boss: LiveBoss | null }
+  | { op: "farming"; farming: LiveFarming | null }
+  | { op: "emperor"; emperor: LiveEmperor | null }
+  | { op: "upgrades"; skill: UpgradeSkill; upgrades: LiveUpgrades | null }
 ) & {
   /**
    * The Frame this look answered on, a PNG path relative to the manifest's

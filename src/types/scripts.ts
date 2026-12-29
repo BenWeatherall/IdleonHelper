@@ -1,3 +1,6 @@
+import type { BossFight } from "@/shared/cards/farm-goals";
+import type { FarmPart } from "@/shared/cards/farm-model";
+import type { CardGoalId } from "@/shared/cards/pick-cards";
 import type { ConstructionJob, NextRun } from "@/shared/construction/due";
 import type { CogBoardGoal } from "@/shared/construction/goal";
 import type { KeptBoard } from "@/shared/construction/kept-board";
@@ -147,6 +150,19 @@ export type ResearchAdditive = {
   at: number;
 };
 
+/** The added part of drop rate without cards, as a Run measured it with the
+ *  character that was in play (ADR 0076). */
+export type CardDropRate = {
+  addedPart: number;
+  low: number;
+  high: number;
+  /** The farming on the map it was measured on (ADR 0077); null when the AFK
+   *  info did not tell it. */
+  farm: FarmPart | null;
+  /** Epoch ms. */
+  at: number;
+};
+
 /** What an Observation trip saw in the game and a Save may not show yet.
  *  Times are epoch ms. */
 export type ResearchTripState = {
@@ -238,8 +254,15 @@ export type ScriptMap = {
   };
   "general.storeItems.run": { args: []; result: undefined };
   "general.candy.run": { args: [string]; result: undefined };
-  "general.cardPresets.apply": { args: [number]; result: undefined };
-  "general.cardPresets.select": { args: [number]; result: undefined };
+  "general.cardPresets.apply": {
+    args: [slot: number, goal?: CardGoalId | null];
+    result: undefined;
+  };
+  "general.cardPresets.select": {
+    args: [slot: number, goal?: CardGoalId | null];
+    result: undefined;
+  };
+  "general.cardPresets.measureDropRate": { args: []; result: undefined };
   "general.bossFarmer.run": { args: [number]; result: undefined };
   "general.gemBossFarmer.run": { args: [number]; result: undefined };
   "general.cloudsave.run": { args: []; result: undefined };
@@ -352,6 +375,10 @@ export type AppState = {
     armed: boolean;
   };
   scriptConfigs: Record<string, unknown[]>;
+  /** null until a Run has measured it. */
+  cardDropRate: CardDropRate | null;
+  /** The Emperor fights of the last Run that used a card preset. */
+  emperorFight: BossFight | null;
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
   constructionJewelCogs: JewelCogsSeen | null;

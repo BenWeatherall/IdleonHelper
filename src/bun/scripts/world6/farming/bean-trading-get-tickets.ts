@@ -53,7 +53,9 @@ export default defineScript({
   run: async ({ token, game }) => {
     // 1. Navigate to storage
     logger.log("bean-trading-get-tickets - navigating to storage");
-    await navigation.quickRef.toStorage(game);
+    if (!(await navigation.quickRef.toStorage(game))) {
+      throw new Error("Storage did not open");
+    }
 
     // 2. Ensure small mode is OFF
     const smallModeOn = await game.look({

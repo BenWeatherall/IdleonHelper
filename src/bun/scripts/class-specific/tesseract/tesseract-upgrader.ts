@@ -19,12 +19,17 @@ export default defineScript<[UpgraderStep[], boolean]>({
           "ui/attacks/attack_tesseract",
           "class-specific/tesseract_header",
           "Tesseract",
-          LOG_PREFIX
+          LOG_PREFIX,
+          "tesseract"
         ),
         totalRows: TESSERACT_UPGRADE_DEFS.length,
         geometry: { scrollbarX: 928 },
         upgradeNameOf: (i) => TESSERACT_UPGRADE_DEFS[i]?.name ?? "?",
         logPrefix: LOG_PREFIX,
+        live: {
+          skill: "tesseract",
+          image: { image: "class-specific/tesseract_upgrade" },
+        },
       },
       dryRun,
       game,
