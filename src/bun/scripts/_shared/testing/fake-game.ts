@@ -46,6 +46,7 @@ export type FakeCall =
         | "compass"
         | "boss"
         | "farming"
+        | "bags"
         | "emperor"
         | "upgrades";
     };
@@ -164,6 +165,10 @@ export const createFakeGame = (
     },
     farming: async () => {
       calls.push({ op: "farming" });
+      return null;
+    },
+    bags: async () => {
+      calls.push({ op: "bags" });
       return null;
     },
     boss: async () => {

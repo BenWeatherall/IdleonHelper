@@ -28,6 +28,8 @@ export type RawFarming = {
   page: number | null;
   tool: number | null;
   plots: (number | null)[][] | null;
+  cropKinds: number | null;
+  beans: number | null;
 };
 
 export const READ_FARMING = `function () {
@@ -53,6 +55,10 @@ export const READ_FARMING = `function () {
     page: number(() => script._GenINFO[54]),
     tool: number(() => script._GenINFO[55]),
     plots: ask(() => all.FarmPlot.map((plot) => [0, 1, 4, 5, 6].map((i) => number(() => plot[i])))),
+    cropKinds: number(
+      () => Object.values(all.FarmCrop.h).filter((count) => Number(count) > 0).length
+    ),
+    beans: number(() => all.FarmUpg[1]),
   };
 }`;
 
@@ -62,6 +68,7 @@ const growthNeeded = (seed: number): number => 14_400 * 1.5 ** seed;
  *  while the game loads a map. */
 export const farmingOf = (raw: RawFarming): LiveFarming | null => {
   const { menuType, menuType2, cameraX, isShown, page, tool, plots } = raw;
+  const { cropKinds, beans } = raw;
   if (
     menuType === null ||
     menuType2 === null ||
@@ -69,7 +76,9 @@ export const farmingOf = (raw: RawFarming): LiveFarming | null => {
     isShown === null ||
     page === null ||
     tool === null ||
-    plots === null
+    plots === null ||
+    cropKinds === null ||
+    beans === null
   ) {
     return null;
   }
@@ -111,5 +120,7 @@ export const farmingOf = (raw: RawFarming): LiveFarming | null => {
     clickDoes:
       tool !== NO_TOOL ? "use a tool" : page === CROP_INFO ? "lock" : "harvest",
     plots: read,
+    cropKinds,
+    beans,
   };
 };

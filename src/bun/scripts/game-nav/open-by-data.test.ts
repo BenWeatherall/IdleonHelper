@@ -107,6 +107,7 @@ const createGame = ({
             },
             stationButton: null,
             farm: null,
+            trader: null,
             quickRef: isTab("isQuickRef") ? [1, 5] : null,
             auto: "on",
             bar: BAR,

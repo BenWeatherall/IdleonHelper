@@ -21,6 +21,20 @@ const HEADING = 5;
 /** Smaller than this it is still growing, or shut. */
 const GROWN = 0.95;
 
+/** The Troll Broodnest, where Legumulyte takes a dropped ticket: from the
+ *  ledge at the bottom left, this place of the map by the game's own number. A
+ *  ticket falls a little left of the character, and his only left of 254. */
+const BROODNEST = 258;
+const LEDGE = 10;
+const LEDGE_AT: Point = { x: 150, y: 745 };
+const HIS_TO = 254;
+const DROPS_AT = -23;
+/** Room for the ticket to fall. */
+const SPARE = 10;
+/** Below this the game takes no click for a walk, and the bottom bar begins.
+ *  A click on the ledge may be some way above the point. */
+const WALKS_TO = 465;
+
 /** The town of World 6: the only map with the farm. */
 const WORLD_6_TOWN = 250;
 /** The town of World 7: the only map with the station's buttons. */
@@ -46,6 +60,8 @@ export type RawWhereabouts = {
   farm: { x: number; y: number; width: number; height: number } | null;
   /** What the character does, and the place it was last sent to. */
   walk: { kind: number; node: number } | null;
+  /** Where the character stands: its middle, and the place of the map. */
+  player: { x: number; node: number } | null;
   /** For each button of Quick Ref 1 when it takes a click; null while the tab
    *  is not drawn. */
   quickRef: unknown[] | null;
@@ -101,6 +117,12 @@ export const READ_WHEREABOUTS = `function () {
   };
   const walkOf = (part) => number(() => all.PlayerMoveMaps[part].h[all.UserInfo[0]]);
   const walk = { kind: walkOf(0), node: walkOf(2) };
+  const player = {
+    x: number(() => all.OtherPlayers.h[all.UserInfo[0]].realX),
+    node: number(
+      () => all.OtherPlayers.h[all.UserInfo[0]].behaviors.cache.h.ActorEvents_20.script._PlayerNode
+    ),
+  };
   const codex = ask(
     () => all.PixelHelperActor[6].behaviors.cache.h.ActorEvents_312.script,
     "object"
@@ -143,6 +165,7 @@ export const READ_WHEREABOUTS = `function () {
     button: place === null || alpha === null || scale === null ? null : { place, alpha, scale },
     farm: farmBox && Object.values(farmBox).includes(null) ? null : farmBox || null,
     walk: walk.kind === null || walk.node === null ? null : walk,
+    player: player.x === null || player.node === null ? null : player,
     quickRef: isQuickRefDrawn && quickRef ? quickRef.slice() : null,
     auto: number(() => all.PlayerAutoMoveTOGGLE),
     bar: {
@@ -207,6 +230,28 @@ export const whereaboutsOf = (
           ),
         }
       : null;
+  const { player } = raw;
+  const trader =
+    map === BROODNEST && player !== null
+      ? {
+          at: {
+            x: Math.round(LEDGE_AT.x - camera.x),
+            y:
+              Math.round(
+                // Only when the ledge itself is in the window.
+                LEDGE_AT.y - camera.y <= WALKS_TO + 30
+                  ? Math.min(LEDGE_AT.y - camera.y, WALKS_TO)
+                  : LEDGE_AT.y - camera.y
+              ) + TITLE_BAR,
+          },
+          isBy:
+            raw.walk?.kind !== HEADING &&
+            player.node === LEDGE &&
+            player.x + DROPS_AT < HIS_TO - SPARE,
+          isHeading: raw.walk?.kind === HEADING,
+          away: Math.round(Math.abs(player.x - LEDGE_AT.x)),
+        }
+      : null;
   return {
     map,
     screen,
@@ -216,7 +261,8 @@ export const whereaboutsOf = (
       !raw.isChanging &&
       raw.blockMovement === 0 &&
       (map !== WORLD_7_TOWN || at !== null) &&
-      (map !== WORLD_6_TOWN || farm !== null),
+      (map !== WORLD_6_TOWN || farm !== null) &&
+      (map !== BROODNEST || trader !== null),
     teleport: {
       left: teleports,
       companion: raw.companion,
@@ -240,6 +286,7 @@ export const whereaboutsOf = (
             isHeading:
               raw.walk?.kind === HEADING && raw.walk.node === FARM_NODE,
           },
+    trader,
     quickRef:
       raw.quickRef?.flatMap((takes, i) => (takes === 1 ? [i] : [])) ?? null,
     auto: raw.auto === 1 ? "on" : raw.auto === 0 ? "off" : null,

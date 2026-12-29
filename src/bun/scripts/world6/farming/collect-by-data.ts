@@ -30,13 +30,17 @@ export type CollectDeps = {
 };
 
 /** A harvest takes all of it off; the plot may have grown again since. */
-const isHarvested = (plot: Plot, clicked: Clicked): boolean =>
+export const isHarvested = (
+  plot: Plot,
+  clicked: Pick<Clicked, "multiplier" | "extraGrowth">
+): boolean =>
   !plot.isRipe ||
   plot.multiplier < clicked.multiplier ||
   (plot.multiplier === clicked.multiplier &&
     plot.extraGrowth < clicked.extraGrowth);
 
-const whyNot = (farm: LiveFarming | null): string | null => {
+/** Why no plot can be clicked now; null when one can. */
+export const whyNot = (farm: LiveFarming | null): string | null => {
   if (farm === null) {
     return "the game does not tell of the plots";
   }

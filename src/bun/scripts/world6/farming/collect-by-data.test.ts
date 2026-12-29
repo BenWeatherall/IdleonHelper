@@ -43,6 +43,8 @@ const createFarm = ({
     isOpen: true,
     clickDoes: "harvest",
     plots: plots.map((change, index) => plotAt(index, change)),
+    cropKinds: 0,
+    beans: 0,
   };
   const later = Object.entries(at).map(([ms, run]) => ({
     at: Number(ms),

@@ -1,5 +1,6 @@
 import type { Point } from "../../../game/game";
 import { gameDefaults } from "../../../game/game-defaults";
+import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { checkedDrag, type DragOutcome } from "../../_shared/checked-drag";
 import { defineScript } from "../../define-script";
@@ -10,6 +11,7 @@ import {
   INVENTORY_CENTER,
   STORAGE_CENTER,
 } from "./farming-constants";
+import { getByData } from "./get-by-data";
 
 const SCROLL_DELTA = 120;
 const STORAGE_PATH = "ui/codex/quik-ref/storage";
@@ -57,6 +59,23 @@ export default defineScript({
       throw new Error("Storage did not open");
     }
 
+    if ((await game.bags())?.isStorageOpen) {
+      const got = await getByData(
+        {
+          game,
+          log: (level, msg) =>
+            logger[level](`bean-trading-get-tickets - ${msg}`),
+          wait: (ms) => delay(ms, token),
+          now: Date.now,
+        },
+        BEAN_TRADING_TICKET_COUNT
+      );
+      await closeMenu(game, token);
+      logger.log(`bean-trading-get-tickets - done, ${got} tickets`);
+      return;
+    }
+
+    // Without the game's own state, by the images.
     // 2. Ensure small mode is OFF
     const smallModeOn = await game.look({
       image: `${STORAGE_PATH}/storage_small_mode`,

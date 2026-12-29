@@ -30,6 +30,7 @@ import type {
   Target,
   Targets,
   TextRead,
+  LiveBags,
   LiveBoss,
   LiveFarming,
   LiveCompass,
@@ -56,7 +57,7 @@ export const RECORDING_MANIFEST = "recording.json";
  * step that recorded none answers unlocked in replay (older Recordings).
  * `openScreen` records which screen the game said is open (ADR 0079); a step
  * that recorded none answers null, "cannot tell". `whereabouts` is the same for
- * where the character is, `traps` for the traps, `compass` for the Compass, `boss` for a boss fight, `farming` for the Farming plots, `emperor` for the Emperor and
+ * where the character is, `traps` for the traps, `compass` for the Compass, `boss` for a boss fight, `farming` for the Farming plots, `bags` for the bag and Storage, `emperor` for the Emperor and
  * `upgrades` for the upgrades of a class skill (ADR 0080).
  *
  * `searched` (live Runs, #230) is the same Target(s) as the backend searched
@@ -88,6 +89,7 @@ export type RecordedLook = (
   | { op: "compass"; compass: LiveCompass | null }
   | { op: "boss"; boss: LiveBoss | null }
   | { op: "farming"; farming: LiveFarming | null }
+  | { op: "bags"; bags: LiveBags | null }
   | { op: "emperor"; emperor: LiveEmperor | null }
   | { op: "upgrades"; skill: UpgradeSkill; upgrades: LiveUpgrades | null }
 ) & {

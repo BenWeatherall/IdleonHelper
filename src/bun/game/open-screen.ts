@@ -5,6 +5,7 @@
 //
 // How the port is reached, and the rule that it is only read: debug-port.ts.
 
+import { bagsOf, type RawBags, READ_BAGS } from "./bags";
 import { bossOf, READ_BOSS, type RawBoss } from "./boss";
 import { compassOf, type RawCompass, READ_COMPASS } from "./compass";
 import {
@@ -17,6 +18,7 @@ import {
 import { emperorOf, READ_EMPEROR, type RawEmperor } from "./emperor";
 import { farmingOf, type RawFarming, READ_FARMING } from "./farming";
 import type {
+  LiveBags,
   LiveBoss,
   LiveCompass,
   LiveEmperor,
@@ -167,6 +169,8 @@ export type ScreenReader = {
   readEmperor: () => Promise<LiveEmperor | null>;
   /** The Farming plots; else as `read`. */
   readFarming: () => Promise<LiveFarming | null>;
+  /** The bag and Storage; else as `read`. */
+  readBags: () => Promise<LiveBags | null>;
   /** The boss fight; else as `read`. */
   readBoss: () => Promise<LiveBoss | null>;
   /** The Compass; else as `read`. */
@@ -266,6 +270,8 @@ export const createScreenReader = ({
       ask(async (current) =>
         farmingOf(await current.read<RawFarming>(READ_FARMING))
       ),
+    readBags: () =>
+      ask(async (current) => bagsOf(await current.read<RawBags>(READ_BAGS))),
     readBoss: () =>
       ask(async (current) => bossOf(await current.read<RawBoss>(READ_BOSS))),
     readCompass: () =>

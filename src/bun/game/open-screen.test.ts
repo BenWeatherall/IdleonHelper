@@ -226,6 +226,7 @@ describe("the debug port", () => {
     await reader.readCompass();
     await reader.readBoss();
     await reader.readFarming();
+    await reader.readBags();
     await reader.readEmperor();
     await reader.readUpgrades("grimoire");
     expect([...new Set(state.sent.map(({ method }) => method))].sort()).toEqual(
@@ -337,6 +338,7 @@ test("a Recording from before this look replays as cannot tell", async () => {
     },
     stationButton: null,
     farm: null,
+    trader: null,
     auto: "on" as const,
     bar: BAR,
   };

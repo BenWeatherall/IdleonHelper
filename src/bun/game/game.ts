@@ -291,6 +291,19 @@ export type LiveWhereabouts = {
     /** The character is on its way there, and Farming opens when it arrives. */
     isHeading: boolean;
   } | null;
+  /** Legumulyte on his ledge in the Troll Broodnest, who takes the crops for a
+   *  ticket; null on another map. */
+  trader: {
+    /** Where a click sends the character to him; outside the Frame when the
+     *  camera is elsewhere. */
+    at: Point;
+    /** The character stands where a ticket it drops is his. */
+    isBy: boolean;
+    /** The character is on its way to a ledge. */
+    isHeading: boolean;
+    /** How far it stands from there along the map, in pixels. */
+    away: number;
+  } | null;
   /** The buttons of the Codex' Quick Ref tab that the game takes a click on,
    *  by its own numbers; null while that tab is not drawn. */
   quickRef: number[] | null;
@@ -361,6 +374,43 @@ export type LiveFarming = {
     /** In a Frame. */
     point: Point;
   }[];
+  /** How many kinds of crop are in stock. A trade takes them all. */
+  cropKinds: number;
+  /** Magic Beans, which a trade gives. */
+  beans: number;
+};
+
+/** An item slot, by the game's own name for the item; "Blank" is empty. */
+export type ItemSlot = {
+  item: string;
+  count: number;
+  /** Not to be used: not owned yet, or locked by the player. */
+  isLocked: boolean;
+};
+
+/** The bag and Storage, by the game's own state (ADR 0080). Pages and slots
+ *  are counted from 0, slots over all pages; bags.ts has their places. */
+export type LiveBags = {
+  /** The bag alone, which can drop an item on the map. */
+  isBagOpen: boolean;
+  /** Storage, with the bag beside it. */
+  isStorageOpen: boolean;
+  /** The game moves no items: the player locked them. */
+  isLocked: boolean;
+  bag: { page: number; pages: number; slots: ItemSlot[] };
+  storage: {
+    page: number;
+    pages: number;
+    /** Small slots, so more are in view. */
+    isSmall: boolean;
+    /** A click on a stack asks how many to take. */
+    asksHowMany: boolean;
+    /** The panel with the switches is out. */
+    hasSwitches: boolean;
+    slots: ItemSlot[];
+  };
+  /** The box that asks how many to take, and the slot it is for. */
+  split: { slot: number; amount: number } | null;
 };
 
 /** A boss fight of worlds 1 to 5, by the game's own state (ADR 0080). */
@@ -528,6 +578,8 @@ export type Game = {
   emperor(): Promise<LiveEmperor | null>;
   /** The Farming plots; null as `whereabouts`, or while a map loads. */
   farming(): Promise<LiveFarming | null>;
+  /** The bag and Storage; null as `whereabouts`. */
+  bags(): Promise<LiveBags | null>;
   /** The boss fight; null as `whereabouts`, or while a map loads. */
   boss(): Promise<LiveBoss | null>;
   /** The Compass and its upgrades; null as `whereabouts`. */

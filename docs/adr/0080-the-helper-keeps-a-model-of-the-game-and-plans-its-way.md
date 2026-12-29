@@ -40,7 +40,7 @@ Live on 2026-12-28, at 960x572: from the open Sushi Station to Construction in 1
 
 ## The third trip
 
-- `openFarming` plans it: close what is open, teleport to the World 6 town, walk until the farm is in the window, click it. The character walks the rest by itself. Collect Crops starts with it, and Bean Trading goes back to the farm with it.
+- `openFarming` plans it: close what is open, teleport to the World 6 town, walk until the farm is in the window, click it. The character walks the rest by itself. Collect Crops starts with it, and Bean Trading harvests with it.
 - The game says whether the character is on its way. So a click that was lost is sent again after 3.5 s, and a long walk is waited for.
 - The state is asked right before the click: with Farming open, the same click would harvest a plot.
 - The farm's image cannot be asked for as the station's label is, as the character hides it when it stands there. Seen elsewhere, nothing is clicked; not seen, the game's place is used alone (rule 4).
@@ -48,13 +48,20 @@ Live on 2026-12-28, at 960x572: from the open Sushi Station to Construction in 1
 
 Live on 2026-12-29, at 960x572: from the World 1 town to open Farming in 10.5 s with 7 inputs, none sent twice. That took a click on CODEX for the keys, one free teleport, one walk of 1.3 s and one click on the farm. Closed again, it opened from beside the farm in 0.7 s with one click. Lost input, a teleport that uses one up, a walk from the far end of the town and AUTO on are tested on the simulator only.
 
+## The fourth trip
+
+- `goToTrader` plans it: close what is open, teleport to the Troll Broodnest, turn AUTO off, click Legumulyte's ledge at the bottom left.
+- It is there when the character stands still where a ticket it drops is his, by the game's own rule.
+
+Tested on the simulator only.
+
 ## The shared panels
 
 - Items, Map, Players, the Codex, its Quick Ref and Cards tabs, Storage and Alchemy open by the data first (`game-nav/open-by-data.ts`), for every Script that uses the shared navigation. The images are the way when the game cannot tell or the data way fails.
 - A button of the bar is clicked where the game draws it, once its image is seen there. A panel that the game has open is never clicked again, as that would close it.
 - AUTO is read from the game. It is clicked only when its image shows the same state in the same place.
 - Weekly Battle, Summoning and Collect Crops send no input while the game says that another screen is open. Grimoire, Tesseract and Compass are confirmed by the game after the skill is used.
-- What lies inside a screen is still found by image or fixed point: bubbles, cards, crops, traps, compass nodes, items and tickets.
+- What lies inside a screen is still found by image or fixed point: bubbles, cards, crops, traps, compass nodes and items. The sections below say what no longer is.
 
 Live on 2026-12-28, at 960x572 on a busy map with AUTO on: all eight opened and closed in 32 s with 20 inputs, each in 0.8 to 2.5 s, and none was sent twice. The game and the image agreed on each screen and on AUTO. In the try before it the reads stopped at the Codex and the images went on after 19 s, probably because one answer took longer than the 300 ms allowed. Now an answer may take 1 s, and only three late ones in a row end the reading. The traps, Eagle Eye, Farming, Summoning, the weekly battle and the Grimoire were compared with their pictures the same day. All agreed but the Grimoire: a class skill's screen lies over the attacks, so `MenuType` stays 6, and the helper could not name it. It can now, but plans no way from there, since the bar has no buttons then. The Compass and the Tesseract are set the same way in the game's code. They and the Emperor were not opened yet.
 
@@ -125,3 +132,12 @@ Collecting crops now goes by the game's own state (docs/game-data/farming.md): w
 This also mends two faults of the way by images, which reads the overgrowth labels: a grown plot at 1x has none, so ">= 0x" left it, and 2x and 4x were raised to 8x. Without the game's answer that way still runs, faults included.
 
 Live on 2026-12-29, one plot at ">= 262144x", with a click on any other refused: one click, and 131 ms later the plot read as harvested. No other plot was harvested. The test was not run on a lost click, a chosen tool, a Medal plot or several plots at once.
+
+## Inside a screen: Bean Trading
+
+- Get Tickets and Trade Crops go by the slots of the bag and Storage as the game has them (`docs/game-data/bags.md`). The images are the way without the debug port.
+- Get Tickets reads before every step and makes the one that is missing, so a step that was lost is made again. Small slots stay as the player has them. The OK of the box is the image that must agree.
+- Trade Crops drops a ticket only when four things hold: it is alone in its slot, its image is seen there, crops are in stock, and the character stands on the ledge, asked right before the drag. The trade is there when the beans have risen. A ticket that brings none stops the Script, so at most one is lost.
+- It skips plots that are not grown, where the images clicked each in turn and gave a ticket for nothing. When no grown plot is left, the other tickets are kept. Grown Medal plots are harvested first, as a trade sets them back.
+
+Tested on simulators only: the character had no ticket on 2026-12-29.

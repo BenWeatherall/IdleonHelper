@@ -1,6 +1,6 @@
 # Live whereabouts
 
-Where the character in play is, what a teleport would take, and where the Sushi Station's button and the farm are, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `to-sushi-station.ts`, `to-farming.ts` and `to-construction.ts` in `src/bun/scripts/game-nav`.
+Where the character in play is, what a teleport would take, and where the Sushi Station's button, the farm and Legumulyte's ledge are, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `to-sushi-station.ts`, `to-farming.ts`, `to-trader.ts` and `to-construction.ts` in `src/bun/scripts/game-nav`.
 
 ## Sources
 
@@ -28,6 +28,8 @@ Where the character in play is, what a teleport would take, and where the Sushi 
 
 | `Engine.regions`, ID 11, on map 250 (not a save key) | box | What takes the click for Farming in the World 6 town: `realX`, `realY`, `regionWidth`, `regionHeight` | N.js. 485, 527, 104x76 live | game code | 2026-12-29 |
 | `PlayerMoveMaps[0]`, `[2]` (not a save key) | int, per character name | What the character does and the place it was last sent to. 5 and 15: it walks to the farm | N.js. 1 and 15 live, standing there with Farming open | game code | 2026-12-29 |
+| `OtherPlayers[name].realX` (not a save key) | px | The middle of the character on the map | N.js | game code | 2026-12-29 |
+| `ActorEvents_20._PlayerNode` (not a save key) | int | The place of the map it stands on. In the script of `OtherPlayers[name]` | N.js. 2 live on map 256 | game code | 2026-12-29 |
 
 ## What a teleport takes
 
@@ -47,6 +49,10 @@ From N.js, looked at every 30 ms on map 300:
 ## The farm
 
 From N.js, on map 250. A click in the farm's box counts while no screen is open, the character may move, and the mouse is above y 474 of the game. With the character at place 15 it opens Farming at once. Else the character is sent there, and Farming opens when it arrives. How long the longest walk takes is `unknown`; whether AUTO disturbs the walk is `unknown` too. Live on 2026-12-29 with AUTO off, Farming opened 1.3 s after the click, from a short way off.
+
+## Legumulyte's ledge
+
+From N.js, on map 258: place 10, from x 58 to 260 at y 727. The character walks there by a click from 40 above to 30 below that line, above y 470 of the window, with no panel open and **AUTO off**. A ticket falls 23 px left of the character, and is his left of x 254. **Not tried live yet**: whether the ledge is in the window after a teleport, how long the walk takes, and whether a click there opens a talk with him are `unknown`.
 
 ## Quick Ref
 

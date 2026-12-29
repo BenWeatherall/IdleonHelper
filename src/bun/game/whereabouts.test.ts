@@ -130,6 +130,7 @@ test("reads the game's own fields, and no name", () => {
     hasRelic: true,
     button: { place: "82,23", alpha: 1, scale: 0.96 },
     farm: null,
+    player: null,
     walk: null,
     quickRef: null,
     auto: null,
@@ -162,6 +163,7 @@ test("a game with none of it answers null for each, and does not throw", () => {
     hasRelic: null,
     button: null,
     farm: null,
+    player: null,
     walk: null,
     quickRef: null,
     auto: null,
@@ -354,4 +356,67 @@ test("the farm is only of its town, and the town waits for it", () => {
   const without = whereaboutsOf({ ...raw, farm: null }, null);
   expect(without?.farm).toBeNull();
   expect(without?.isSettled).toBe(false);
+});
+
+/** The Troll Broodnest; its places are the game's own (N.js), the camera is
+ *  made up. */
+const broodnest = (
+  { x = 150, node = 10, kind = 1 } = {},
+  camera = { x: 0, y: 300 }
+) => {
+  const game = farmTown(kind, 10);
+  return {
+    ...game,
+    cameraX: camera.x,
+    cameraY: camera.y,
+    engine: {
+      ...game.engine,
+      gameAttributes: {
+        h: {
+          ...game.engine.gameAttributes.h,
+          CurrentMap: 258,
+          OtherPlayers: {
+            h: {
+              [NAME]: {
+                realX: x,
+                behaviors: {
+                  cache: {
+                    h: { ActorEvents_20: { script: { _PlayerNode: node } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+};
+const traderOf = (...args: Parameters<typeof broodnest>) =>
+  whereaboutsOf(read(broodnest(...args)), { name: "none" })?.trader;
+
+test("a ticket is Legumulyte's only from his ledge, standing still", () => {
+  expect(traderOf()).toEqual({
+    at: { x: 150, y: 477 },
+    isBy: true,
+    isHeading: false,
+    away: 0,
+  });
+  expect(traderOf({ node: 9 })?.isBy).toBe(false);
+  expect(traderOf({ x: 300 })).toMatchObject({ isBy: false, away: 150 });
+  expect(traderOf({ kind: 5 })).toMatchObject({ isBy: false, isHeading: true });
+});
+
+test("his ledge is clicked where the game takes a walk", () => {
+  // Lower in the window than it takes one, so the click goes a little higher.
+  expect(traderOf({}, { x: 0, y: 260 })?.at).toEqual({ x: 150, y: 497 });
+  // Out of the window: left where it is.
+  expect(traderOf({}, { x: 400, y: 0 })?.at).toEqual({ x: -250, y: 777 });
+});
+
+test("the Broodnest waits for the character, and others have no trader", () => {
+  const without = whereaboutsOf({ ...read(broodnest()), player: null }, null);
+  expect(without?.trader).toBeNull();
+  expect(without?.isSettled).toBe(false);
+  expect(whereaboutsOf(read(farmTown()), null)?.trader).toBeNull();
 });

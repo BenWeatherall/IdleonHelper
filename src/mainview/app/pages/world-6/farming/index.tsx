@@ -66,7 +66,7 @@ const Farming = () => {
       </Block>
       <div className="grid grid-cols-2 gap-2">
         <Block
-          note="buys tickets from the bean vendor."
+          note="takes 37 crop transfer tickets out of storage, each into a bag slot of its own."
           title="bean-trading.tickets"
         >
           <BlockActions>
@@ -78,7 +78,7 @@ const Farming = () => {
           </BlockActions>
         </Block>
         <Block
-          note="trades crops at the vendor for goods and reroll currency."
+          note="trades the crops in stock for magic beans, then each grown plot on its own. one ticket each, and up to two teleports."
           title="bean-trading.trade"
         >
           <BlockActions>

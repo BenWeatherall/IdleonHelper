@@ -15,6 +15,7 @@ import {
   type Game,
   type LookOptions,
   type OpenScreen,
+  type LiveBags,
   type LiveBoss,
   type LiveFarming,
   type LiveCompass,
@@ -75,6 +76,8 @@ export type LiveConnectionDeps = {
   emperor?: () => Promise<LiveEmperor | null>;
   /** Asks the game about the Farming plots (farming.ts); null without it. */
   farming?: () => Promise<LiveFarming | null>;
+  /** Asks the game about the bag and Storage (bags.ts); null without it. */
+  bags?: () => Promise<LiveBags | null>;
   /** Asks the game about the boss fight (boss.ts); null without it. */
   boss?: () => Promise<LiveBoss | null>;
   /** Asks the game about its Compass (compass.ts); null without it. */
@@ -565,6 +568,12 @@ export const createLiveConnection = (
         const farming = (await deps.farming?.()) ?? null;
         token.throwIfCancelled();
         return farming;
+      },
+      bags: async () => {
+        token.throwIfCancelled();
+        const bags = (await deps.bags?.()) ?? null;
+        token.throwIfCancelled();
+        return bags;
       },
       boss: async () => {
         token.throwIfCancelled();

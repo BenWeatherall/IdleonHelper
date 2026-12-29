@@ -72,6 +72,7 @@ const createGame = ({
             },
             stationButton: null,
             farm: null,
+            trader: null,
             quickRef: null,
             auto: "on",
             bar: BAR,

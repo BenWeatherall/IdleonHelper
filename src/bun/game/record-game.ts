@@ -338,6 +338,12 @@ export const recordGame = (
       save();
       return farming;
     },
+    bags: async () => {
+      const bags = await inner.bags();
+      steps[steps.length - 1]!.looks.push({ op: "bags", bags });
+      save();
+      return bags;
+    },
     boss: async () => {
       const boss = await inner.boss();
       steps[steps.length - 1]!.looks.push({ op: "boss", boss });

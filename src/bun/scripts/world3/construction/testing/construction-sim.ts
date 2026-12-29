@@ -556,6 +556,7 @@ export const createConstructionSim = (options: SimOptions) => {
               },
               stationButton: null,
               farm: null,
+              trader: null,
               auto: "on",
               bar: BAR,
               quickRef:

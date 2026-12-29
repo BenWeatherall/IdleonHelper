@@ -42,6 +42,8 @@ const read = (
           MenuType: 0,
           MenuType2: 54,
           FarmPlot: PLOTS,
+          FarmCrop: { h: { 0: 12, 4: "3", 9: 0 } },
+          FarmUpg: [0, 435.2],
           PixelHelperActor: actors,
           ...change,
         },
@@ -103,4 +105,8 @@ test("not open on another screen, or while the view still moves there", () => {
 test("cannot tell without the plots or the bag", () => {
   expect(read({ FarmPlot: undefined })).toBeNull();
   expect(read({ PixelHelperActor: [] })).toBeNull();
+});
+
+test("the crops in stock and the beans", () => {
+  expect(read()).toMatchObject({ cropKinds: 2, beans: 435.2 });
 });

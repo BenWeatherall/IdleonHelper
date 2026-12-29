@@ -25,6 +25,11 @@ const TOWN = 300;
 const BUTTON: Point = { x: 1295, y: 545 };
 /** The middle of the farm in the World 6 town. */
 const FARM_TOWN = 250;
+/** The Troll Broodnest: where a click walks to, and where the character comes
+ *  in and how far a ticket may lie from the ledge. */
+const BROODNEST = 258;
+const LEDGE: Point = { x: 150, y: 480 };
+const COMES_IN = 550;
 const FARM_AT: Point = { x: 537, y: 565 };
 const CAMERA_Y = 484;
 /** The game shows 960 of the town's 2912 pixels. */
@@ -54,6 +59,7 @@ export type TownSimOptions = {
   farmOff?: Point | null;
   /** The clock; by default one that only waits move on. */
   now?: () => number;
+  auto?: "on" | "off";
   /** False as without the debug port. */
   says?: boolean;
 };
@@ -110,6 +116,18 @@ export const createTownSim = (options: TownSimOptions) => {
       state.screen = { name: "farming" };
     }
   };
+  let auto = options.auto ?? "on";
+  /** The walk to the ledge: when it began; null when none did. */
+  let walkedAt: number | null = null;
+  const away = (): number =>
+    walkedAt === null
+      ? COMES_IN
+      : Math.max(
+          0,
+          Math.round(
+            COMES_IN * (1 - (clock() - walkedAt) / (options.walksMs ?? 1500))
+          )
+        );
   const isOver = ({ x, y }: Point, at: Point): boolean =>
     Math.abs(x - at.x) <= 50 && Math.abs(y - at.y) <= 30;
   const isGrown = () =>
@@ -131,6 +149,7 @@ export const createTownSim = (options: TownSimOptions) => {
     state.map = state.selected;
     state.screen = { name: "none" };
     state.mouse = null;
+    walkedAt = null;
     state.loadedAt = clock() + (options.loadsMs ?? 1000);
     state.cameraX = options.arrivesAt ?? 768;
   };
@@ -154,6 +173,16 @@ export const createTownSim = (options: TownSimOptions) => {
         } else {
           state.selected = (world - 1) * 50;
         }
+      } else {
+        const chosen = [...GAME_MAPS].find(
+          ([, { point, world }]) =>
+            world === worldOf(state.selected) &&
+            point?.x === at.x &&
+            point.y === at.y
+        );
+        if (chosen) {
+          state.selected = chosen[0];
+        }
       }
       return;
     }
@@ -171,6 +200,16 @@ export const createTownSim = (options: TownSimOptions) => {
       isOver(at, farm())
     ) {
       arrivesAtFarm = clock() + (options.walksMs ?? 1500);
+    }
+    if (state.screen?.name === "none" && isOver(at, BAR.auto!)) {
+      auto = auto === "on" ? "off" : "on";
+    } else if (
+      state.screen?.name === "none" &&
+      state.map === BROODNEST &&
+      auto === "off" &&
+      isOver(at, LEDGE)
+    ) {
+      walkedAt ??= clock();
     }
   };
 
@@ -190,7 +229,10 @@ export const createTownSim = (options: TownSimOptions) => {
         ? [{ x: button().x + labelOff.x, y: button().y + labelOff.y }]
         : target.image === FARM.image && isFarmSeen()
           ? [{ x: farm().x + farmOff!.x, y: farm().y + farmOff!.y }]
-          : []
+          : target.image === `ui/auto/auto_${auto}` &&
+              state.screen?.name === "none"
+            ? [BAR.auto!]
+            : []
   );
   const wait = async (ms: number) => {
     waited += ms;
@@ -262,7 +304,7 @@ export const createTownSim = (options: TownSimOptions) => {
             isChangingMap: isLoading(),
             takesKeys,
             quickRef: null,
-            auto: "on",
+            auto,
             bar: BAR,
             teleport: { ...rules, left: state.left },
             stationButton:
@@ -276,6 +318,15 @@ export const createTownSim = (options: TownSimOptions) => {
             farm:
               state.map === FARM_TOWN
                 ? { at: farm(), isHeading: arrivesAtFarm !== null }
+                : null,
+            trader:
+              state.map === BROODNEST
+                ? {
+                    at: LEDGE,
+                    isBy: away() === 0,
+                    isHeading: false,
+                    away: away(),
+                  }
                 : null,
           };
     },

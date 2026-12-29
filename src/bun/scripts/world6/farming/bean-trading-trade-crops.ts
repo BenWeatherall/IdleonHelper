@@ -3,6 +3,10 @@ import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
+import { closeLavaMessage } from "../../game-nav/lava-message";
+import { goToTrader } from "../../game-nav/to-trader";
+import type { TripDeps } from "../../game-nav/trip";
+import { closePanels } from "../../game-nav/world-map";
 import { closeMenu } from "../../keys";
 import {
   BEAN_TRADING_TICKET_COUNT,
@@ -11,6 +15,7 @@ import {
   TICKET_DROP_TARGET,
 } from "./farming-constants";
 import { openFarming } from "./open-farming";
+import { tradeByData } from "./trade-by-data";
 
 const MAP_PATH = "ui/map";
 const WORLD6_PATH = "ui/map/world-6";
@@ -165,18 +170,32 @@ const goByImages = async (game: Game): Promise<boolean> => {
   return true;
 };
 
-/** Asks the game for the way; the images go it when the game cannot tell. */
-const goToFarm = async (
+const log = (level: "info" | "warn" | "error", msg: string): void =>
+  logger[level](`bean-trading-trade-crops - ${msg}`);
+
+const tradeCrops = async (
   game: Game,
   token: CancellationToken
-): Promise<boolean> => {
-  if ((await game.whereabouts()) === null) {
-    return goByImages(game);
-  }
-  const opened = await openFarming(game, token, (level, msg) =>
-    logger[level](`bean-trading-trade-crops - ${msg}`)
+): Promise<void> => {
+  const trip: TripDeps = {
+    game,
+    log,
+    wait: (ms) => delay(ms, token),
+    now: Date.now,
+    closeMessage: () => closeLavaMessage(game, token, log),
+    closePanels: () => closePanels(game, token, log),
+  };
+  await tradeByData(
+    {
+      ...trip,
+      openFarming: () => openFarming(game, token, log),
+      goToTrader: () => goToTrader(trip),
+      openItems: () => navigation.ui.toItems(game),
+    },
+    BEAN_TRADING_TICKET_COUNT
   );
-  return opened === "open";
+  await closeMenu(game, token);
+  log("info", "done");
 };
 
 const collectCrop = async (
@@ -204,12 +223,19 @@ export default defineScript({
   id: "world6.farming.beanTradingTradeCrops",
   name: "Bean Trading - Trade Crops",
   run: async ({ token, game }) => {
-    if ((await game.whereabouts())?.teleport.isDeadly) {
+    const at = await game.whereabouts();
+    if (at?.teleport.isDeadly) {
       throw new Error(
         "No teleport: the character carries a relic that a teleport destroys, which kills the character"
       );
     }
 
+    if (at !== null && (await game.bags()) !== null) {
+      await tradeCrops(game, token);
+      return;
+    }
+
+    // Without the game's own state, by the images.
     // Verify at least one ticket exists in inventory
     const itemsOpened = await navigation.ui.toItems(game);
     if (!itemsOpened) {
@@ -233,7 +259,7 @@ export default defineScript({
 
       // Collect crop (iterations 2-37)
       if (i > 1) {
-        if (!(await goToFarm(game, token))) {
+        if (!(await goByImages(game))) {
           throw new Error("Farming did not open");
         }
 
