@@ -22,14 +22,13 @@ import {
   wayTo,
 } from "../../../../shared/research/trip";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
-import { townOf } from "../../../../shared/world-map/maps";
 import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { mapName, NEWER_SAVE_MS } from "../../_shared/away/away";
 import { nextReset, type OpenRoll } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
 import { type Memories, type ResearchNow, researchNow } from "./research-now";
-import { type Away, goAway, RESEARCH_WORLD, type VisitDeps } from "./visit";
+import { ARRIVAL_TEXT, type Away, goAway, TOWN, type VisitDeps } from "./visit";
 
 export type TripWorkDeps = VisitDeps & { memories: Memories };
 
@@ -533,7 +532,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
   // ── The way ──────────────────────────────────────────────────────────────
 
   const goTo = async (
-    { go, lookOn, isLost }: Away,
+    { go, travelTo }: Away,
     { stop, map, walk }: Way
   ): Promise<"closed" | "no-stop" | "unread" | "stayed" | null> => {
     if (stop !== null) {
@@ -541,19 +540,19 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         "info",
         `go to ${mapName(stop)} first: from there the sparkles are in view`
       );
-      const failed = await go(stop);
-      if (failed !== null) {
-        return failed === "closed" ? "no-stop" : failed;
+      const went = await travelTo(stop);
+      if (went === "closed") {
+        return "no-stop";
       }
-      const seen = await lookOn(stop);
-      if (seen === "unread") {
+      if (went === "unread" || went === "unconfirmed") {
         return "unread";
       }
-      if (seen === "elsewhere") {
-        isLost();
+      if (went !== "here" && went !== "arrived") {
         return "stayed";
       }
     }
+    // Not by the helper: it looks at the world map on arrival, and here that
+    // is needed only when the sparkles do not show.
     log("info", `go to ${mapName(map)}`);
     const failed = await go(map);
     if (failed === null && walk !== null) {
@@ -596,22 +595,50 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         `TELEPORT did not take the character to ${mapName(map)}: no teleport left, or the game is not answering`
       );
     };
-    /** From a map that a look did not confirm: where the sparkles are on
-     *  arrival depends on it, so the trip goes on only from a town it sees. */
+    /** The trip begins on the map that the world map names, as teleports are
+     *  limited, and in the town only when it names none (ADR 0113). Nothing
+     *  was tried yet, so nothing is given up here. */
+    const start = async (): Promise<void> => {
+      const at = await away.whereAmI();
+      if (typeof at === "number") {
+        log("info", `start from ${mapName(at)}`);
+        return;
+      }
+      log(
+        "info",
+        "the world map does not tell where the character is: start from the town"
+      );
+      const went = await away.travelTo(TOWN);
+      if (went === "unread" || went === "unconfirmed") {
+        throw unreadOn(TOWN);
+      }
+      if (went !== "here" && went !== "arrived") {
+        throw failedBy(
+          `${mapName(TOWN)} was not reached: ${ARRIVAL_TEXT[went]}`
+        );
+      }
+    };
+    /** Where it goes on after a map that a look did not confirm. Where the
+     *  sparkles are on arrival depends on the map before, so it goes on only
+     *  from one that the world map names. */
     const startFromTown = async (): Promise<void> => {
-      const town = townOf(RESEARCH_WORLD);
-      away.isLost();
-      const failed = await away.go(town);
-      const seen = failed === null ? await away.lookOn(town) : failed;
-      if (seen === "unread") {
-        throw unreadOn(town);
+      const went = await away.travelTo(TOWN);
+      if (went === "unread" || went === "unconfirmed") {
+        throw unreadOn(TOWN);
       }
-      if (seen === "closed") {
-        throw failedBy(`${mapName(town)} cannot be selected on the world map`);
+      if (went === "closed") {
+        // As for a character without World 7: any map known for certain will do.
+        const at = await away.whereAmI();
+        if (typeof at !== "number") {
+          throw failedBy(
+            `${mapName(TOWN)} cannot be selected on the world map, which does not tell where the character is`
+          );
+        }
+        log("info", `go on from ${mapName(at)}`);
+        return;
       }
-      if (seen !== "here") {
-        away.isLost();
-        throw noTeleport(town, missingFrom(town));
+      if (went !== "here" && went !== "arrived") {
+        throw noTeleport(TOWN, missingFrom(TOWN));
       }
     };
     /** What an earlier Run of today could not do comes last. */
@@ -619,21 +646,9 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     let deadEnds = 0;
     rollsAtStart = rollsLeft();
 
-    const from = away.map();
-    if (
-      nothingToDo(missingFrom(from)) === null &&
-      (from === null || (await away.lookOn(from)) !== "here")
-    ) {
-      log(
-        "info",
-        from === null
-          ? "the Save does not name the character's map: start from the town"
-          : `the world map does not show the character on ${mapName(from)}, as the Save does: start from the town`
-      );
-      await startFromTown();
-    }
+    await start();
     for (;;) {
-      const here = away.map() ?? townOf(RESEARCH_WORLD);
+      const here = away.map() ?? TOWN;
       const missing = missingFrom(here);
       const reason = nothingToDo(missing);
       if (reason !== null) {
@@ -693,7 +708,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
           );
           if (
             deadEnds < MOST_DEAD_ENDS &&
-            nothingToDo(missingFrom(townOf(RESEARCH_WORLD))) === null
+            nothingToDo(missingFrom(TOWN)) === null
           ) {
             await startFromTown();
           }

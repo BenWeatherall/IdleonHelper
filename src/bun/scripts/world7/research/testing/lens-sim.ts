@@ -68,6 +68,10 @@ export type LensSimOptions = {
   map?: number;
   auto?: "on" | "off";
   teleports?: number;
+  /** Maps whose point does not take a click. */
+  closed?: readonly number[];
+  /** See `SimOptions`. */
+  slowTeleportTo?: number;
   level?: number;
   /** Steps to the left until the desk is in view; none by default. */
   stepsToDesk?: number;
@@ -141,6 +145,8 @@ export const createLensSim = (options: LensSimOptions) => {
       missing: [],
       auto: options.auto ?? "on",
       teleports: options.teleports ?? 100,
+      closed: options.closed ?? [],
+      slowTeleportTo: options.slowTeleportTo,
       onCall: (op) => options.onCall?.(op, state),
     },
     ({ map }) => options.save(state.lenses, map)

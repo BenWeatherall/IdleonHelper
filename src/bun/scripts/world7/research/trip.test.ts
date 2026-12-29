@@ -798,12 +798,214 @@ test("after an app start no roll is repeated, though the Save still has them", a
 });
 
 describe("where the character starts", () => {
-  test("an old Save does not hold the trip: it starts from the town", async () => {
+  /** The world map does not read while `when` holds. */
+  const unreadWhen = (
+    run: ReturnType<typeof sim>,
+    when: () => boolean
+  ): void => {
+    const { readText } = run.deps.game;
+    run.deps.game.readText = async (request, o) =>
+      request.region.y === 49 && when()
+        ? { text: "", places: [], frame: "one" }
+        : readText(request, o);
+  };
+  /** The world map does not read when it is opened first. */
+  const unreadAtFirst = (run: ReturnType<typeof sim>): void =>
+    unreadWhen(
+      run,
+      () => run.calls.filter(({ op }) => op === "clickWhenSeen").length < 2
+    );
+  const gaveUp = (run: ReturnType<typeof sim>) =>
+    (run.published.trip?.notSeen ?? []).map(({ observation }) => observation);
+
+  // Teleports are limited: as many as before #815, which these were seen on.
+  test.each([
+    [1, 305, [300]],
+    [1, 300, [200, 300]],
+    [4, 305, [301]],
+    [28, 305, [315]],
+    [28, 300, [305, 315]],
+    [26, 305, [311]],
+    [26, 311, [300, 311]],
+    [26, 300, [311]],
+  ])(
+    "Observation index %i from map %i costs no TELEPORT more than its way",
+    async (observation, map, teleportedTo) => {
+      const run = sim({ map, missing: [observation], rolls: 1 });
+      await runObservationTrip(run.deps);
+      expect(run.state.rolled).toEqual([observation]);
+      expect(run.state.teleportedTo).toEqual(teleportedTo);
+    }
+  );
+
+  test("is the map that the world map names, whatever the Save says", async () => {
+    for (const saved of [304, 300, 311]) {
+      const run = sim();
+      run.saveSays({ map: saved });
+      await runObservationTrip(run.deps);
+      expect(run.state.teleportedTo).toEqual([311]);
+      expect(run.state.rolled).toHaveLength(3);
+    }
+  });
+
+  test("is the town when the world map does not tell the map", async () => {
     const run = sim();
-    run.saveSays({ map: 304 });
+    unreadAtFirst(run);
     await runObservationTrip(run.deps);
     expect(run.state.teleportedTo).toEqual([300, 311]);
     expect(run.state.rolled).toHaveLength(3);
+  });
+
+  test("a town that is not confirmed either fails the Run and leaves nothing out", async () => {
+    const run = sim();
+    unreadWhen(
+      run,
+      () =>
+        run.state.map === 300 ||
+        run.calls.filter(({ op }) => op === "clickWhenSeen").length < 2
+    );
+    await failing(run, "the world map could not be read");
+    expect(run.state).toMatchObject({ teleportedTo: [300], rolled: [] });
+    expect(gaveUp(run)).toEqual([]);
+  });
+
+  test("nor does a town that no TELEPORT gets to leave anything out", async () => {
+    const none = sim({ teleports: 0 });
+    unreadAtFirst(none);
+    await failing(none, "was not reached");
+    expect(gaveUp(none)).toEqual([]);
+
+    const thrown = sim({
+      onCall: (op, state) => {
+        if (op === "clickWhenSeen" && state.teleportedTo.length > 0) {
+          state.map = 305;
+        }
+      },
+    });
+    unreadAtFirst(thrown);
+    await failing(thrown, "was not reached");
+    expect(thrown.state).toMatchObject({ teleportedTo: [300], rolled: [] });
+    expect(gaveUp(thrown)).toEqual([]);
+  });
+
+  describe("without World 7", () => {
+    const low = (options: Partial<SimOptions>) => {
+      const all = {
+        map: 150,
+        rolls: 3,
+        missing: [27],
+        worlds: 6,
+        ...options,
+      };
+      return createSim(all, (state) => {
+        const save = saveOf(all.missing)(state);
+        const data = save.data as unknown as Record<string, string>;
+        const kills = JSON.parse(data.KLA_2!) as number[][];
+        kills[250]![0] = 1;
+        return {
+          ...save,
+          data: { ...data, KLA_2: JSON.stringify(kills) },
+        } as unknown as RawJson;
+      });
+    };
+
+    test("the trip is made from the map that the world map names", async () => {
+      const run = low({});
+      await runObservationTrip(run.deps);
+      expect(run.state.teleportedTo).toEqual([163]);
+    });
+
+    /** Thrown back from the first Observation's map, once. */
+    const thrown = () => {
+      let isBack = false;
+      return low({
+        missing: [2, 27],
+        onCall: (op, state) => {
+          if (op === "hover" && !isBack) {
+            isBack = true;
+            state.map = 150;
+          }
+        },
+      });
+    };
+
+    test("it goes on from there after a map that it did not get to", async () => {
+      const run = thrown();
+      await runObservationTrip(run.deps);
+      expect(run.logs.join("\n")).toContain("did not get to");
+      expect(run.logs.join("\n")).toContain("info: go on from");
+      expect(run.state.rolled).toHaveLength(3);
+      expect(gaveUp(run)).toHaveLength(1);
+    });
+
+    test("or fails when the world map no longer names one", async () => {
+      const run = thrown();
+      unreadWhen(run, () =>
+        run.logs.some((line) => line.includes("did not get to"))
+      );
+      await failing(run, "does not tell where the character is");
+      expect(run.state.rolled).toEqual([]);
+      expect(gaveUp(run)).toHaveLength(1);
+    });
+
+    test("and a world map that names none fails it, with nothing left out", async () => {
+      const run = low({});
+      unreadWhen(run, () => true);
+      await failing(run, "was not reached: it cannot be selected");
+      expect(run.state.teleportedTo).toEqual([]);
+      expect(gaveUp(run)).toEqual([]);
+    });
+  });
+});
+
+describe("a TELEPORT that seems to do nothing", () => {
+  /** The world map stays for longer than the Run waits, and the character then
+   *  is on the map, or on none that reads. */
+  const slowTo = (
+    map: number,
+    options: Partial<SimOptions>,
+    isUnread = false
+  ) => {
+    const run = sim({ ...options, slowTeleportTo: map });
+    const { readText } = run.deps.game;
+    run.deps.game.readText = async (request, o) =>
+      request.region.y === 49 && isUnread && run.state.map === map
+        ? { text: "", places: [], frame: "one" }
+        : readText(request, o);
+    return run;
+  };
+
+  test.each([
+    ["the sparkles' map", 311, {}, [311]],
+    ["the map on the way", 305, { map: 300, missing: [28] }, [305, 315]],
+  ] as const)(
+    "and was only slow is an arrival on %s",
+    async (_, map, options, teleportedTo) => {
+      const run = slowTo(map, options);
+      await runObservationTrip(run.deps);
+      expect(run.state).toMatchObject({ rolls: 0, auto: "off" });
+      expect(run.state.teleportedTo).toEqual([...teleportedTo]);
+      expect(run.published.trip!.notSeen).toEqual([]);
+    }
+  );
+
+  test.each([
+    ["the sparkles' map", 311, {}],
+    ["the map on the way", 305, { map: 300, missing: [28] }],
+  ] as const)(
+    "on %s with a world map that does not read then leaves nothing out",
+    async (_, map, options) => {
+      const run = slowTo(map, options, true);
+      await failing(run, "the world map could not be read");
+      expect(run.state.teleportedTo).toEqual([map]);
+      expect(run.published.trip?.notSeen ?? []).toEqual([]);
+    }
+  );
+
+  test("and has the character elsewhere leaves all out", async () => {
+    const run = sim({ teleports: 0, map: 300, missing: [28] });
+    await failing(run, "TELEPORT did not take the character");
+    expect(run.published.trip!.notSeen).toHaveLength(1);
   });
 });
 
