@@ -10,6 +10,7 @@ const read = ({
   activity = "FIGHTING",
   /** The bar shows the tiers only while the game gives a multikill. */
   bar = [2.75e24, 5.5e24, 2.95e24] as unknown[],
+  parts = [959.4, 1074] as unknown[],
   hasScript = true,
 } = {}) => {
   const info = Object.assign([], {
@@ -28,6 +29,7 @@ const read = ({
     gameAttributes: {
       h: {
         MenuType: 5,
+        DNSM: { h: { MKtzioDN2: parts[0], MKtzioDN: parts[1] } },
         MenuType2: menuType2,
         AFKtarget: "babaMummy",
         MonsterDefinitionsGET: {
@@ -64,9 +66,17 @@ describe("the read of the AFK info", () => {
           damage: 2.95e24,
           tierStart: 2.75e24,
           nextTier: 5.5e24,
+          parts: { base: 959.4, perTier: 1074 },
         },
       },
     });
+  });
+
+  test("the parts of another multikill are left out", () => {
+    const partsOf = (parts: unknown[]) =>
+      read({ parts })?.numbers?.multikill?.parts;
+    expect(partsOf([112, 112.9])).toBeNull();
+    expect(partsOf([undefined, 1074])).toBeNull();
   });
 
   test("no multikill for a miner, nor without one on the bar", () => {

@@ -7,10 +7,12 @@ import {
   type FarmPart,
   type FarmReading,
   farmPartOf,
-  hasDoublingTiers,
   multikillWith,
   NO_FARM_BONUSES,
+  squeezed,
+  tierStepOf,
   tierWith,
+  unsqueezed,
 } from "./farm-model";
 import type { CardInventory } from "./inventory";
 
@@ -86,9 +88,87 @@ describe("the farm model", () => {
     expect(farm.multikillPerTier).toBeCloseTo(41_771 / 38, 6);
   });
 
-  test("the tiers of World 7 are told apart", () => {
-    expect(hasDoublingTiers({ tierStart: 5.5, nextTier: 11 })).toBe(true);
-    expect(hasDoublingTiers({ tierStart: 2.2, nextTier: 11 })).toBe(false);
+  test("the tiers of World 7 are told apart, the first one too", () => {
+    const step = (tier: number, nextTier: number) =>
+      tierStepOf({ tier, tierStart: 1, nextTier });
+    expect([step(9, 2), step(9, 5), step(1, 4), step(1, 25)]).toEqual([
+      2, 5, 2, 5,
+    ]);
+    expect(step(9, 4)).toBeNull();
+  });
+});
+
+/** The owner's presets on map 301 on 2026-12-29, by the game's own state. */
+describe("World 7", () => {
+  const PARTS = {
+    base: 112.048_234_567_078_81,
+    perTier: 112.937_575_302_535_72,
+  };
+  const TIER = { tier: 15, tierStart: 2.136_23, nextTier: 10.681_15 };
+  const DROPS_ON: FarmReading = {
+    bonuses: NO_FARM_BONUSES,
+    multikill: 1806,
+    damage: 3.462_06,
+    ...TIER,
+    parts: PARTS,
+  };
+  const farm = farmPartOf(
+    DROPS_ON,
+    [],
+    { afk: part(12.5), damage: part(13) },
+    {},
+    5
+  );
+
+  test("tells what the AFK info showed with other cards", () => {
+    const mk = (bonuses: object) =>
+      Math.floor(multikillWith(farm, { ...NO_FARM_BONUSES, ...bonuses }));
+    expect(mk({})).toBe(1806);
+    expect(mk({ multikill: 138.25 })).toBe(1847);
+    // Preset 4: twice the damage, and still the same tier.
+    expect(mk(DAMAGE_CARDS)).toBe(1806);
+    expect(tierWith(farm, DAMAGE_CARDS)).toBe(15);
+  });
+
+  test("a tier takes five times the damage", () => {
+    // 10.68 / 3.462 = 3.085 times.
+    const more = (times: number) =>
+      tierWith(farm, { ...NO_FARM_BONUSES, damageMulti: (times - 1) * 100 });
+    expect([more(3.08), more(3.09), more(15.4), more(15.5)]).toEqual([
+      15, 16, 16, 17,
+    ]);
+  });
+
+  test("the cards the measuring preset holds are taken off", () => {
+    const withCards = farmPartOf(
+      {
+        ...DROPS_ON,
+        bonuses: { ...NO_FARM_BONUSES, multikill: 138.25 },
+        multikill: 1847,
+        parts: { ...PARTS, perTier: PARTS.perTier + 138.25 / 50 },
+      },
+      [],
+      { afk: null, damage: null },
+      {},
+      5
+    );
+    expect(withCards.multikillPerTier).toBeCloseTo(farm.multikillPerTier, 6);
+  });
+
+  test("the squeeze goes back and forth", () => {
+    for (const raw of [5, 20, 35, 49, 60, 99, 120, 170, 220, 260, 990]) {
+      expect(unsqueezed(squeezed(raw))).toBeCloseTo(raw, 6);
+    }
+  });
+
+  test("a multikill card is worth less there than a drop rate card", () => {
+    const from = inventory({ Boss6A: 5, Boss6C: 2 });
+    const first = (measured: FarmPart) =>
+      pickFarmCards("farm-material", from, 1, {
+        addedPart: 83.4,
+        farm: measured,
+      })!.cards[0]!.card.id;
+    expect(first(farm)).toBe("Boss6A");
   });
 });
 

@@ -15,6 +15,7 @@ import type { CardInventory } from "./inventory";
 /** Measured with the owner's presets on 2026-12-25; the fight is made up. */
 const DAMAGE = { ...NO_FARM_BONUSES, damageAdded: 284.5, damageMulti: 71.75 };
 const FARM: FarmPart = {
+  tierStep: 2,
   afkPart: 11.76,
   damagePart: 12.18,
   multikillBase: 959,

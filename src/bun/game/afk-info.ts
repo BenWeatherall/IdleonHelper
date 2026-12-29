@@ -22,6 +22,8 @@ export type RawAfkInfo = {
   tier: number | null;
   tierStart: number | null;
   nextTier: number | null;
+  base: number | null;
+  perTier: number | null;
   /** What the bar shows: tier, next tier and damage only with a multikill. */
   barStart: number | null;
   barEnd: number | null;
@@ -62,6 +64,8 @@ export const READ_AFK_INFO = `function () {
     tier: number(() => info[92]),
     tierStart: number(() => info[93]),
     nextTier: number(() => info[94]),
+    base: number(() => all.DNSM.h.MKtzioDN2),
+    perTier: number(() => all.DNSM.h.MKtzioDN),
     barStart: number(() => rows[9]),
     barEnd: number(() => rows[10]),
     barValue: number(() => rows[11]),
@@ -84,10 +88,23 @@ const numbersOf = (raw: RawAfkInfo): LiveAfkInfo["numbers"] => {
     barValue !== null &&
     raw.barStart === tierStart &&
     raw.barEnd === nextTier;
+  // The game overwrites them whenever it works a multikill out.
+  const { base, perTier } = raw;
+  const isOfIt =
+    base !== null &&
+    perTier !== null &&
+    Math.floor(base + (tier ?? 0) * perTier) === multikill;
   return {
     gains: Number(gains),
     multikill: hasMultikill
-      ? { percent: multikill, tier, damage: barValue, tierStart, nextTier }
+      ? {
+          percent: multikill,
+          tier,
+          damage: barValue,
+          tierStart,
+          nextTier,
+          parts: isOfIt ? { base, perTier } : null,
+        }
       : null,
   };
 };

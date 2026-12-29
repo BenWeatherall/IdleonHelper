@@ -113,7 +113,7 @@ const gameWith = (options: {
   /** A map whose monster gives no multikill. */
   hasNoMultikill?: boolean;
   /** The AFK info by the game's own state; its picture reads as nothing. */
-  live?: { activity?: string };
+  live?: { activity?: string; isWorld7?: boolean };
 }) => {
   const state = { picked: options.picked, screen: "cards" };
   const visited: number[] = [];
@@ -227,7 +227,10 @@ const gameWith = (options: {
                     tier: numberIn(afk.tier),
                     damage,
                     tierStart,
-                    nextTier,
+                    nextTier: live.isWorld7 ? tierStart * 5 : nextTier,
+                    parts: live.isWorld7
+                      ? { base: 112.05, perTier: 112.9376 }
+                      : null,
                   },
             }
           : null,
@@ -288,6 +291,18 @@ describe("measuring drop rate", () => {
     expect(farm.damagePart!).toBeLessThan(13.5);
     expect(state.picked).toBe(4);
   }, 20_000);
+
+  test("World 7 is measured by the game's own parts of the multikill", async () => {
+    const { game } = gameWith({
+      presets: [DROPS, DAMAGE],
+      picked: 1,
+      live: { isWorld7: true },
+    });
+    const farm = (await measureWith(game)).farm!;
+    expect(farm.tierStep).toBe(5);
+    expect(farm.multikillBase).toBe(112.05);
+    expect(farm.multikillPerTier).toBeCloseTo(989.88, 1);
+  });
 
   test.each([
     { live: { activity: "MINING" }, hasNoMultikill: false },

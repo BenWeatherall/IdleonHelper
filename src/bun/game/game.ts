@@ -490,6 +490,9 @@ export type LiveAfkInfo = {
       damage: number;
       tierStart: number;
       nextTier: number;
+      /** What makes up the percent, base + tier * per tier, as squeezed in
+       *  World 7; null when the game's last ones are not of this percent. */
+      parts: { base: number; perTier: number } | null;
     } | null;
   } | null;
 };

@@ -19,7 +19,8 @@ import {
   type FarmPart,
   type FarmReading,
   farmPartOf,
-  hasDoublingTiers,
+  type TierStep,
+  tierStepOf,
 } from "../../../../shared/cards/farm-model";
 import { errorMessage } from "../../../../shared/error-message";
 import type { CardDropRate } from "../../../../types/scripts";
@@ -233,6 +234,7 @@ type AfkInfo = {
   damage: Shown;
   tierStart: Shown;
   nextTier: Shown;
+  parts?: FarmReading["parts"];
 };
 
 const exactly = (value: number): Shown => ({ low: value, high: value });
@@ -246,6 +248,7 @@ const infoOf = ({ numbers }: LiveAfkInfo): AfkInfo | null =>
         damage: exactly(numbers.multikill.damage),
         tierStart: exactly(numbers.multikill.tierStart),
         nextTier: exactly(numbers.multikill.nextTier),
+        parts: numbers.multikill.parts,
       }
     : null;
 
@@ -355,6 +358,19 @@ const partFrom = (
   return part !== null && isClose(part) ? part : null;
 };
 
+const mustKnowTiers = (info: AfkInfo): TierStep => {
+  const step = tierStepOf({
+    tier: info.tier,
+    tierStart: middleOf(info.tierStart),
+    nextTier: middleOf(info.nextTier),
+  });
+  // World 7 squeezes the parts, so what the picture shows does not tell them.
+  if (step === null || (step === 5 && !info.parts)) {
+    throw new Error("the multikill tiers of this map cannot be told");
+  }
+  return step;
+};
+
 const farmPart = (home: SeenPreset, others: SeenPreset[]): FarmPart => {
   const readingOf = ({ totals, info }: SeenPreset): FarmReading => ({
     bonuses: {
@@ -370,11 +386,9 @@ const farmPart = (home: SeenPreset, others: SeenPreset[]): FarmPart => {
     damage: middleOf(info.damage),
     tierStart: middleOf(info.tierStart),
     nextTier: middleOf(info.nextTier),
+    parts: info.parts,
   });
   const reading = readingOf(home);
-  if (!hasDoublingTiers(reading)) {
-    throw new Error("the multikill tiers of this world are not supported yet");
-  }
   const parts = {
     afk: partFrom(home, others, ({ totals, info }) => ({
       stat: { low: info.gains - 0.5, high: info.gains + 0.5 },
@@ -390,7 +404,13 @@ const farmPart = (home: SeenPreset, others: SeenPreset[]): FarmPart => {
   const presets = Object.fromEntries(
     [home, ...others].map((preset) => [preset.slot, readingOf(preset).bonuses])
   );
-  return farmPartOf(reading, others.map(readingOf), parts, presets);
+  return farmPartOf(
+    reading,
+    others.map(readingOf),
+    parts,
+    presets,
+    mustKnowTiers(home.info)
+  );
 };
 
 const isForDrops = (slot: number): boolean =>
@@ -399,7 +419,7 @@ const isForDrops = (slot: number): boolean =>
 const logFarm = (farm: FarmPart, { multikill, tier }: AfkInfo): void => {
   const known = (part: number | null) => part?.toFixed(1) ?? "not known";
   logger.log(
-    `Multikill ${multikill}% on tier ${tier}: ${farm.multikillBase.toFixed(0)}% and ${farm.multikillPerTier.toFixed(0)}% per tier; added part of AFK gains ${known(farm.afkPart)}, of damage ${known(farm.damagePart)}`
+    `Multikill ${multikill}% on tier ${tier}: ${farm.multikillBase.toFixed(0)}% and ${farm.multikillPerTier.toFixed(0)}% per tier${farm.tierStep === 5 ? " before World 7 squeezes it" : ""}; added part of AFK gains ${known(farm.afkPart)}, of damage ${known(farm.damagePart)}`
   );
 };
 
@@ -481,6 +501,7 @@ const measure = async (
     try {
       await mustFight(game);
       const atHomeInfo = await openAfkInfo(game, token);
+      mustKnowTiers(atHomeInfo);
       const others: SeenPreset[] = [];
       for (const [slot, totals] of awayTotals) {
         await openCards(game, token);

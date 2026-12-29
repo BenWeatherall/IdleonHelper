@@ -108,6 +108,8 @@ From N.js (`OverkillStuffs`, `MultiKillTOTAL`, `AFKgainrates`, `DamageDealed`), 
   | 2       | 3.4903e24 | 1806%     | 1357%     |
   | 4       | 7.5377e24 | 1806%     | 1325%     |
 
+- The squeeze of World 7, for the base and for what a tier gives, each on its own: up to 20 as it is; from 20 `20 + (x - 20) / 1.1`; from 50 `47.3 + (x - 50) / 1.5`; from 100 `80.6 + (x - 100) / 5`; from 150 `90.6 + (x - 150) / 10`; from 200 `95.6 + (x - 200) / 20`; from 250 `98.14 + (x - 250) / 50`.
+- The game keeps both parts as it last worked them out, squeezed: `DNSM.MKtzioDN2` is the base, `DNSM.MKtzioDN` what a tier gives. Live with preset 5: 112.048 and 112.938, and 112.048 + 15 x 112.938 = 1806. With the 138.25% of preset 1 that makes 1847, as shown.
 - Total Damage Multi is a factor of its own. Total Damage is added to others, with a part of 12.2 there; the AFK gains' part is 11.8.
 - Multikill multiplies only the monster's first drop that is no coin, no card and needs no quest, and drop rate multiplies all of them.
 
