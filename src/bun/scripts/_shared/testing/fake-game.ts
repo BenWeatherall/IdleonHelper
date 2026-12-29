@@ -51,6 +51,7 @@ export type FakeCall =
         | "alchemy"
         | "cards"
         | "afkInfo"
+        | "research"
         | "weeklyBattle"
         | "emperor"
         | "upgrades";
@@ -186,6 +187,10 @@ export const createFakeGame = (
     },
     cards: async () => {
       calls.push({ op: "cards" });
+      return null;
+    },
+    research: async () => {
+      calls.push({ op: "research" });
       return null;
     },
     afkInfo: async () => {

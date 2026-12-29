@@ -2,7 +2,7 @@ import type { IdleonRawData } from "@/types/raw-json";
 import type { ResearchCharacter } from "@/types/research";
 import { readArray, readNumber } from "./save-values";
 
-const RESEARCH_SKILL = 20;
+export const RESEARCH_SKILL = 20;
 const DIVINITY_SKILL = 14;
 
 /** The index of every character: those with a `Lv0_<c>`, from 0 up. */

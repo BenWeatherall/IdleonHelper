@@ -471,6 +471,37 @@ export type LiveWeeklyBattle = {
   marks: string;
 };
 
+/** Research, by the game's own state (ADR 0080). */
+export type LiveResearch = {
+  /** The screen is open and drawn. */
+  isOpen: boolean;
+  /** What the left side shows; null while it is not open, or between two. */
+  mode: "grid" | "shapes" | "notes" | null;
+  /** The selected Grid square; null for none. */
+  square: number | null;
+  /** The selected Grid shape; null for none. */
+  shape: number | null;
+  /** The mouse holds a Lens or a Grid shape. */
+  isHolding: boolean;
+  /** Squares a Grid shape left that the game offers to every shape once more. */
+  offeredAgain: number[];
+  /** The character's Research level, and its EXP towards the next. */
+  level: number;
+  exp: number;
+  /** Rolls in a row that missed. */
+  misses: number;
+  /** Observation rolls left today. */
+  rollsLeft: number;
+  /** The game's own `Research`, which is what the Save's key has. */
+  research: unknown[];
+  /** The sparkles on this map. The panel shows while the mouse is on them. */
+  sparkles: { observation: number; isPanelShown: boolean }[];
+  /** The middle of the desk in the World 7 town, which opens the screen at one
+   *  click; outside the Frame when the camera is elsewhere, null on another
+   *  map. */
+  desk: Point | null;
+};
+
 /** The AFK info, by the game's own state (ADR 0080). What the character does
  *  is known while it is closed too. */
 export type LiveAfkInfo = {
@@ -763,6 +794,8 @@ export type Game = {
   summoning(): Promise<LiveSummoning | null>;
   /** The AFK info; null as `whereabouts`. */
   afkInfo(): Promise<LiveAfkInfo | null>;
+  /** Research; null as `whereabouts`. */
+  research(): Promise<LiveResearch | null>;
   /** The Cards screen; null as `whereabouts`. */
   cards(): Promise<LiveCards | null>;
   /** Alchemy; null as `whereabouts`. */

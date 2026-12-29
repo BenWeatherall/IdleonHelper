@@ -35,8 +35,25 @@ export type ObservationPanel = {
   rollsLeft: number;
 };
 
-/** What the panel says; null when none is in view or a line does not read. */
+/** What the panel says; null when none is in view, a line does not read, or
+ *  the game itself has it otherwise. */
 export const readPanel = async (
+  game: Pick<Game, "look" | "readText" | "research">
+): Promise<ObservationPanel | null> => {
+  const live = await game.research();
+  const shown = live?.sparkles.find(({ isPanelShown }) => isPanelShown);
+  if (live !== null && shown === undefined) {
+    return null;
+  }
+  const panel = await readPanelByImage(game);
+  return live === null ||
+    (panel?.observation === shown?.observation &&
+      panel?.rollsLeft === live.rollsLeft)
+    ? panel
+    : null;
+};
+
+const readPanelByImage = async (
   game: Pick<Game, "look" | "readText">
 ): Promise<ObservationPanel | null> => {
   const [seen] = await game.look(OBSERVATION_PANEL);

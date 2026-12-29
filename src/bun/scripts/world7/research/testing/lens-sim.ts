@@ -17,6 +17,7 @@ import { namedTargets, perTarget } from "../../../../game/game";
 import { Key } from "../../../keys";
 import type { LensesDeps } from "../lenses";
 import { createSim } from "./game-sim";
+import { liveResearchOf } from "./live-sim";
 
 const TOWN = 300;
 const DESK: Point = { x: 235, y: 160 };
@@ -32,6 +33,8 @@ export type LensSimOptions = {
   multiplier: number;
   save: (lenses: readonly Lens[], map: number) => RawJson;
   drags?: DragOutcome[];
+  /** The game itself tells how Research is (ADR 0080). */
+  tells?: boolean;
   map?: number;
   auto?: "on" | "off";
   teleports?: number;
@@ -164,6 +167,16 @@ export const createLensSim = (options: LensSimOptions) => {
     },
     game: {
       ...inner,
+      research: async () =>
+        options.tells
+          ? liveResearchOf(options.save(state.lenses, base.state.map), {
+              isOpen: state.open,
+              desk:
+                base.state.map === TOWN
+                  ? { x: stepsToDesk > 0 ? -300 : DESK.x, y: DESK.y }
+                  : null,
+            })
+          : null,
       look: (async (target: Target) => {
         const isOurs = Object.values(namedTargets(target)).some(({ image }) =>
           image.includes("world-7/research/")

@@ -62,6 +62,8 @@ export const createShapeMemory = (
       saved: {
         shapes: GridShape[];
         squares: readonly GridSquare[];
+        /** By the game itself; a Save does not have them. */
+        offeredAgain?: number[];
         /** When the Save was first built (`builtAt` of the Lens memory). */
         builtAt: number;
       }
@@ -71,7 +73,7 @@ export const createShapeMemory = (
         ? {
             shapes: saved.shapes,
             owners: saved.squares.map(({ shape }) => shape),
-            offeredAgain: [],
+            offeredAgain: saved.offeredAgain ?? [],
             sure: true,
           }
         : { ...moved.layout, sure: moved.sure };

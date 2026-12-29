@@ -27,6 +27,7 @@ import { namedTargets, perTarget } from "../../../../game/game";
 import { Key } from "../../../keys";
 import type { ShapesDeps } from "../shapes";
 import { createSim } from "./game-sim";
+import { liveResearchOf } from "./live-sim";
 
 const TOWN = 300;
 const DESK: Point = { x: 235, y: 160 };
@@ -49,6 +50,8 @@ export type ShapeSimOptions = {
   outside: OutsideMultiplier;
   save: (grid: ShapeGrid, map: number) => RawJson;
   drags?: DragOutcome[];
+  /** The game itself tells how Research is (ADR 0080). */
+  tells?: boolean;
   /** Presses that end before the game has gone over the squares, the first
    *  ones; it does not in the drag before one either. */
   weakPresses?: number;
@@ -192,6 +195,19 @@ export const createShapeSim = (options: ShapeSimOptions) => {
     },
     game: {
       ...inner,
+      research: async () =>
+        options.tells
+          ? liveResearchOf(options.save(state.grid, base.state.map), {
+              isOpen: state.open,
+              mode: !state.open ? null : state.shapesMode ? "shapes" : "grid",
+              shape: state.shapesMode ? selected : null,
+              offeredAgain: [...(state.grid.offeredAgain ?? [])],
+              desk:
+                base.state.map === TOWN
+                  ? { x: stepsToDesk > 0 ? -300 : DESK.x, y: DESK.y }
+                  : null,
+            })
+          : null,
       look: (async (target: Target) => {
         const isOurs = Object.values(namedTargets(target)).some(({ image }) =>
           image.includes("world-7/research/")

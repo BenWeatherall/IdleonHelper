@@ -1,6 +1,7 @@
 // Research as it is in the game now (#420): the newest Save, with all that
-// this app did since and no Save shows yet. Every mode on the Research screen
-// and Research Auto start from it.
+// this app did since and no Save shows yet, or what the game itself says once
+// it is asked (ADR 0080). Every mode on the Research screen and Research Auto
+// start from it.
 
 import { parseResearch } from "../../../../parsers/research";
 import { parseWhereabouts } from "../../../../parsers/whereabouts";
@@ -13,11 +14,14 @@ import {
 } from "../../../../shared/research/shape-job";
 import type { GridShape, Lens, ResearchData } from "../../../../types/research";
 import type { Whereabouts } from "../../../../types/whereabouts";
+import type { Game, LiveResearch } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import type { BackFromBefore } from "../../_shared/away/way-home";
+import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import type { BuyMemory } from "./buy-memory";
 import type { LensMemory } from "./lens-memory";
+import { withLive } from "./live";
 import type { ResearchTripMemory } from "./memory";
 import type { ShapeLayout, ShapeMemory } from "./shape-memory";
 
@@ -65,7 +69,12 @@ export const savedOf = ({ save }: SaveSnapshot): Saved | string => {
 const lensesOwned = (account: ResearchAccount): number =>
   Object.values(owned(account).value.lenses).reduce((sum, n) => sum + n, 0);
 
+/** Levels a character may gain between a Save and now. More, or fewer than it
+ *  had, is another character. */
+const MOST_GAINED = 5;
+
 type ResearchNowDeps = {
+  game: Pick<Game, "research">;
   save: RunSave;
   now: () => number;
   memories: Memories;
@@ -75,7 +84,7 @@ export type ResearchNow = ReturnType<typeof followResearch>;
 
 /** Research from a Save on; `newer` takes the ones that follow. */
 const followResearch = (
-  { save, now, memories, broughtTo }: ResearchNowDeps,
+  { game, save, now, memories, broughtTo }: ResearchNowDeps,
   first: SaveSnapshot,
   start: Saved
 ) => {
@@ -92,7 +101,39 @@ const followResearch = (
           ...read,
           whereabouts: { ...read.whereabouts, currentMap: broughtTo },
         };
-  let saved = placed(start);
+  /** By the Save alone. */
+  let bySave = placed(start);
+  /** What the game said last. `at` is as a Save's `builtAt`: one that shows as
+   *  much is on its way for `SAVE_TRAVEL_MS`. */
+  let live: { screen: LiveResearch; saved: Saved; at: number } | null = null;
+  const savedNow = (): Saved => live?.saved ?? bySave;
+  const builtNow = (): number => live?.at ?? builtAt;
+
+  const readFrom = (screen: LiveResearch): Saved | null => {
+    const read = savedOf({
+      ...snapshot,
+      save: withLive(snapshot.save, screen),
+    });
+    return typeof read === "string" ? null : placed(read);
+  };
+
+  /** Asks the game itself; false when it does not tell. */
+  const sync = async (): Promise<boolean> => {
+    const askedAt = now();
+    const screen = await game.research();
+    const { level } = bySave.account;
+    const read =
+      screen === null ||
+      screen.level < level ||
+      screen.level > level + MOST_GAINED
+        ? null
+        : readFrom(screen);
+    if (screen === null || read === null) {
+      return false;
+    }
+    live = { screen, saved: read, at: askedAt + SAVE_TRAVEL_MS + 1 };
+    return true;
+  };
 
   /** Takes a Save when it is from after `from`: one built again from the same
    *  game data, or from the cache, shows nothing new (#446). */
@@ -110,22 +151,31 @@ const followResearch = (
     }
     builtAt = newerBuiltAt;
     snapshot = newer;
-    saved = placed(read);
+    bySave = placed(read);
+    if (live !== null) {
+      const again = live.at > builtAt ? readFrom(live.screen) : null;
+      live = again && { ...live, saved: again };
+    }
     return true;
   };
 
   const lensesNow = (): { lenses: Lens[]; sure: boolean } =>
-    lenses.lenses(character, { lenses: saved.lenses, builtAt });
+    lenses.lenses(character, {
+      lenses: savedNow().lenses,
+      builtAt: builtNow(),
+    });
   const layoutNow = (): ShapeLayout & { sure: boolean } =>
     shapes.layout(character, {
-      shapes: saved.shapes,
-      squares: saved.account.squares,
-      builtAt,
+      shapes: savedNow().shapes,
+      squares: savedNow().account.squares,
+      offeredAgain: live?.screen.offeredAgain,
+      builtAt: builtNow(),
     });
   const accountWith = (owners: Owners): ResearchAccount => {
     const found = new Set(trips.trip(now()).found);
-    const { observations } = saved.account;
-    const account = buys.withBought(character, saved.account, builtAt);
+    const { account: known } = savedNow();
+    const { observations } = known;
+    const account = buys.withBought(character, known, builtNow());
     return {
       ...account,
       lenses: lensesNow().lenses,
@@ -138,13 +188,35 @@ const followResearch = (
     };
   };
 
+  /** Waits for a Save from after `after`; false when none came. */
+  const newer = async (after: number, timeoutMs: number): Promise<boolean> => {
+    const deadline = now() + timeoutMs;
+    const from = Math.max(after, builtAt);
+    for (let since = from; now() < deadline;) {
+      const next = await save.waitForNewer(since, {
+        timeoutMs: deadline - now(),
+      });
+      if (next === null) {
+        return false;
+      }
+      since = next.receivedAt;
+      if (take(next, from)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   return {
     character,
-    /** The Save alone. */
-    saved: () => saved,
+    /** The Save alone, or with what the game said since. */
+    saved: savedNow,
     /** When the game data of that Save first came to the app; 0 for one from
      *  the cache, which shows nothing done since. */
-    builtAt: () => builtAt,
+    builtAt: builtNow,
+    sync,
+    /** Whether `saved` is by the game itself. */
+    isLive: (): boolean => live !== null,
     /** When that Save was built, also one from the cache. */
     savedAt: (): number => snapshot.lastUpdated ?? snapshot.receivedAt,
     lenses: lensesNow,
@@ -156,11 +228,13 @@ const followResearch = (
     lensesWaiting: (): number =>
       Math.max(
         0,
-        lensesOwned(accountWith(layoutNow().owners)) - saved.lenses.length
+        lensesOwned(accountWith(layoutNow().owners)) - savedNow().lenses.length
       ),
     /** Whether a Run ended in the middle of something. */
     isSure: (): boolean =>
-      lensesNow().sure && layoutNow().sure && buys.isSure(character, builtAt),
+      lensesNow().sure &&
+      layoutNow().sure &&
+      buys.isSure(character, builtNow()),
     /** The first time a Save can show all that was done. */
     shownFrom: (): number =>
       Math.max(
@@ -168,24 +242,11 @@ const followResearch = (
         shapes.shownFrom(character),
         buys.shownFrom(character)
       ),
-    /** Waits for a Save from after `after`; false when none came. */
-    newer: async (after: number, timeoutMs: number): Promise<boolean> => {
-      const deadline = now() + timeoutMs;
-      const from = Math.max(after, builtAt);
-      for (let since = from; now() < deadline;) {
-        const newer = await save.waitForNewer(since, {
-          timeoutMs: deadline - now(),
-        });
-        if (newer === null) {
-          return false;
-        }
-        since = newer.receivedAt;
-        if (take(newer, from)) {
-          return true;
-        }
-      }
-      return false;
-    },
+    /** The newest Save, which alone says where the character is. */
+    newer,
+    /** Research from after `after`: the game's own word, else a newer Save. */
+    newerResearch: async (after: number, timeoutMs: number): Promise<boolean> =>
+      ((await sync()) && builtNow() > after) || newer(after, timeoutMs),
     /** Takes the newest Save there is, without a wait. */
     refresh: (): void => {
       const latest = save.latest();

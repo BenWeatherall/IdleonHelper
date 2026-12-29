@@ -10,6 +10,7 @@ import {
   worldOf,
   WORLDS,
 } from "../../../../../shared/research/world-map";
+import type { RawJson } from "../../../../../types/raw-json";
 import type { Point, ReadTextRequest } from "../../../../game/game";
 import type { RunSave } from "../../../../save/run-save";
 import type { SaveSnapshot } from "../../../../save/save-holder";
@@ -21,6 +22,7 @@ import { createTripMemory } from "../memory";
 import type { Memories } from "../research-now";
 import { createShapeMemory } from "../shape-memory";
 import type { TripDeps } from "../trip";
+import { liveResearchOf } from "./live-sim";
 
 /** `moved`: a miss after which the sparkles are elsewhere on the Frame until the
  *  character arrives anew (seen live at Observation 28). */
@@ -46,6 +48,8 @@ export type SimOptions = {
   hidden?: readonly number[];
   /** The game takes only a scroll for a hover, as #394 saw. */
   ignoresHover?: boolean;
+  /** The game itself tells how Research is (ADR 0080). */
+  tells?: boolean;
   /** How long each look at the game takes. */
   lookMs?: number;
   /** Called before every call to the game. */
@@ -267,6 +271,22 @@ export const createSim = (
   const { game } = fake;
   const sim: typeof game = {
     ...game,
+    research: async () => {
+      const sparkles = panel() ?? here();
+      return options.tells
+        ? liveResearchOf(saveOf(state) as RawJson, {
+            sparkles:
+              sparkles === null
+                ? []
+                : [
+                    {
+                      observation: sparkles.observation,
+                      isPanelShown: panel() !== null,
+                    },
+                  ],
+          })
+        : null;
+    },
     look: (async (target: never, o?: never) => {
       called("look");
       clock += options.lookMs ?? 0;

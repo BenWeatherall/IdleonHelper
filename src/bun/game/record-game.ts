@@ -362,6 +362,12 @@ export const recordGame = (
       save();
       return cards;
     },
+    research: async () => {
+      const research = await inner.research();
+      steps[steps.length - 1]!.looks.push({ op: "research", research });
+      save();
+      return research;
+    },
     afkInfo: async () => {
       const afkInfo = await inner.afkInfo();
       steps[steps.length - 1]!.looks.push({ op: "afkInfo", afkInfo });

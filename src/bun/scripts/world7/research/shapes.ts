@@ -139,6 +139,8 @@ export const createShapeWork = (
     | {
         ok: true;
         total: Total;
+        /** The game itself has every square as it should be. */
+        isTold: boolean;
         /** The last states that fit what was read. */
         possible: number[];
         /** The Additive part was measured on the way. */
@@ -152,6 +154,7 @@ export const createShapeWork = (
   ): Promise<Played> => {
     let outside = outsideNow(memories, research, accountNow(), multiplier);
     let learned = false;
+    let isTold = false;
     let possible = [0];
     let account = accountNow();
     let total: Total =
@@ -202,7 +205,7 @@ export const createShapeWork = (
         },
         now(),
         // Several states can give one rate: then only a Save tells.
-        result.total !== "short" && possible.length === 1
+        result.isTold || (result.total !== "short" && possible.length === 1)
       );
       if (
         move.states.length > 1 &&
@@ -237,8 +240,9 @@ export const createShapeWork = (
       }
       account = after;
       ({ total } = result);
+      isTold = result.isTold;
     }
-    return { ok: true, total, possible, learned };
+    return { ok: true, total, isTold, possible, learned };
   };
 
   /** With the total too short to check by, only a Save tells the owners. */
@@ -312,7 +316,7 @@ export const createShapeWork = (
       if (!played.ok) {
         return played;
       }
-      if (typeof played.total !== "number") {
+      if (typeof played.total !== "number" && !played.isTold) {
         const failed = await seeInSave(job, played.possible);
         if (failed !== null) {
           return failed;
@@ -371,7 +375,7 @@ export const createShapeWork = (
   ): Promise<{ multiplier: number | null; off: FormulaOff | null }> => {
     log(
       "warn",
-      `${failed.reason}${failed.inSave ? "" : ": wait for a Save written after the last move, at most 5 minutes"}`
+      `${failed.reason}${failed.inSave ? "" : ": ask the game, or wait for a Save written after the last move, at most 5 minutes"}`
     );
     if (
       !failed.inSave &&

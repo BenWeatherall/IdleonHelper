@@ -500,3 +500,38 @@ describe("a trip that does not end by itself", () => {
     expect(run.logs.join("\n")).toContain("Enclave of Eyes cannot be selected");
   });
 });
+
+describe("with the game's own word", () => {
+  test("knows a find at the click, and rolls for the next one at once", async () => {
+    const run = sim({
+      tells: true,
+      missing: [26, 27],
+      outcomes: ["find", "miss", "miss"],
+    });
+    // No Save comes.
+    await runObservationTrip(run.deps);
+    expect(run.state.found).toEqual([27]);
+    expect(run.state.rolled).toEqual([27, 26, 26]);
+    expect(run.logs.join("\n")).toContain("found Unblinking Eye, 2 rolls left");
+    expect(run.deps.memories.trips.openRoll()).toBeNull();
+  });
+
+  test("knows a find on the last roll", async () => {
+    const run = sim({ tells: true, rolls: 1, outcomes: ["find"] });
+    await runObservationTrip(run.deps);
+    expect(run.state.found).toEqual([26]);
+    expect(run.logs.join("\n")).toContain("found");
+    expect(run.state.map).toBe(305);
+  });
+
+  test("sends a lost roll again, and stops after three", async () => {
+    const one = sim({ tells: true, outcomes: ["lost"] });
+    await runObservationTrip(one.deps);
+    expect(one.state.rolled).toHaveLength(3);
+    const all = sim({ tells: true, outcomes: ["lost", "lost", "lost"] });
+    await runObservationTrip(all.deps);
+    expect(all.state.rolled).toEqual([]);
+    expect(all.state.rolls).toBe(3);
+    expect(all.logs.join("\n")).toContain("stopped counting");
+  });
+});

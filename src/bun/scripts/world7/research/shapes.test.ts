@@ -531,3 +531,63 @@ test("byte-identical Frames after a move the Save shows are a Frozen Frame", asy
   run.saves.push(60_000);
   await expect(runShapes(run.deps)).rejects.toThrow(FrozenFrames);
 });
+
+describe("with the game's own word", () => {
+  const told = (options: Partial<ShapeSimOptions> = {}, make = moved) => {
+    const run = make({ tells: true, ...options });
+    run.saves.length = 0;
+    return run;
+  };
+
+  test("measures and places without a wait for a Save", async () => {
+    const run = told();
+    await runShapes(run.deps);
+    expect(run.owners()).toEqual(OWNERS);
+    expect(warnings(run)).toEqual([]);
+  });
+
+  test("goes on after a lost drag, a short one and a weak press", async () => {
+    const run = told({ drags: ["lost", "short"], weakPresses: 1 }, known);
+    await runShapes(run.deps);
+    expect(run.owners()).toEqual(OWNERS);
+  });
+
+  test("tells the owners with a total rate too short to check by", async () => {
+    const run = told({
+      outside: { ...MULTIPLIER, otherFactors: MULTIPLIER.otherFactors * 1e6 },
+    });
+    await runShapes(run.deps);
+    expect(run.owners()).toEqual(OWNERS);
+  });
+
+  test("plays a given layout and back, whatever the game does in between", async () => {
+    for (const passesBefore of [false, true]) {
+      const run = told({ given: places(GIVEN), passesBefore }, sim);
+      await runShapes(run.deps);
+      expect(run.where()).toEqual(names(GIVEN));
+      await runShapes({ ...run.deps, given: places(HOME) });
+      expect(run.where()).toEqual(names(HOME));
+      expect(warnings(run)).toEqual([]);
+    }
+  });
+
+  test("leaves the shapes when only the rate on screen is off", async () => {
+    const run = told(
+      {
+        onCall: (op, state) => {
+          if (op === "drag") {
+            state.outside = {
+              ...MULTIPLIER,
+              otherFactors: MULTIPLIER.otherFactors * 1.2,
+            };
+          }
+        },
+      },
+      known
+    );
+    await runShapes(run.deps);
+    expect(run.owners()).toEqual(OWNERS);
+    expect(run.drags()).toHaveLength(1);
+    expect(warnings(run).join()).toContain("so the formula is off");
+  });
+});

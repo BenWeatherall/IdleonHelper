@@ -6,6 +6,7 @@
 import { COLUMNS, SQUARES } from "../../../../shared/research/tables";
 import type { Game, Point, TextRead } from "../../../game/game";
 import { headingText, squareLevelText } from "../../_shared/game-text";
+import { readLive } from "./live";
 
 /** A click here selects the square, or lets go of it when it is selected. */
 export const squarePoint = (square: number): Point => ({
@@ -40,9 +41,40 @@ export type SquareRead = {
   frame: TextRead["frame"];
 };
 
+/** The game and its picture say two things, as while it draws: no square's
+ *  name, and not the word that none is selected. */
+const UNCLEAR: SelectedSquare = { name: "", level: -1, maxLevel: -1 };
+
+/** The selected square by the game's own word, when it tells, and by the
+ *  panel. A panel that does not read has no say. */
 export const readSquare = async (
-  game: Pick<Game, "readText">
+  game: Pick<Game, "readText" | "research">
 ): Promise<SquareRead> => {
+  const live = await readLive(game);
+  const { selected: read, frame } = await readPanel(game);
+  if (live === null) {
+    return { selected: read, frame };
+  }
+  const { square } = live.screen;
+  const name = square === null ? null : nameOnScreen(square);
+  const level = square === null ? null : live.data.squares[square]?.level;
+  if (name === null || level == null) {
+    return { selected: read && UNCLEAR, frame };
+  }
+  const isSame = read === null || (read.name === name && read.level === level);
+  return {
+    selected: isSame
+      ? {
+          name,
+          level,
+          maxLevel: read?.maxLevel ?? SQUARES.get(square!)!.maxLevel,
+        }
+      : UNCLEAR,
+    frame,
+  };
+};
+
+const readPanel = async (game: Pick<Game, "readText">): Promise<SquareRead> => {
   const { text: name } = await game.readText(headingText(NAME));
   const { text, frame } = await game.readText(squareLevelText(LEVEL));
   const levels = /^\?(\d+)\/(\d+)$/.exec(text);

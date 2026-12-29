@@ -14,6 +14,7 @@ import { Key } from "../../../keys";
 import type { BuysDeps } from "../buy";
 import { nameOnScreen } from "../grid-screen";
 import { createSim } from "./game-sim";
+import { liveResearchOf } from "./live-sim";
 
 const TOWN = 300;
 const DESK: Point = { x: 235, y: 160 };
@@ -28,6 +29,8 @@ export type BuySimOptions = {
   points: number;
   save: (levels: readonly number[], map: number) => RawJson;
   upgrades?: UpgradeOutcome[];
+  /** The game itself tells how Research is (ADR 0080). */
+  tells?: boolean;
   /** Clicks on a square that do nothing, by their place, from 0. */
   lostSelects?: readonly number[];
   map?: number;
@@ -153,6 +156,17 @@ export const createBuySim = (options: BuySimOptions) => {
     },
     game: {
       ...inner,
+      research: async () =>
+        options.tells
+          ? liveResearchOf(options.save(state.levels, base.state.map), {
+              isOpen: state.open,
+              square: state.open ? state.selected : null,
+              desk:
+                base.state.map === TOWN
+                  ? { x: stepsToDesk > 0 ? -300 : DESK.x, y: DESK.y }
+                  : null,
+            })
+          : null,
       look,
       key: async (key, o) => {
         await inner.key(key, o);

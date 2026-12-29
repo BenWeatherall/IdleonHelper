@@ -80,11 +80,12 @@ export const createResearchCheck = (
     return value ?? "short";
   };
 
-  /** Waits for a newer Save with the Research screen open, and opens it anew.
+  /** Asks the game where everything is, or waits for a newer Save when it does
+   *  not tell, with the Research screen open; and opens it anew.
    *  The game counts the Insight levels and the finds only then: one gained
    *  since is in the Save and not in the rate (seen live, #415). */
   const newerSave = async (after: number): Promise<boolean> => {
-    if (!(await research.newer(after, CLOUD_WRITE_INTERVAL_MS))) {
+    if (!(await research.newerResearch(after, CLOUD_WRITE_INTERVAL_MS))) {
       return false;
     }
     await reopen();
@@ -230,7 +231,10 @@ export const createResearchCheck = (
       /** Read the panel of every Optical Monocle too. */
       withPanels: boolean;
     }): Promise<{ total: Total; waited: boolean }> => {
-      const seen = await isAsKnown(withPanels);
+      // The game itself knows where every Lens is: no panel has to tell.
+      const isLive = await research.sync();
+      const readsPanels = withPanels && !isLive;
+      const seen = await isAsKnown(readsPanels);
       const isWaiting = withPanels && research.lensesWaiting() > 0;
       const isSure = research.isSure();
       if (!isSure) {
@@ -244,7 +248,9 @@ export const createResearchCheck = (
       }
       log(
         "info",
-        "wait for a newer Save, at most 5 minutes: nothing moves before it"
+        isLive
+          ? "open the Research screen anew, and go by what the game itself says"
+          : "wait for a newer Save, at most 5 minutes: nothing moves before it"
       );
       // A Lens gets its kind when the screen opens, not when the Run starts.
       const changedAt = isWaiting ? now() : startedAt;
@@ -252,7 +258,7 @@ export const createResearchCheck = (
       if (!(await newerSave(after))) {
         throw new Error(`no newer Save came in 5 minutes, so ${nothingDone}`);
       }
-      const again = await isAsKnown(withPanels);
+      const again = await isAsKnown(readsPanels);
       if (!again.levelAgrees) {
         throw new Error(
           "the Research level on screen is not the newer Save's either"
@@ -261,7 +267,7 @@ export const createResearchCheck = (
       if (!again.allAgree && again.total !== "short") {
         log(
           "info",
-          "the newer Save shows where everything is: take the rate on screen"
+          `the ${isLive ? "game itself" : "newer Save"} shows where everything is: take the rate on screen`
         );
       }
       return { total: again.total, waited: true };

@@ -6,6 +6,7 @@ import type { RawJson } from "../../../../types/raw-json";
 import type { ResearchBuy } from "../../../../types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { runBuys } from "./buy";
+import { nameOnScreen } from "./grid-screen";
 import { type BuySimOptions, createBuySim } from "./testing/buy-sim";
 import { seeWayHome } from "./testing/game-sim";
 
@@ -414,5 +415,37 @@ describe("no input at all", () => {
       runBuys(run.deps, list as unknown as ResearchBuy[])
     ).rejects.toThrow(words);
     expect(run.input()).toEqual([]);
+  });
+});
+
+describe("with the game's own word", () => {
+  test("buys the list in its order", async () => {
+    const run = sim({ tells: true });
+    await runBuys(run.deps, LIST);
+    expect(run.state.upgraded).toEqual([48, 71, 129, 129]);
+    expect(run.state.points).toBe(7);
+    expect(warnings(run)).toEqual([]);
+  });
+
+  test("clicks UPGRADE again only when nothing was bought", async () => {
+    const run = sim({ tells: true, upgrades: ["lost"], lostSelects: [0] });
+    await runBuys(run.deps, LIST);
+    expect(run.state.upgraded).toEqual([48, 48, 71, 129, 129]);
+    expect(changed(run)).toEqual({ 48: 1, 71: 2, 129: 3 });
+  });
+
+  test("buys nothing when the panel and the game name two squares", async () => {
+    const run = sim({ tells: true });
+    run.state.names.set(48, nameOnScreen(71)!);
+    await expect(runBuys(run.deps, LIST)).rejects.toThrow(
+      "could not be selected"
+    );
+    expect(run.state.upgraded).toEqual([]);
+  });
+
+  test("walks on until the desk is in view by the game's own numbers", async () => {
+    const run = sim({ tells: true, map: 301, stepsToDesk: 3 });
+    await runBuys(run.deps, LIST);
+    expect(changed(run)).toEqual({ 48: 1, 71: 2, 129: 3 });
   });
 });

@@ -27,6 +27,7 @@ import type {
   LiveAlchemy,
   LiveAfkInfo,
   LiveCards,
+  LiveResearch,
   LiveWeeklyBattle,
   LiveCompass,
   LiveEmperor,
@@ -37,6 +38,7 @@ import type {
   OpenScreen,
   UpgradeSkill,
 } from "./game";
+import { type RawResearch, READ_RESEARCH, researchOf } from "./research";
 import { type RawSummoning, READ_SUMMONING, summoningOf } from "./summoning";
 import { type RawTraps, READ_TRAPS, trapsOf } from "./traps";
 import { type RawUpgrades, readUpgrades, upgradesOf } from "./upgrades";
@@ -186,6 +188,8 @@ export type ScreenReader = {
   readFarming: () => Promise<LiveFarming | null>;
   /** Summoning; else as `read`. */
   readSummoning: () => Promise<LiveSummoning | null>;
+  /** Research; else as `read`. */
+  readResearch: () => Promise<LiveResearch | null>;
   /** The AFK info; else as `read`. */
   readAfkInfo: () => Promise<LiveAfkInfo | null>;
   /** The Cards screen; else as `read`. */
@@ -305,6 +309,10 @@ export const createScreenReader = ({
     readSummoning: () =>
       ask(async (current) =>
         summoningOf(await current.read<RawSummoning>(READ_SUMMONING))
+      ),
+    readResearch: () =>
+      ask(async (current) =>
+        researchOf(await current.read<RawResearch>(READ_RESEARCH))
       ),
     readAfkInfo: () =>
       ask(async (current) =>

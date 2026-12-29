@@ -389,6 +389,20 @@ export const createAutoSim = (
     },
     game: {
       ...inner,
+      research: async () => {
+        const told = await inner.research();
+        return (
+          told && {
+            ...told,
+            isOpen: state.open,
+            mode: !state.open ? null : shapesMode ? "shapes" : "grid",
+            square: state.open ? square : null,
+            shape: shapesMode ? shape : null,
+            offeredAgain: [...(state.grid.offeredAgain ?? [])],
+            desk: base.state.map === TOWN ? DESK : null,
+          }
+        );
+      },
       look: (async (target: Target) => {
         const isOurs = Object.values(namedTargets(target)).some(({ image }) =>
           AT_DESK.test(image)

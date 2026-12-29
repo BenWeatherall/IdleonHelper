@@ -24,6 +24,7 @@ import {
   type LiveAlchemy,
   type LiveAfkInfo,
   type LiveCards,
+  type LiveResearch,
   type LiveWeeklyBattle,
   type LiveFarming,
   type LiveCompass,
@@ -103,6 +104,7 @@ const keyOf = (look: RecordedLook): LookKey => {
     case "alchemy":
     case "cards":
     case "afkInfo":
+    case "research":
     case "weeklyBattle":
     case "emperor":
       return { op: look.op };
@@ -281,6 +283,20 @@ export const createReplayGame = (
       : null;
   };
 
+  /** Research: "cannot tell" when the step recorded none. */
+  const research = async (): Promise<LiveResearch | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "research"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "research" }>>(
+          { op: "research" },
+          false
+        ).research
+      : null;
+  };
+
   /** AFK info: "cannot tell" when the step recorded none. */
   const afkInfo = async (): Promise<LiveAfkInfo | null> => {
     checkCancelled();
@@ -450,6 +466,7 @@ export const createReplayGame = (
     alchemy: () => alchemy(),
     cards: () => cards(),
     afkInfo: () => afkInfo(),
+    research: () => research(),
     weeklyBattle: () => weeklyBattle(),
     emperor: () => emperor(),
     upgrades: (skill) => upgrades(skill),

@@ -203,3 +203,16 @@ The bag, Storage and coins were read live on 2026-12-29. Store Items then ran li
 - The numbers that Measure Drop Rate works with, and the screens it reads them from, still go by the picture.
 
 Live on 2026-12-29, with the Scripts' own functions in a guarded harness, from the map: preset 4 and its set, then preset 5 and its set, took 4 s with the way in. Another card in the last slot of preset 5, and the first one back from the end of the list, took 3 s. No input was lost, each image was where the game had it, and all ended as it began. Measure Drop Rate, started through the app on the same day, went through all five presets in 22 s, measured the added part of drop rate as 83.4 (82.2 to 84.7), and ended on the preset it began with. Its farming half was not measured, as that character was mining. Since then it asks the game what the character does, and says so before it opens the AFK info; the numbers there come from the game too (`src/bun/game/afk-info.ts`). Live with a character that fights on map 301 (World 7), it read the AFK info with each of five presets, was done in 20 s and ended on the preset it began with. World 7 was still refused then. It is measured since: the same run on 2026-12-29, 18 s, gave multikill 112% and 990% per tier before the squeeze, and an added part of 12.6 for AFK gains and 10.6 for damage. Worlds 1 to 6 have not been measured live by these numbers yet. Not live yet: the filters panel in the way, a lost input, and the other two Scripts started from the app.
+
+## Inside a screen: Research
+
+- All modes go by the squares, Grid shapes, Lenses, finds and rolls as the game has them (`docs/game-data/research.md`). They have the form the Save has them in, so what the game says takes the place of a newer Save, and gives way to a later one.
+- So no Run waits up to 5 minutes for a Save while the game tells: not at the start, not after a move that went wrong, and not to know a find from a miss. Where the character is still comes from the Save.
+- A level below the Save's, or more than 5 above it, is taken for another character: then the Save counts.
+- A Lens drag is judged by where the game has the Lens, and goes on from where a lost end left it, at most three drags. The panels are no longer hovered for that.
+- A Grid shape is judged by its place and by the squares it owns. The total rate on screen must still fit.
+- UPGRADE is clicked only while the game and the panel name the same square and level, and the points are still read on screen. A roll is sent only while both show the same Observation and the same rolls left.
+- The desk is clicked where its image is, near where the game has it, or where the game has it when the character hides the image.
+- Without the debug port all goes by the images and the Save, as before.
+
+Not live yet: only the read with the screen shut was seen to work, on map 301. No click, drag, roll or buy was made this way.

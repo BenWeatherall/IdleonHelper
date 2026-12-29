@@ -20,8 +20,36 @@ const DESK_PLANT: Target = {
 const FROM_LAMP: Point = { x: 31, y: 30 };
 const FROM_PLANT: Point = { x: -46, y: -24 };
 
-/** Where to click the desk; null when neither half is in view. */
+/** Where the game takes a click on the desk, and how far from the middle of its
+ *  box the images may have it. */
+const IN_VIEW = { left: 10, right: 950, top: 42, bottom: 500 } as const;
+const NEAR = 90;
+
+const isInView = ({ x, y }: Point): boolean =>
+  x > IN_VIEW.left &&
+  x < IN_VIEW.right &&
+  y > IN_VIEW.top &&
+  y < IN_VIEW.bottom;
+
+/** Where to click the desk; null when it is not in view, or the game and the
+ *  images have it in two places. */
 export const findDesk = async (
+  game: Pick<Game, "look" | "research">
+): Promise<Point | null> => {
+  const byData = (await game.research())?.desk ?? null;
+  if (byData !== null && !isInView(byData)) {
+    return null;
+  }
+  const byImage = await findDeskByImage(game);
+  if (byData === null || byImage === null) {
+    return byImage ?? byData;
+  }
+  return Math.hypot(byImage.x - byData.x, byImage.y - byData.y) <= NEAR
+    ? byImage
+    : null;
+};
+
+const findDeskByImage = async (
   game: Pick<Game, "look">
 ): Promise<Point | null> => {
   const { lamp, plant } = await game.look({
@@ -40,12 +68,15 @@ const EXIT: Target = {
   threshold: 0.95,
 };
 
+/** Open by the game's own word, when it tells, and by the image. */
 export const isResearchOpen = async (
-  game: Pick<Game, "look">
-): Promise<boolean> => (await game.look(EXIT)).length > 0;
+  game: Pick<Game, "look" | "research">
+): Promise<boolean> =>
+  (await game.research())?.isOpen !== false &&
+  (await game.look(EXIT)).length > 0;
 
 type ScreenDeps = {
-  game: Pick<Game, "look" | "click">;
+  game: Pick<Game, "look" | "click" | "research">;
   wait: (ms: number) => Promise<void>;
   log: (level: "info" | "warn", msg: string) => void;
   clearScreen: () => Promise<void>;
@@ -64,6 +95,9 @@ const closeResearch = async ({
   wait,
   log,
 }: ScreenDeps): Promise<void> => {
+  if ((await game.research())?.isOpen === false) {
+    return;
+  }
   let [exit] = await game.look(EXIT);
   if (exit === undefined) {
     return;

@@ -1,5 +1,5 @@
-// Plays Lens drags on the open Research screen and checks each on the panel
-// of its Observation (#411). The game can lose a drag (#292), and it can lose
+// Plays Lens drags on the open Research screen and checks each by the game's own
+// word (ADR 0080), or on the panel of its Observation (#411). The game can lose a drag (#292), and it can lose
 // only its end: then the Lens is off its place and not at its target.
 
 import {
@@ -18,6 +18,7 @@ import { OBSERVATIONS } from "../../../../shared/research/tables";
 import type { Lens } from "../../../../types/research";
 import type { Game, Point } from "../../../game/game";
 import type { AwayLog } from "../../_shared/away/away";
+import { type LiveNow, readLive } from "./live";
 import {
   EMPTY_SPOT,
   type LineRead,
@@ -38,6 +39,19 @@ const POLL_MS = 150;
 const LINE_SHOWS_MS = 1500;
 /** A drag that did nothing is sent once more. */
 const DRAGS = 2;
+/** By the game's own word, also one that ended beside its target. */
+const DRAGS_BY_DATA = 3;
+const DATA_POLL_MS = 50;
+
+/** Whether two lists have as many Lenses of each kind on each Observation. */
+export const sameLenses = (a: readonly Lens[], b: readonly Lens[]): boolean => {
+  const places = (list: readonly Lens[]) =>
+    list
+      .map(({ kind, observation }) => `${kind} ${observation}`)
+      .sort()
+      .join();
+  return places(a) === places(b);
+};
 
 const nameOf = (observation: number): string =>
   OBSERVATIONS[observation]?.name ?? `Observation ${observation + 1}`;
@@ -132,16 +146,86 @@ export const createPlayer = (
   /** Called before each drag, `sure` false, and once it is known what it did. */
   onDrag: (lenses: Lens[], sure: boolean) => void
 ) => {
-  const { game, log } = deps;
+  const { game, log, wait } = deps;
   /** Where a Lens on the clipboard was before: a drag onto the empty clipboard
    *  can leave it there. */
   const before = new Map<number, Point>();
+
+  /** Drags until the game itself has the Lens at its target. It says where a
+   *  lost end left the Lens, so the next drag goes on from there. */
+  const playByData = async (
+    first: LiveNow,
+    step: CheckedStep,
+    after: Lens[]
+  ): Promise<StepResult> => {
+    const fail = (reason: string): StepResult => ({
+      ok: false,
+      reason,
+      expected: after,
+      sameFrames: false,
+    });
+    let { lenses } = first.data;
+    for (let drags = 1; ; drags++) {
+      onDrag(lenses, false);
+      await game.drag(grabPoint(lenses, step.slot), dropPoint(lenses, step), {
+        instant: true,
+      });
+      let seen: LiveNow | null = null;
+      let isThere = false;
+      for (let waited = 0; ; waited += DATA_POLL_MS) {
+        seen = await readLive(game);
+        isThere =
+          seen !== null &&
+          !seen.screen.isHolding &&
+          seen.data.lenses[step.slot]?.observation === step.to;
+        if (isThere || seen === null || waited >= LINE_SHOWS_MS) {
+          break;
+        }
+        await wait(DATA_POLL_MS);
+      }
+      if (seen === null || !seen.screen.isOpen) {
+        return fail(
+          `the game does not say what became of the ${stepText(step)}`
+        );
+      }
+      ({ lenses } = seen.data);
+      if (isThere) {
+        if (!sameLenses(lenses, after)) {
+          return fail(`another Lens moved with the ${stepText(step)}`);
+        }
+        before.delete(step.slot);
+        onDrag(lenses, true);
+        return { ok: true, lenses, told: true };
+      }
+      const at = lenses[step.slot]?.observation ?? null;
+      if (drags === DRAGS_BY_DATA) {
+        return fail(
+          `${DRAGS_BY_DATA} drags did not bring the ${stepText(step)}: the game has it on ${placeOf(at)}`
+        );
+      }
+      log(
+        "warn",
+        `the drag of the ${stepText(step)} left it on ${placeOf(at)}: once more`
+      );
+    }
+  };
 
   const play = async (
     lenses: Lens[],
     step: CheckedStep
   ): Promise<StepResult> => {
     const after = played(lenses, step);
+    const live = await readLive(game);
+    if (live?.screen.isOpen) {
+      return sameLenses(live.data.lenses, lenses)
+        ? playByData(live, step, after)
+        : {
+            ok: false,
+            reason: "the game itself has the Lenses elsewhere",
+            expected: after,
+            sameFrames: false,
+          };
+    }
     const frames = new Set<string | undefined>();
     const read = async (check: LineCheck, expected: number) => {
       const line = await readRate(

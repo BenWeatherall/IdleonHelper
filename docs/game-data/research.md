@@ -162,7 +162,7 @@ Not in the Save: which map an Observation is on is in `src/shared/research/table
 
 **The panel** (game code, and seen live): `OBSERVATION #<o + 1>`, the roll it needs, and `ROLLS LEFT: <Research[7][2]>`, or `NO ROLLS LEFT` at 0. It is there while the mouse is on the sparkles and no menu is open.
 
-**A roll and its answer** (game code, and seen live 2026-12-23, #408): the click takes 1 off `[7][2]` at once, whatever the roll gives. The answer comes later: a miss shows its number, and a find shows "OBSERVATION FOUND!" while the panel stays for about 4 s more and takes no other click. So a count that dropped does not tell a miss from a find; the panel going does, or `[2][o]` in a Save. At 0 a miss leaves the panel there, with "COME BACK TOMORROW" under it.
+**A roll and its answer** (game code, and seen live 2026-12-23, #408): the click takes 1 off `[7][2]` at once, whatever the roll gives. A find sets `[2][o]` to 1 in the same click (game code, 2026-12-29), so the game itself tells at once, and a Save after it does. On screen the answer comes later: a miss shows its number, and a find shows "OBSERVATION FOUND!" while the panel stays for about 4 s more and takes no other click. So a count that dropped does not tell a miss from a find; the panel going does, or `[2][o]` in a Save. At 0 a miss leaves the panel there, with "COME BACK TOMORROW" under it.
 
 ## Companions
 
@@ -265,9 +265,28 @@ From N.js, the click and draw handlers under `MenuType2 == 96`, read for #413 on
 - **UPGRADE** (game code), x 507 to 602, y 443 to 480: buys one level at once, without a question, when the level is under its maximum, a point is left and `OptLacc[512]` is 2 or more. It does nothing with no square selected. The square stays selected. Seen live 2026-12-23 (#413): squares 48 and 71 each went up one level for one point, and the next Save had both.
 - **After a buy** (game code) the points on screen are counted anew. What was earned follows the Research level each time it is drawn, so a new level shows at once. Square 50 gives `floor(L/10)` more with its level. Squares 72 and 91 close the Research screen, and a character speaks of the new Lens. Squares 90, 147 and 186 add 1 to `[7][2]`, `[7][8]` and `[7][10]`.
 
+## The game's own state
+
+What the game has in memory now, read over the debug port and only read (ADR 0080, `src/bun/game/research.ts`). `script` is `ActorEvents_741` of `PixelHelperActor[27]`, `G` its `_GenINFO`. Read from N.js on 2026-12-29. "Live" says whether a read of the running game was seen to give it.
+
+| Field                                             | Meaning                                                                                                                     | Live                                                |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `Research`                                        | The same lists as the Save's key, as numbers and not as text                                                                | Yes, map 301 with the screen shut                   |
+| `Lv0[20]`, `Exp0[20]`, `OptionsListAccount[514]`  | Research level and EXP of the character in play, and the rolls missed in a row                                              | Yes                                                 |
+| `MenuType2` 96 and `script._UIinventory17On[0]` 1 | The screen is open and drawn                                                                                                | Only shut                                           |
+| `G[0]`                                            | 0 the grid, 1 the shapes mode, 2 the Posty Notes. The code also compares it with 1.5 and 2.5, which it was not seen to set  | Only shut                                           |
+| `G[1]`                                            | The selected Grid square, -1 for none                                                                                       | Only shut                                           |
+| `G[3]`                                            | What the mouse holds: a Grid shape by number, a Lens as 100 + slot, -1 for nothing                                          | Only shut                                           |
+| `G[6]`                                            | The selected Grid shape, -1 for none                                                                                        | Only shut                                           |
+| `G[11][square]`                                   | Above 0: a shape left the square, and the game offers it to every shape once more. The Save lacks this                      | Only as an empty list, before the screen was opened |
+| Region 18 of map 300                              | The desk: a press in it opens the screen                                                                                    | No                                                  |
+| An actor whose animation is `Obs`                 | Sparkles. `_PersonalLIST[1]` is the Observation, `[0]` the panel's picture, whose opacity is 0 while the panel is not there | No                                                  |
+
+A held Lens has Observation -1 in `[5]` from the press on, so a Lens on the clipboard and one in the hand differ only by `G[3]`. The Research Points left and the rates are not kept as numbers: the game works them out as it draws, so the app reads them on screen.
+
 ## Open questions
 
 1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]` and `[13]` hold.
 2. What fields 1 to 3 of a `companion.l` entry hold, what an upgraded companion 27 gives, and whether a pet bonus token turns 27's Arcade doubling on: the Research parser says yes, the Sushi Station and alchemy parsers no.
 3. The real AFK rate: about 73% by the formula on the supervisor's account, not measured.
-4. How often the game makes a pass over the Grid squares at a shape's old place between the press and an `instant` drag. By its code it depends on whether it draws a frame in between (#415); not seen live. The `shapes` mode logs which it was where the total rate tells. That needs a bought square with no shape under the one pressed: of 856 random layouts reached from the known Save, whose squares are settled, none gives two results by the rules (#415). The Grid shape plan (#414) plays every move both ways: an order is as planned only when both end that way, and is worth the lower of the two. It also takes no square as still due for another offer when it starts, since the Save does not say.
+4. How often the game makes a pass over the Grid squares at a shape's old place between the press and an `instant` drag. By its code it depends on whether it draws a frame in between (#415); not seen live. The `shapes` mode logs which it was where the total rate tells. That needs a bought square with no shape under the one pressed: of 856 random layouts reached from the known Save, whose squares are settled, none gives two results by the rules (#415). The Grid shape plan (#414) plays every move both ways: an order is as planned only when both end that way, and is worth the lower of the two. It also takes no square as still due for another offer when it starts, since the Save does not say; the game itself does (`offeredAgain` below).

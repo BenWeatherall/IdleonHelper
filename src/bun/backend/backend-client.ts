@@ -50,6 +50,7 @@ const connection = createLiveConnection({
   alchemy: screenReader.readAlchemy,
   cards: screenReader.readCards,
   afkInfo: screenReader.readAfkInfo,
+  research: screenReader.readResearch,
   weeklyBattle: screenReader.readWeeklyBattle,
   emperor: screenReader.readEmperor,
   upgrades: screenReader.readUpgrades,

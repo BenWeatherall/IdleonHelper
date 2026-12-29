@@ -24,7 +24,12 @@ import { openWorlds } from "../../../../shared/research/trip";
 import type { Lens } from "../../../../types/research";
 import type { RunSave } from "../../../save/run-save";
 import { FrozenFrames } from "../../_shared/back-off";
-import { createPlayer, type StepFailure, stepText } from "./lens-player";
+import {
+  createPlayer,
+  sameLenses,
+  type StepFailure,
+  stepText,
+} from "./lens-player";
 import {
   createResearchCheck,
   type FormulaOff,
@@ -53,15 +58,6 @@ export type Placed = {
 };
 
 const NO_LENS_MOVED = "no Lens was moved";
-
-const sameLenses = (a: readonly Lens[], b: readonly Lens[]): boolean => {
-  const places = (list: readonly Lens[]) =>
-    list
-      .map(({ kind, observation }) => `${kind} ${observation}`)
-      .sort()
-      .join();
-  return places(a) === places(b);
-};
 
 const digits = (value: number): string =>
   Math.round(value).toLocaleString("en-US");
@@ -214,7 +210,7 @@ export const createLensWork = (
   ): Promise<{ multiplier: number | null; off: FormulaOff | null }> => {
     log(
       "warn",
-      `${failed.reason}: wait for a Save written after the last move, at most 5 minutes`
+      `${failed.reason}: ask the game, or wait for a Save written after the last move, at most 5 minutes`
     );
     if (!(await check.newerSave(memory.shownFrom(character)))) {
       throw new Error(

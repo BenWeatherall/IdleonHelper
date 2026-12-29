@@ -1,6 +1,7 @@
 // Plays the moves of the Grid shapes on the open Research screen and checks
-// each (#388, #415): "Located at" tells where the shape lies, the total rate
-// which squares it has. The game can lose a drag, or its end (#292), and draws
+// each (#388, #415). The game itself says where the shape lies and which squares
+// it has (ADR 0080), and the total rate must fit. Without its word "Located at"
+// tells the one and the total rate the other. The game can lose a drag, or its end (#292), and draws
 // late when it is busy, so every wait goes by the clock.
 
 import { agrees, MOST_DIGITS } from "../../../../shared/research/lens-job";
@@ -15,6 +16,7 @@ import { type Point, SHAPES } from "../../../../shared/research/tables";
 import type { GridShape } from "../../../../types/research";
 import type { Game } from "../../../game/game";
 import type { AwayLog } from "../../_shared/away/away";
+import { readLive } from "./live";
 import { readLine } from "./research-screen";
 import { ADJUST_SHAPES, readShapePanel, type ShapePanel } from "./shape-screen";
 
@@ -84,6 +86,8 @@ export type MoveResult =
       /** The states of the move that fit what was read, by number. */
       possible: number[];
       total: Total;
+      /** The game itself has every square as it should be. */
+      isTold: boolean;
       /** Presses until the rate was right. */
       presses: number;
     }
@@ -257,9 +261,22 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
     if (point === null) {
       return fail("a Grid shape with a higher number covers it there");
     }
+    /** The states the game itself has the squares in; null when it does not
+     *  tell. */
+    const statesInGame = async (): Promise<typeof states | null> => {
+      const live = await readLive(game);
+      return (
+        live &&
+        states.filter(({ state }) =>
+          live.data.squares.every(
+            (square, i) => square.level < 1 || square.shape === state.owners[i]
+          )
+        )
+      );
+    };
     const isTold = states.every(({ rate }) => rate !== null);
-    const fits = (total: Total) =>
-      states.filter(
+    const fits = (total: Total, of = states) =>
+      of.filter(
         ({ rate }) =>
           rate !== null &&
           (typeof total === "number"
@@ -270,15 +287,61 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
       states.map(({ rate }) => (rate === null ? "" : digits(rate)))
     );
     const ratesText = `predicted ${[...rates].join(" or ")}`;
+    /** The squares are as they should be: the rate on screen must fit. Null when
+     *  the shape does not lie where it should. */
+    const settled = async (
+      inGame: typeof states
+    ): Promise<MoveResult | null> => {
+      if (!isThere(await readShapePanel(game), to)) {
+        return null;
+      }
+      let earlier: Total | undefined;
+      const total = await until(
+        () => readTotal(frames),
+        (read) => {
+          // With nothing to go by, two reads alike are from after the press.
+          const isRight = isTold
+            ? fits(read, inGame).length > 0
+            : read !== null && read === earlier;
+          earlier = read;
+          return isRight;
+        }
+      );
+      return total === null || (isTold && fits(total, inGame).length === 0)
+        ? fail(
+            `the game has every square as it should, and the total rate is not the predicted one: ${ratesText}, read ${totalText(total)}`
+          )
+        : {
+            ok: true,
+            shapes: placed,
+            possible: inGame.map(({ i }) => i),
+            total,
+            isTold: true,
+            presses,
+          };
+    };
     let last: Total | undefined;
     let lastText = "";
     while (presses < PRESSES) {
       presses++;
       await game.click(onFrame(point), { holdTime: SETTLE_MS });
-      const total = await until(
-        () => readTotal(frames),
-        (read) => (isTold ? fits(read).length > 0 : read !== null)
+      const inGame = await until(
+        statesInGame,
+        (seen) => seen === null || seen.length > 0
       );
+      if (inGame !== null && inGame.length > 0) {
+        const result = await settled(inGame);
+        if (result !== null) {
+          return result;
+        }
+      }
+      const total =
+        inGame === null
+          ? await until(
+              () => readTotal(frames),
+              (read) => (isTold ? fits(read).length > 0 : read !== null)
+            )
+          : null;
       const panel = await until(
         () => readShapePanel(game),
         (seen) => isThere(seen, to)
@@ -304,6 +367,14 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
         last = undefined;
         continue;
       }
+      if (inGame !== null) {
+        lastText = `after ${PRESSES} presses the game has other squares under it than planned`;
+        log(
+          "warn",
+          `${moveText(move)}: the game does not have the squares as planned${presses < PRESSES ? ": press it again" : ""}`
+        );
+        continue;
+      }
       if (isTold) {
         const fitting = fits(total);
         if (fitting.length > 0) {
@@ -312,6 +383,7 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
             shapes: placed,
             possible: fitting.map(({ i }) => i),
             total,
+            isTold: false,
             presses,
           };
         }
@@ -329,6 +401,7 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
           shapes: placed,
           possible: states.map(({ i }) => i),
           total,
+          isTold: false,
           presses: presses - 1,
         };
       } else {

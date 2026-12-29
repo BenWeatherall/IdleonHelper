@@ -483,3 +483,46 @@ describe("a Run in which something goes wrong elsewhere", () => {
     expect(run.logs.at(-1)).toContain("3 moves of the plan are left");
   });
 });
+
+describe("with the game's own word", () => {
+  const told = (options: Partial<LensSimOptions> = {}) => {
+    const run = sim({ tells: true, ...options });
+    // No Save comes at all.
+    run.saves.length = 0;
+    return run;
+  };
+
+  test("places every Lens without a wait for a Save, and hovers no panel", async () => {
+    const run = told();
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(4);
+    expect(run.state.open).toBe(false);
+    expect(warnings(run)).toEqual([]);
+  });
+
+  test("drags on from where a lost end left the Lens", async () => {
+    const run = told({ drags: ["lost", "works", "dropped-short", "works"] });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(6);
+    expect(warnings(run)).toHaveLength(2);
+    expect(warnings(run)[1]).toContain("left it on the clipboard");
+  });
+
+  test("stops when the game takes no drag at all", async () => {
+    const run = told({ drags: Array.from({ length: 30 }, () => "lost") });
+    await expect(runLenses(run.deps)).rejects.toThrow("3 drags did not bring");
+    expect(run.where()).toEqual(sim().where());
+    // Three of the first plan, and three of the second.
+    expect(run.drags()).toHaveLength(6);
+    expect(run.character.map).toBe(251);
+  });
+
+  test("goes by the Lenses the game has, not by an old Save", async () => {
+    const run = told();
+    run.state.lenses = swapped(0, 13);
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+  });
+});

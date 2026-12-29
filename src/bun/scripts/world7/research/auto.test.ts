@@ -116,6 +116,29 @@ describe("a Research Cycle", () => {
     expect(run.plans).toHaveLength(3);
   });
 
+  test("needs no Save on its way when the game itself tells", async () => {
+    const run = createAutoSim({
+      tells: true,
+      map: 305,
+      missing: [26],
+      rolls: 2,
+      points: 2,
+      outcomes: ["miss", "find"],
+    });
+    const start = run.deps.now();
+    await runResearchAuto(run.deps);
+    expect(jobsPlayed(run)).toEqual(["trip", "buy", "buy", "lenses", "shapes"]);
+    expect(run.summaries[0]).toMatchObject({
+      rollsUsed: 2,
+      found: [26],
+      ended: "done",
+      why: null,
+    });
+    expect(run.character).toMatchObject({ map: 305, auto: "on" });
+    expect(run.points()).toBe(0);
+    expect(run.deps.now() - start).toBeLessThan(5 * MINUTE);
+  });
+
   test("a find is planned with at once", async () => {
     const run = sim({
       map: 305,

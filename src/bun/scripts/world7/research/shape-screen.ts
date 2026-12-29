@@ -4,6 +4,7 @@
 import { SHAPES } from "../../../../shared/research/tables";
 import type { Game, Point, ReadTextRequest } from "../../../game/game";
 import { boldText, titleText } from "../../_shared/game-text";
+import { readLive } from "./live";
 
 /** Switches between the shapes mode and the plain one, unless a Grid square is
  *  selected (game code). */
@@ -60,11 +61,29 @@ export const shapeNamed = (text: string): number | null => {
   return fits.length === 1 ? fits[0]! : null;
 };
 
-/** What the panel says; null when the shapes mode is not on, or it does not
+/** What the panel says, by the game itself when it tells; null when the shapes mode is not on, or it does not
  *  read. */
 export const readShapePanel = async (
-  game: Pick<Game, "readText">
+  game: Pick<Game, "readText" | "research">
 ): Promise<ShapePanel | null> => {
+  const live = await readLive(game);
+  if (live !== null) {
+    const { mode, shape } = live.screen;
+    if (mode !== "shapes") {
+      return null;
+    }
+    const place = shape === null ? undefined : live.data.shapes[shape];
+    return place === undefined
+      ? { kind: "none", frame: undefined }
+      : {
+          kind: "selected",
+          shape,
+          x: place.x,
+          y: place.y,
+          angle: ((place.angle % 360) + 360) % 360,
+          frame: undefined,
+        };
+  }
   const { text, frame } = await game.readText(PLACE_LINE);
   const place = PLACE.exec(text);
   if (place) {

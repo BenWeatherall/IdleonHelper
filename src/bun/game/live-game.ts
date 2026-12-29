@@ -25,6 +25,7 @@ import {
   type LiveAlchemy,
   type LiveAfkInfo,
   type LiveCards,
+  type LiveResearch,
   type LiveWeeklyBattle,
   type LiveUpgrades,
   type UpgradeSkill,
@@ -85,6 +86,8 @@ export type LiveConnectionDeps = {
   summoning?: () => Promise<LiveSummoning | null>;
   /** Asks the game about the AFK info (afk-info.ts); null without it. */
   afkInfo?: () => Promise<LiveAfkInfo | null>;
+  /** Asks the game about Research (research.ts); null without it. */
+  research?: () => Promise<LiveResearch | null>;
   /** Asks the game about the Cards screen (cards.ts); null without it. */
   cards?: () => Promise<LiveCards | null>;
   /** Asks the game about Alchemy (alchemy.ts); null without it. */
@@ -602,6 +605,12 @@ export const createLiveConnection = (
         const cards = (await deps.cards?.()) ?? null;
         token.throwIfCancelled();
         return cards;
+      },
+      research: async () => {
+        token.throwIfCancelled();
+        const research = (await deps.research?.()) ?? null;
+        token.throwIfCancelled();
+        return research;
       },
       afkInfo: async () => {
         token.throwIfCancelled();

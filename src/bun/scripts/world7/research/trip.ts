@@ -22,6 +22,7 @@ import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { mapName, NEWER_SAVE_MS } from "../../_shared/away/away";
+import { readLive } from "./live";
 import { nextReset, type OpenRoll } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
 import { type Memories, type ResearchNow, researchNow } from "./research-now";
@@ -140,8 +141,10 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       return "found";
     }
     const { rollsLeft: left } = saved();
-    // Written long after it with as many rolls: the game never took the roll.
+    // As many rolls by the game itself, or by a Save written long after it: the
+    // game never took the roll.
     return (left !== null && left < before) ||
+      research.isLive() ||
       research.builtAt() >= sentAt + CLOUD_WRITE_INTERVAL_MS
       ? "missed"
       : null;
@@ -155,7 +158,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     const deadline = now() + NEWER_SAVE_MS;
     let answer = answerTo(roll);
     while (answer === null && now() < deadline) {
-      if (!(await research.newer(roll.sentAt, deadline - now()))) {
+      if (!(await research.newerResearch(roll.sentAt, deadline - now()))) {
         return null;
       }
       answer = answerTo(roll);
@@ -254,6 +257,35 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     return false;
   };
 
+  /** What the game itself says of a roll just sent: it takes one off and marks a
+   *  find at the click. Null when it does not tell. */
+  const answerByData = async ({
+    observation,
+    before,
+  }: OpenRoll): Promise<{
+    answer: "found" | "missed" | "lost";
+    left: number;
+  } | null> => {
+    const until = now() + ROLL_COUNTS_MS;
+    for (;;) {
+      const live = await readLive(game);
+      if (live === null) {
+        return null;
+      }
+      const { rollsLeft: left } = live.screen;
+      if (live.data.observations[observation]?.found) {
+        return { answer: "found", left };
+      }
+      if (left !== before) {
+        return { answer: "missed", left };
+      }
+      if (now() >= until) {
+        return { answer: "lost", left };
+      }
+      await wait(POLL_MS);
+    }
+  };
+
   const rollFor = async ({
     observation,
     at: middle,
@@ -321,6 +353,35 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       const roll = { observation, before, sentAt: now() };
       memory.rollSent(roll);
       await game.click(at);
+
+      const told = await answerByData(roll);
+      if (told !== null) {
+        memory.rollAnswered();
+        if (told.answer === "lost") {
+          log("warn", "the game did not take the roll");
+          if (++lost >= LOST_CLICKS) {
+            return "stuck";
+          }
+          continue;
+        }
+        lost = 0;
+        rolled++;
+        rolls++;
+        memory.sawRolls(told.left, now(), resetAt());
+        log(
+          "info",
+          `roll ${rolled} for ${nameOf(observation)} ${told.answer}, ${told.left} left`
+        );
+        if (told.answer === "found") {
+          memory.foundOne(observation, now());
+          // Nothing takes a click while the find shows.
+          await wait(FIND_SHOWS_MS);
+          return "found";
+        }
+        shown = { panel: { observation, rollsLeft: told.left }, at };
+        await wait(AFTER_MISS_MS);
+        continue;
+      }
 
       let gone = 0;
       let after: ObservationPanel | null = null;
