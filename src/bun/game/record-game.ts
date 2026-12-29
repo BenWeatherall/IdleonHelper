@@ -362,6 +362,12 @@ export const recordGame = (
       save();
       return cards;
     },
+    afkInfo: async () => {
+      const afkInfo = await inner.afkInfo();
+      steps[steps.length - 1]!.looks.push({ op: "afkInfo", afkInfo });
+      save();
+      return afkInfo;
+    },
     weeklyBattle: async () => {
       const weeklyBattle = await inner.weeklyBattle();
       steps[steps.length - 1]!.looks.push({ op: "weeklyBattle", weeklyBattle });

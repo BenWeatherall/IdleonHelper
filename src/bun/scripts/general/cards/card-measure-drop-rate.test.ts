@@ -7,7 +7,7 @@ import {
   test,
 } from "bun:test";
 import type { CardDropRate } from "../../../../types/scripts";
-import type { Point, Rect, TextRead } from "../../../game/game";
+import type { LiveAfkInfo, Point, Rect, TextRead } from "../../../game/game";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { createFakeGame } from "../../_shared/testing/fake-game";
 import { noExit } from "../../define-script";
@@ -112,6 +112,8 @@ const gameWith = (options: {
   stats?: (rate: string) => string;
   /** A map whose monster gives no multikill. */
   hasNoMultikill?: boolean;
+  /** The AFK info by the game's own state; its picture reads as nothing. */
+  live?: { activity?: string };
 }) => {
   const state = { picked: options.picked, screen: "cards" };
   const visited: number[] = [];
@@ -146,7 +148,7 @@ const gameWith = (options: {
       return options.presets[state.picked - 1]!.lines[line] ?? "";
     }
     if (state.screen === "afk") {
-      return options.hasNoMultikill
+      return options.hasNoMultikill || options.live
         ? "???"
         : afkText(options.presets[state.picked - 1]!, region);
     }
@@ -200,6 +202,38 @@ const gameWith = (options: {
     }
     return { point: { x: 1, y: 1 }, score: 1 };
   };
+  const { live } = options;
+  if (live) {
+    fake.game.afkInfo = async (): Promise<LiveAfkInfo> => {
+      tick();
+      const { activity = "FIGHTING" } = live;
+      const { afk } = options.presets[state.picked - 1]!;
+      const numberIn = (text: string) => Number(text.match(/[\d.]+/)![0]);
+      const [damage, tierStart, nextTier] = afk.damage.map(
+        (text) => numberIn(text) * 1e24
+      ) as [number, number, number];
+      const isOpen = state.screen === "afk";
+      return {
+        isOpen,
+        activity,
+        target: "Godshard Ore",
+        numbers: isOpen
+          ? {
+              gains: numberIn(afk.gains),
+              multikill: options.hasNoMultikill
+                ? null
+                : {
+                    percent: numberIn(afk.multikill),
+                    tier: numberIn(afk.tier),
+                    damage,
+                    tierStart,
+                    nextTier,
+                  },
+            }
+          : null,
+      };
+    };
+  }
   return { ...fake, state, visited };
 };
 
@@ -237,6 +271,39 @@ describe("measuring drop rate", () => {
     expect(farm.afkPart!).toBeLessThan(12.5);
     expect(farm.damagePart!).toBeGreaterThan(11);
     expect(farm.damagePart!).toBeLessThan(13.5);
+  });
+
+  test("the farming by the game's own state, whatever the damage", async () => {
+    const { game, state } = gameWith({
+      presets: FIVE,
+      picked: 4,
+      live: {},
+      loses: (click) => click % 9 === 0,
+    });
+    const farm = (await measureWith(game)).farm!;
+    expect(farm.tier).toBe(39);
+    expect(farm.multikillPerTier).toBeCloseTo(1074, 0);
+    expect(farm.afkPart!).toBeGreaterThan(11);
+    expect(farm.damagePart!).toBeGreaterThan(11);
+    expect(farm.damagePart!).toBeLessThan(13.5);
+    expect(state.picked).toBe(4);
+  }, 20_000);
+
+  test.each([
+    { live: { activity: "MINING" }, hasNoMultikill: false },
+    { live: {}, hasNoMultikill: true },
+  ])("nothing to farm there keeps the drop rate: %p", async (options) => {
+    const { game, state } = gameWith({
+      presets: [DAMAGE, DROPS],
+      picked: 1,
+      ...options,
+    });
+    const part = await measureWith(game);
+    expect(part.addedPart).toBeGreaterThan(82);
+    expect(part.farm).toBeNull();
+    expect(state.picked).toBe(1);
+    // The AFK info is opened only for a character that fights.
+    expect(state.screen).toBe(options.live.activity ? "stats" : "afk");
   });
 
   test("no multikill on the map leaves the drop rate measured", async () => {

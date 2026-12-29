@@ -5,6 +5,7 @@
 //
 // How the port is reached, and the rule that it is only read: debug-port.ts.
 
+import { afkInfoOf, type RawAfkInfo, READ_AFK_INFO } from "./afk-info";
 import { alchemyOf, type RawAlchemy, READ_ALCHEMY } from "./alchemy";
 import { bagsOf, type RawBags, READ_BAGS } from "./bags";
 import { bossOf, READ_BOSS, type RawBoss } from "./boss";
@@ -24,6 +25,7 @@ import type {
   LiveBoss,
   LiveSummoning,
   LiveAlchemy,
+  LiveAfkInfo,
   LiveCards,
   LiveWeeklyBattle,
   LiveCompass,
@@ -184,6 +186,8 @@ export type ScreenReader = {
   readFarming: () => Promise<LiveFarming | null>;
   /** Summoning; else as `read`. */
   readSummoning: () => Promise<LiveSummoning | null>;
+  /** The AFK info; else as `read`. */
+  readAfkInfo: () => Promise<LiveAfkInfo | null>;
   /** The Cards screen; else as `read`. */
   readCards: () => Promise<LiveCards | null>;
   /** Alchemy; else as `read`. */
@@ -301,6 +305,10 @@ export const createScreenReader = ({
     readSummoning: () =>
       ask(async (current) =>
         summoningOf(await current.read<RawSummoning>(READ_SUMMONING))
+      ),
+    readAfkInfo: () =>
+      ask(async (current) =>
+        afkInfoOf(await current.read<RawAfkInfo>(READ_AFK_INFO))
       ),
     readCards: () =>
       ask(async (current) => cardsOf(await current.read<RawCards>(READ_CARDS))),

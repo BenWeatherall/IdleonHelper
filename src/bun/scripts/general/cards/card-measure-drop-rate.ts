@@ -23,7 +23,7 @@ import {
 } from "../../../../shared/cards/farm-model";
 import { errorMessage } from "../../../../shared/error-message";
 import type { CardDropRate } from "../../../../types/scripts";
-import type { Game, Point, Rect } from "../../../game/game";
+import type { Game, LiveAfkInfo, Point, Rect } from "../../../game/game";
 import { setState } from "../../../state-hub";
 import {
   type CancellationToken,
@@ -235,6 +235,46 @@ type AfkInfo = {
   nextTier: Shown;
 };
 
+const exactly = (value: number): Shown => ({ low: value, high: value });
+
+const infoOf = ({ numbers }: LiveAfkInfo): AfkInfo | null =>
+  numbers?.multikill
+    ? {
+        gains: numbers.gains,
+        multikill: numbers.multikill.percent,
+        tier: numbers.multikill.tier,
+        damage: exactly(numbers.multikill.damage),
+        tierStart: exactly(numbers.multikill.tierStart),
+        nextTier: exactly(numbers.multikill.nextTier),
+      }
+    : null;
+
+/** Throws where the character fights nothing: there is no farming then. */
+const mustFight = async (game: Game): Promise<void> => {
+  const live = await game.afkInfo();
+  if (live?.activity && live.activity !== "FIGHTING") {
+    throw new Error(
+      `the character does not fight here, its AFK target is ${live.target} (${live.activity.toLowerCase()}): stand on the map of the monster you farm`
+    );
+  }
+};
+
+/** What the AFK info shows; by the game's own state where it can be asked. */
+const lookAtAfkInfo = async (
+  game: Game
+): Promise<{ isOpen: boolean; info: AfkInfo | null; target?: string }> => {
+  const live = await game.afkInfo();
+  if (live === null) {
+    const info = await readAfkInfo(game);
+    return { isOpen: info !== null, info };
+  }
+  return {
+    isOpen: live.numbers !== null,
+    info: infoOf(live),
+    target: live.target ?? "the monster",
+  };
+};
+
 /** Null while the AFK info is not open, and for one without a multikill. */
 const readAfkInfo = async (game: Game): Promise<AfkInfo | null> => {
   const stat = async (at: { x: number; y: number; width: number }) =>
@@ -272,13 +312,23 @@ const openAfkInfo = async (
     throw new Error("the menu does not open");
   }
   const { answer } = await reachState(deps, {
-    read: async () => ((await readAfkInfo(game)) === null ? "closed" : "open"),
+    read: async () => ((await lookAtAfkInfo(game)).isOpen ? "open" : "closed"),
     isThere: (state) => state === "open",
     from: "closed",
     click: button.point,
   });
   const info =
-    answer === "there" ? await settled(() => readAfkInfo(game), token) : null;
+    answer === "there"
+      ? await settled(async () => (await lookAtAfkInfo(game)).info, token)
+      : null;
+  const { isOpen, target } = await lookAtAfkInfo(game);
+  if (info === null && target !== undefined) {
+    throw new Error(
+      isOpen
+        ? `there is no multikill on ${target}: it needs a monster you kill in one hit, with twice the damage and accuracy to spare`
+        : "the AFK info does not open"
+    );
+  }
   if (info === null) {
     throw new Error(
       "the AFK info shows no multikill the Script can read: it needs a monster you kill in one hit, and damage over 1e18"
@@ -429,6 +479,7 @@ const measure = async (
 
     let farm: FarmPart | null = null;
     try {
+      await mustFight(game);
       const atHomeInfo = await openAfkInfo(game, token);
       const others: SeenPreset[] = [];
       for (const [slot, totals] of awayTotals) {

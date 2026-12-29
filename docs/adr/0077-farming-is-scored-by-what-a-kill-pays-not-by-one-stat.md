@@ -22,6 +22,6 @@ If the AFK info cannot be used the drop rate is kept and the log says why. The f
 ## Limits
 
 - **World 7 is refused.** It has steps of five times the damage and squeezes the multikill (game code), and no reading was made there.
-- **A monster that takes more than one hit is refused**: it gives no multikill, and there damage does mean more kills. Damage under 1e18 is shown in another font and is refused too.
+- **A monster that takes more than one hit is refused**: it gives no multikill, and there damage does mean more kills. Damage under 1e18 is shown in another font, and is refused too when the game cannot be asked for its numbers (ADR 0080).
 - The card set that was on is in the measured numbers, and is counted twice when it is picked again. That is about 2% on the gain, and can only tip a close call between two sets.
 - Cards for all stats, critical hits or base damage also change damage. They are not picked, and shift the measured damage by less than 1%.

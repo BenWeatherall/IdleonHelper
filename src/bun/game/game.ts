@@ -237,6 +237,7 @@ export type OpenScreen =
         | "storage"
         | "alchemy"
         | "cards"
+        | "afkInfo"
         | "traps"
         | "trap totals"
         | "farming"
@@ -468,6 +469,29 @@ export type LiveWeeklyBattle = {
   rules: { setup: BattleSetup; state: BattleState } | null;
   /** Changes with every pick, skip and reset. */
   marks: string;
+};
+
+/** The AFK info, by the game's own state (ADR 0080). What the character does
+ *  is known while it is closed too. */
+export type LiveAfkInfo = {
+  isOpen: boolean;
+  /** The game's word: "FIGHTING", "MINING" and so on. */
+  activity: string | null;
+  /** The monster, rock or tree. */
+  target: string | null;
+  /** Null while it is closed or still works them out. */
+  numbers: {
+    /** In %, as shown. */
+    gains: number;
+    /** Null when the game gives no multikill. */
+    multikill: {
+      percent: number;
+      tier: number;
+      damage: number;
+      tierStart: number;
+      nextTier: number;
+    } | null;
+  } | null;
 };
 
 /** One card of the list on the Cards screen, and where a click on it goes when
@@ -734,6 +758,8 @@ export type Game = {
   farming(): Promise<LiveFarming | null>;
   /** Summoning; null as `whereabouts`. */
   summoning(): Promise<LiveSummoning | null>;
+  /** The AFK info; null as `whereabouts`. */
+  afkInfo(): Promise<LiveAfkInfo | null>;
   /** The Cards screen; null as `whereabouts`. */
   cards(): Promise<LiveCards | null>;
   /** Alchemy; null as `whereabouts`. */

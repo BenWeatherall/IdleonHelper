@@ -95,7 +95,10 @@ From N.js (`OverkillStuffs`, `MultiKillTOTAL`, `AFKgainrates`, `DamageDealed`), 
 
 - `multikill = floor(base + tier * (per tier + cards))`: 959% and 1074% there. 41771 + 38 x 138.25 = 47024, as shown.
 - Tier `n` starts at the monster's HP times `2^n`, and `5^n` from map 300 on, where multikill is also squeezed. The most tiers are `49 + OptLacc[670]`.
-- Seen live on 2026-12-29 on map 32: multikill 100%, and one number, `2.06?24`, for the damage, the start of the tier and the next tier. The `?` is a sign that `damageText` has no glyph for; from N.js, numbers from 1e21 on are written as `2.06e24`. So Measure Drop Rate cannot measure farming there. Why the three are the same is `unknown`; that the character is on the last tier is a `guess`.
+- In the running game the AFK info has them exactly (reader: `src/bun/game/afk-info.ts`; from N.js, fields of `ActorEvents_116` in `PixelHelperActor[1]`, no save keys). `_GeneralINFO[91]` to `[94]`: multikill, tier, start of the tier, start of the next one, worked out when the AFK info opens. `_DummyList2[4]`: AFK gains as shown; `[9]` to `[11]`: start, end and value of the bar. They are the tier, the next tier and the damage only when the game gives a multikill. `_GeneralINFO[50]` is 1 until all is worked out again. `MonsterDefinitionsGET[AFKtarget].AFKtype` is what the character does.
+- `_GeneralINFO[91]` to `[94]` are filled for a target that is not fought as well, and mean nothing then. Seen live on 2026-12-29: a character that mines Godshard had 52879 there, while the AFK info showed no multikill.
+- A multikill needs twice the monster's HP as damage and an accuracy over 1.5 times its defence (N.js, `OverkillStuffs` 3).
+- Damage from 1e18 on is shown divided by 1e18 in a font of its own. From 1e21 on numbers are written as `2.06e24`.
 - Total Damage Multi is a factor of its own. Total Damage is added to others, with a part of 12.2 there; the AFK gains' part is 11.8.
 - Multikill multiplies only the monster's first drop that is no coin, no card and needs no quest, and drop rate multiplies all of them.
 

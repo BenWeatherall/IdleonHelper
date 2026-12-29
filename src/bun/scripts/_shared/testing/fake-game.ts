@@ -50,6 +50,7 @@ export type FakeCall =
         | "summoning"
         | "alchemy"
         | "cards"
+        | "afkInfo"
         | "weeklyBattle"
         | "emperor"
         | "upgrades";
@@ -185,6 +186,10 @@ export const createFakeGame = (
     },
     cards: async () => {
       calls.push({ op: "cards" });
+      return null;
+    },
+    afkInfo: async () => {
+      calls.push({ op: "afkInfo" });
       return null;
     },
     weeklyBattle: async () => {
