@@ -223,4 +223,6 @@ Live on 2026-12-30, Lenses mode run by the app, 47 s: four Lenses moved with one
 
 Live on 2026-12-30, `shapes` mode run by the app, 47 s: it moved the Purple Diamond away and back, one drag and one press each, to measure the Additive part (331.1 percent points, as the harness had measured it with another shape), and found every Grid shape already where its plan wants it. The layout and the squares ended as they began.
 
-Not live yet: a roll, a lost click or drag on the Research screen, the trip with an old Save, and the modes `auto` and `observations` started from the app.
+Live on 2026-12-30, `observations` mode run by the app, 27 s: six rolls at Treeception (map 18), one click each and about 1.3 s apart, all missed. After each click the game had one roll less and one miss more at once, and the Script told the miss from it. The panel shown and gone read right too.
+
+Not live yet: a find, a lost click or drag on the Research screen, the trip with an old Save, and `auto` started from the app.
