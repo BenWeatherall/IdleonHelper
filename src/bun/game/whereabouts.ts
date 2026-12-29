@@ -55,6 +55,8 @@ const WORLD_7_TOWN = 300;
 /** The game's own fields; null for one that is not there. */
 export type RawWhereabouts = {
   scene: string | null;
+  /** The place of the character in play in the account's list; -1 for none. */
+  character: number | null;
   map: number | null;
   isChanging: boolean;
   hasFocus: boolean | null;
@@ -169,6 +171,7 @@ export const READ_WHEREABOUTS = `function () {
   );
   return {
     scene: ask(() => engine.scene.name, "string"),
+    character: number(() => all.GetPlayersUsernames.indexOf(all.UserInfo[0])),
     map: number(() => all.CurrentMap),
     isChanging: active(engine.enter) || active(engine.leave),
     hasFocus: ask(() => document.hasFocus(), "boolean"),
@@ -297,6 +300,8 @@ export const whereaboutsOf = (
         }
       : null;
   return {
+    character:
+      raw.character !== null && raw.character >= 0 ? raw.character : null,
     map,
     screen,
     isChangingMap: raw.isChanging,

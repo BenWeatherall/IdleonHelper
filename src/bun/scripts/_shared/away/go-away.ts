@@ -99,6 +99,15 @@ export const goAway = async (
     worlds: openWorlds(whereabouts()),
   };
 
+  /** What the game itself says, while it plays the Save's character: of another
+   *  one the Save's worlds and kills would not hold. */
+  const told = async () => {
+    const live = await game.whereabouts();
+    return live?.character === journey.character && !live.isChangingMap
+      ? live
+      : null;
+  };
+
   /** A stop before the character has left says where it is too. */
   const beforeLeaving = async <T>(ask: () => Promise<T>): Promise<T> => {
     try {
@@ -135,6 +144,7 @@ export const goAway = async (
         teleporter,
         log,
         savedMap: () => whereabouts().currentMap,
+        toldMap: async () => (await told())?.map ?? null,
         newerSave: async () => {
           const came = await newerSave(NEWER_SAVE_MS);
           teleporter.worlds = openWorlds(whereabouts());
@@ -164,7 +174,9 @@ export const goAway = async (
       `an earlier Run left the character on ${mapName(found.map)}: this one brings it back to ${mapName(stranded.home)}`
     );
   }
-  const { carriesTeleportBane, isInForm } = whereabouts();
+  const { isInForm, ...saved } = whereabouts();
+  const carriesTeleportBane =
+    (await told())?.teleport.isDeadly ?? saved.carriesTeleportBane;
   const stays =
     carriesTeleportBane || isInForm
       ? NO_TRIP_TEXT[carriesTeleportBane ? "teleport-bane" : "in-form"]

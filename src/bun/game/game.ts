@@ -257,6 +257,9 @@ export type OpenScreen =
 /** Where the character is and what it could do next, by the game's own state
  *  (ADR 0080). Points are on the Frame. */
 export type LiveWhereabouts = {
+  /** The character in play, by its `<char>` index in the Save; null or not
+   *  there when the game does not tell. */
+  character?: number | null;
   map: number;
   /** As `openScreen` answers it. */
   screen: OpenScreen | null;

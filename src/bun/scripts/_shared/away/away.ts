@@ -33,23 +33,26 @@ export type Home = {
   hasPoint: boolean;
 };
 
-/** The map to come back to, confirmed on the world map; null when the Save is
- *  old and no newer one came. */
+/** The map to come back to, by the game's own word or the Save, and confirmed on
+ *  the world map; null when the Save is old and no newer one came. */
 export const findHome = async ({
   teleporter,
   log,
   savedMap,
+  toldMap,
   newerSave,
 }: {
   teleporter: Teleporter;
   log: AwayLog;
   /** The character's map in the Save; null when it is not known. */
   savedMap: () => number | null;
+  /** Its map by the game's own word; null when the game does not tell. */
+  toldMap: () => Promise<number | null>;
   /** Waits for a newer Save; false when none came or it does not read. */
   newerSave: () => Promise<boolean>;
 }): Promise<Home | null> => {
   for (let tries = 0; ; tries++) {
-    const map = savedMap();
+    const map = (await toldMap()) ?? savedMap();
     if (map === null) {
       return null;
     }

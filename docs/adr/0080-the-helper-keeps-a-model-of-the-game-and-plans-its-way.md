@@ -207,7 +207,7 @@ Live on 2026-12-29, with the Scripts' own functions in a guarded harness, from t
 ## Inside a screen: Research
 
 - All modes go by the squares, Grid shapes, Lenses, finds and rolls as the game has them (`docs/game-data/research.md`). They have the form the Save has them in, so what the game says takes the place of a newer Save, and gives way to a later one.
-- So no Run waits up to 5 minutes for a Save while the game tells: not at the start, not after a move that went wrong, and not to know a find from a miss. Where the character is still comes from the Save.
+- So no Run waits up to 5 minutes for a Save while the game tells: not at the start, not after a move that went wrong, and not to know a find from a miss. The map to come back to is the game's own too, while it plays the Save's character, and the world map's title must name it. Of another character the Save's worlds would not hold, so then a newer Save is waited for.
 - A level below the Save's, or more than 5 above it, is taken for another character: then the Save counts.
 - A Lens drag is judged by where the game has the Lens, and goes on from where a lost end left it, at most three drags. The panels are no longer hovered for that.
 - A Grid shape is judged by its place and by the squares it owns. The total rate on screen must still fit.
@@ -217,4 +217,6 @@ Live on 2026-12-29, with the Scripts' own functions in a guarded harness, from t
 
 Live on 2026-12-30, with the Scripts' own functions in a guarded harness, from map 301 and back in 44 s: the desk opened the screen at one click, 29 s after the start, 13 s of it the walk left until the desk was in view. Square 48 was selected and let go, read alike by the game and the panel. A Lens went to the clipboard and back in 0.3 s each way, one drag each. A Grid shape went 10 px away and back in 1.7 s and 1.1 s, one drag and one press each; squares changed hands and came back. The Additive part measured by the way out (331.1 percent points) predicted the rate after the way back to the digit (47,604,966). No input was lost, and levels, owners, Lenses, shapes, rolls, map and AUTO ended as they began.
 
-Not live yet: a roll, a buy, a lost input, and the modes started from the app.
+Live on 2026-12-30, Buy mode run by the app: square 72 to level 4 and square 93 to level 3 for the 2 points there were, one UPGRADE click each. The first gave a Lens and the game closed the screen by itself, as expected; the Script opened it again, read the level and the points, and went on. Of the 166 s, 113 were a wait for a newer Save, since the last one had the character on another map. The map is asked of the game since, which has not been run live yet.
+
+Not live yet: a roll, a lost input, and the other modes started from the app.

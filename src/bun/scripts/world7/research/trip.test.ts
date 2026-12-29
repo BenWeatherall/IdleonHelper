@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import type { RawJson } from "../../../../types/raw-json";
+import type { LiveWhereabouts } from "../../../game/game";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { createSim, type SimOptions, type SimState } from "./testing/game-sim";
 import { runObservationTrip } from "./trip";
+
+/** The active one of the Sample Save. */
+const CHARACTER = 2;
 
 /** The Sample Save with the sim's map, rolls and Observations in it. */
 const saveOf =
@@ -406,6 +410,42 @@ describe("the map to come back to", () => {
     await runObservationTrip(run.deps);
     expect(run.logs.join("\n")).toContain("the Save is old");
     expect(run.state.teleportedTo).toEqual([311, 305]);
+  });
+
+  /** The game itself has the character on its map, by the Save's number. */
+  const telling = (character: number, isDeadly = false) => {
+    const run = sim();
+    run.saveSays({ map: 304 });
+    run.deps.game.whereabouts = async () =>
+      ({
+        character,
+        map: run.state.map,
+        isChangingMap: false,
+        teleport: { isDeadly },
+        auto: null,
+        bar: {},
+      }) as unknown as LiveWhereabouts;
+    return run;
+  };
+
+  test("is the one the game itself has, with no wait for a Save", async () => {
+    const run = telling(CHARACTER);
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).not.toContain("the Save is old");
+    expect(run.state.teleportedTo).toEqual([311, 305]);
+  });
+
+  test("another character's map does not count, and there is no trip", async () => {
+    const run = telling(CHARACTER + 1);
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([]);
+    expect(run.logs.at(-1)).toContain("not certain");
+  });
+
+  test("the relic that a teleport destroys keeps it there, by the game's word", async () => {
+    const run = telling(CHARACTER, true);
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([]);
   });
 
   test("without a newer Save there is no trip", async () => {

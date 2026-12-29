@@ -47,6 +47,7 @@ const townGame = () => ({
     gameAttributes: {
       h: {
         UserInfo: [NAME],
+        GetPlayersUsernames: ["Another", NAME],
         CurrentMap: 300,
         BlockMovement: 0,
         CurrenciesOwned: { h: { WorldTeleports: 260 } },
@@ -117,6 +118,7 @@ const read = (game: unknown): RawWhereabouts =>
 test("reads the game's own fields, and no name", () => {
   const raw = read(townGame());
   expect(raw).toEqual({
+    character: 1,
     scene: "uAquaaTown",
     map: 300,
     isChanging: false,
@@ -152,6 +154,7 @@ test("reads the game's own fields, and no name", () => {
 test("a game with none of it answers null for each, and does not throw", () => {
   const raw = read({ engine: { gameAttributes: { h: {} } } });
   expect(raw).toEqual({
+    character: null,
     scene: null,
     map: null,
     isChanging: false,

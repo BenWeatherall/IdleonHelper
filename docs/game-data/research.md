@@ -257,7 +257,7 @@ From N.js (#411), which the Frames of #365 agree with where they show it. The ga
 
 ## Buying a Grid square on screen
 
-From N.js, the click and draw handlers under `MenuType2 == 96`, read for #413 on 2026-12-23. No buy was seen live yet. Points are on the Frame. `src/bun/scripts/world7/research/grid-screen.ts` reads and clicks by them.
+From N.js, the click and draw handlers under `MenuType2 == 96`, read for #413 on 2026-12-23. Buys were seen live on 2026-12-23 and 2026-12-30, the second time square 72, after which the game closed the screen by itself and had one more Lens, a Kaleidoscope, once it was opened again. Points are on the Frame. `src/bun/scripts/world7/research/grid-screen.ts` reads and clicks by them.
 
 - **The screen opens** with no square selected and neither the shapes nor the Posty Notes open (game code). Only then do the Grid squares take a click.
 - **Selecting** (game code, and seen in #365): a click on a square that can be bought or has a level selects it, and a second click lets go of it. Its middle is `29 + 30*(i mod 20)`, `70 + 30*floor(i/20)`.
