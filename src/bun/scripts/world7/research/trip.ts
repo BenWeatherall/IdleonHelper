@@ -64,7 +64,8 @@ const GONE_READS = 3;
 const AFTER_MISS_MS = 1000;
 const LOST_CLICKS = 3;
 /** Observations in a row where the game does not do what it is sent: each costs
- *  teleports, and the next would too. */
+ *  teleports, and the next would too. One given up for another reason ends the
+ *  row: the game did answer. */
 const MOST_DEAD_ENDS = 2;
 
 /** The walk to sparkles that are never in view on arrival. */
@@ -81,6 +82,9 @@ type RollsEnd =
   | "stuck"
   /** The same, and not one of this arrival counted. */
   | "never-counted"
+  /** As many clicks as one arrival, or the whole trip, may send. */
+  | "too-many-here"
+  | "too-many"
   | "not-seen"
   /** Rolls were taken and all are answered, but the sparkles are no longer
    *  where they were on arrival. */
@@ -103,15 +107,29 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     );
   /** Not tried again in this trip, whatever the memory keeps. */
   const givenUp = new Set<number>();
+  /** Left alone for the rest of this trip only: rolls count there, so the next
+   *  Run may go on (ADR 0113). */
+  const leftForNow = new Set<number>();
+  /** Those where a roll of this trip counted. */
+  const rolledFor = new Set<number>();
   /** A roll left the count, or a find was recorded: only then has the Run done
    *  what its alert asks for (ADR 0113). */
   let hasDone = false;
+  /** The hard cap on roll clicks (ADR 0113): whatever the panel and the Saves
+   *  say, a trip sends no more than its rolls at the start and
+   *  `LOST_CLICKS` for each Observation tried. */
+  let clicks = 0;
+  let rollsAtStart: number | null = null;
+  const tried = new Set<number>();
   const missingFrom = (map: number | null): MissingOne[] =>
     missingOnes(
       saved(),
       { ...whereabouts(), currentMap: map },
       memory.trip(now())
-    ).filter(({ observation }) => !givenUp.has(observation));
+    ).filter(
+      ({ observation }) =>
+        !givenUp.has(observation) && !leftForNow.has(observation)
+    );
   /** Why there is nothing to do now; null when there is. */
   const nothingToDo = (missing: readonly MissingOne[]): NoTrip | null =>
     noTripReason(characterOf(saved(), whereabouts()), missing, rollsLeft());
@@ -277,24 +295,109 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     let rolled = 0;
     /** The last roll that left the count: a miss, or a find that shows late. */
     let counted: OpenRoll | null = null;
-    /** A roll after which the panel went: null when it missed. */
+    /** A click since then that was not counted in time: it still can be. */
+    let late: OpenRoll | null = null;
+    /** A roll that only a Save says was taken: the panel has to show it too. */
+    let savedOnly = null as OpenRoll | null;
+    tried.add(observation);
+    let clicksHere = 0;
+    let rollsAtFirst: number | null = null;
+    /** A roll left the count: `left` are left. */
+    const countRoll = (roll: OpenRoll, left: number): void => {
+      lost = 0;
+      rolled++;
+      rolledFor.add(observation);
+      hasDone = true;
+      counted = roll;
+      late = null;
+      memory.sawRolls(left, now(), resetAt());
+      log(
+        "info",
+        `roll ${rolled} for ${nameOf(observation)} sent, ${left} left`
+      );
+    };
+    /** The panel once its count is another than `before`, or as it is when the
+     *  time is over; null when it went away. */
+    const countAfter = async (
+      before: number
+    ): Promise<ObservationPanel | null> => {
+      const until = now() + ROLL_COUNTS_MS;
+      let gone = 0;
+      let after: ObservationPanel | null = null;
+      while (now() < until) {
+        await wait(POLL_MS);
+        after = await readPanel(game);
+        gone = after === null ? gone + 1 : 0;
+        if (
+          gone >= GONE_READS ||
+          (after !== null && after.rollsLeft !== before)
+        ) {
+          break;
+        }
+      }
+      return after;
+    };
+    const lostEnd = (): RollsEnd => (rolled === 0 ? "never-counted" : "stuck");
+    /** A roll after which the panel went: null when there can be another. */
     const afterPanel = async (roll: OpenRoll): Promise<RollsEnd | null> => {
       log(
         "info",
         "the panel went away after the roll: wait for a Save to say what it was"
       );
       memory.rollSent(roll);
+      const resetIn = saved().secondsToReset;
       const answer = await settleRoll(roll);
       if (answer !== "missed") {
         return answer ?? "unanswered";
       }
+      const { rollsLeft: left, secondsToReset } = saved();
+      if (roll !== counted && (left === null || left >= roll.before)) {
+        // By the game's own countdown: our clock runs ahead of the game's.
+        const isReset =
+          resetIn !== null &&
+          secondsToReset !== null &&
+          secondsToReset > resetIn;
+        if (left === null || isReset) {
+          log(
+            "info",
+            `whether the game took the roll is not known: ${left === null ? "the Save has no count of the rolls" : `a daily reset came since, ${left} left`}`
+          );
+        } else {
+          log(
+            "warn",
+            `the Save says the game did not take the roll, ${left} left`
+          );
+        }
+        // One that is `late` was counted as lost when it was sent.
+        if (roll !== late) {
+          lost++;
+        }
+        return lost >= LOST_CLICKS ? lostEnd() : null;
+      }
       hasDone = true;
+      if (roll !== counted) {
+        rolled++;
+        rolledFor.add(observation);
+        savedOnly = roll;
+      }
       log("info", `the Save says the roll missed, ${rollsLeft()} left`);
       return null;
     };
     while (shown !== null) {
       const { at } = shown;
       const before = shown.panel.rollsLeft;
+      if (late !== null && before < late.before) {
+        countRoll(late, before);
+        await wait(AFTER_MISS_MS);
+      }
+      if (savedOnly !== null) {
+        const isShown = before < savedOnly.before;
+        savedOnly = null;
+        lost = isShown ? 0 : lost + 1;
+        if (lost >= LOST_CLICKS) {
+          return lostEnd();
+        }
+      }
       memory.sawRolls(before, now(), resetAt());
       if (before < 1) {
         if (counted !== null && (await panelGoes(FIND_SHOWS_MS))) {
@@ -308,68 +411,101 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       // One look right before the click: the panel is still this one.
       const still = await readPanel(game);
+      const unsettled: OpenRoll | null = late ?? counted;
       if (
         still === null &&
-        counted !== null &&
+        unsettled !== null &&
         (await panelGoes(FIND_SHOWS_MS))
       ) {
-        const end = await afterPanel(counted);
+        const end = await afterPanel(unsettled);
         if (end !== null) {
           return end;
         }
-        counted = null;
+        counted = late = null;
         shown = await showPanel(observation, middle);
+        continue;
+      }
+      if (
+        late !== null &&
+        still?.observation === observation &&
+        still.rollsLeft < before
+      ) {
+        shown = { panel: still, at };
         continue;
       }
       if (still?.observation !== observation || still.rollsLeft !== before) {
         if (++lost >= LOST_CLICKS) {
-          return rolled === 0 ? "never-counted" : "stuck";
+          // The last click can still be counted, or have found it.
+          const last = late === null ? still : await countAfter(before);
+          if (late !== null && last === null) {
+            const end = await afterPanel(late);
+            if (end !== null) {
+              return end;
+            }
+            counted = late = null;
+          } else if (
+            late === null ||
+            last?.observation !== observation ||
+            last.rollsLeft >= before
+          ) {
+            return lostEnd();
+          } else {
+            shown = { panel: last, at };
+            continue;
+          }
         }
         shown = await showPanel(observation, middle);
         continue;
       }
+      rollsAtFirst ??= before;
+      rollsAtStart ??= before;
+      const isTripOver = clicks >= rollsAtStart + LOST_CLICKS * tried.size;
+      if (isTripOver || clicksHere >= rollsAtFirst + LOST_CLICKS) {
+        const hasCounted = isTripOver ? rolledFor.has(observation) : rolled > 0;
+        if (hasCounted) {
+          leftForNow.add(observation);
+        }
+        log(
+          "warn",
+          `clicked ${isTripOver ? clicks : clicksHere} times with ${before} rolls left: stop${hasCounted ? "; rolls are left for the next Run" : ""}`
+        );
+        return isTripOver ? "too-many" : "too-many-here";
+      }
+      clicks++;
+      clicksHere++;
       const roll = { observation, before, sentAt: now() };
       memory.rollSent(roll);
+      // The one place that sends a roll: only the cap above bounds every path.
       await game.click(at);
 
-      let gone = 0;
-      let after: ObservationPanel | null = null;
-      const until = now() + ROLL_COUNTS_MS;
-      while (now() < until) {
-        await wait(POLL_MS);
-        after = await readPanel(game);
-        gone = after === null ? gone + 1 : 0;
-        if (
-          gone >= GONE_READS ||
-          (after !== null && after.rollsLeft !== before)
-        ) {
-          break;
+      let after = await countAfter(before);
+      // A count that went up is a reset or a misread, not this roll.
+      if (after !== null && after.rollsLeft >= before) {
+        lost++;
+        late = roll;
+        log(
+          "warn",
+          after.rollsLeft > before
+            ? `the roll was not counted: the rolls left went up from ${before} to ${after.rollsLeft}`
+            : `the roll was not counted after ${ROLL_COUNTS_MS / 1000} s`
+        );
+        if (lost >= LOST_CLICKS) {
+          // No click follows that would see a late count.
+          after = await countAfter(before);
         }
       }
       if (after !== null) {
         memory.rollAnswered();
       }
-      if (after !== null && after.rollsLeft === before) {
-        lost++;
-        log(
-          "warn",
-          `the roll was not counted after ${ROLL_COUNTS_MS / 1000} s`
-        );
+      if (after !== null && after.rollsLeft >= before) {
         if (lost >= LOST_CLICKS) {
-          return rolled === 0 ? "never-counted" : "stuck";
+          return lostEnd();
         }
+        shown = { panel: after, at };
         continue;
       }
       if (after !== null) {
-        lost = 0;
-        rolled++;
-        hasDone = true;
-        memory.sawRolls(after.rollsLeft, now(), resetAt());
-        log(
-          "info",
-          `roll ${rolled} for ${nameOf(observation)} sent, ${after.rollsLeft} left`
-        );
-        counted = roll;
+        countRoll(roll, after.rollsLeft);
         shown = { panel: after, at };
         await wait(AFTER_MISS_MS);
         continue;
@@ -382,8 +518,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       if (end !== null) {
         return end;
       }
-      rolled++;
-      counted = null;
+      counted = late = null;
       shown = await showPanel(observation, middle);
     }
     if (rolled === 0) {
@@ -481,6 +616,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     /** What an earlier Run of today could not do comes last. */
     const markedBefore = memory.markedToday(now());
     let deadEnds = 0;
+    rollsAtStart = rollsLeft();
 
     const from = away.map();
     if (
@@ -500,7 +636,8 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       const missing = missingFrom(here);
       const reason = nothingToDo(missing);
       if (reason !== null) {
-        const isAllGivenUp = givenUp.size > 0 && reason !== "no-rolls";
+        const isAllGivenUp =
+          givenUp.size + leftForNow.size > 0 && reason !== "no-rolls";
         return end(
           isAllGivenUp ? "nothing else can be tried" : NO_TRIP_TEXT[reason]
         );
@@ -525,6 +662,8 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       if (failed === "closed" || failed === "no-stop") {
         giveUp([next]);
+        // The game showed its world map, so this is no dead end.
+        deadEnds = 0;
         log(
           "warn",
           `${mapName(failed === "no-stop" ? way.stop! : way.map)} cannot be selected on the world map: leave out ${name}`
@@ -559,6 +698,8 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
           }
           continue;
         }
+        // The game took the character there.
+        deadEnds = 0;
         log(
           "warn",
           `the sparkles of ${name} did not come into view on ${mapName(way.map)}: no roll spent, not tried again before the reset`
@@ -571,7 +712,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         );
       } else if (result === "moved-away") {
         deadEnds = 0;
-        // Each arrival takes a roll or ends another way, so this ends.
+        // The cap on the trip's clicks ends this whatever the game does.
         log(
           "info",
           `the sparkles of ${name} are not where they were, ${rollsLeft()} rolls left: arrive there anew`
@@ -580,6 +721,19 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         deadEnds++;
         giveUp([next]);
         log("warn", `the rolls for ${name} do not count: leave it out`);
+      } else if (result === "too-many-here") {
+        if (leftForNow.has(next.observation)) {
+          // The game did answer.
+          deadEnds = 0;
+        } else {
+          deadEnds++;
+          giveUp([next]);
+        }
+      } else if (result === "too-many") {
+        if (!leftForNow.has(next.observation)) {
+          giveUp([next]);
+        }
+        return end("it sent as many clicks as its rolls allow");
       } else if (result === "stuck") {
         throw failedBy(`the rolls for ${name} stopped counting`);
       }

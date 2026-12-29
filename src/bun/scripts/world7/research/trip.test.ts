@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
-import { seenNow } from "../../../../shared/research/due-now";
+import { parseResearch } from "../../../../parsers/research";
+import { parseWhereabouts } from "../../../../parsers/whereabouts";
+import {
+  researchDueNow,
+  savedResearch,
+  seenNow,
+} from "../../../../shared/research/due-now";
 import type { RawJson } from "../../../../types/raw-json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { UnfinishedGameStands } from "../../_shared/unfinished-game";
@@ -352,6 +358,72 @@ describe("clicks the game does not count", () => {
     expect(never.logs.join("\n")).toContain("do not count");
   });
 
+  test("one that is counted late is a roll, also after the third click", async () => {
+    const third = sim({
+      outcomes: ["lost", "lost", "late"],
+      countsAfterMs: 5000,
+    });
+    await runObservationTrip(third.deps);
+    expect(third.state).toMatchObject({ rolls: 0, rolled: [26, 26, 26] });
+    expect(third.logs.join("\n")).not.toContain("do not count");
+    expect(third.published.trip!.notSeen).toEqual([]);
+
+    // Between the wait for the second and the look before the third.
+    for (let countsAfterMs = 3500; countsAfterMs < 6500; countsAfterMs += 150) {
+      const run = sim({
+        rolls: 2,
+        outcomes: ["lost", "late", "lost", "miss"],
+        countsAfterMs,
+        lookMs: 300,
+      });
+      await runObservationTrip(run.deps);
+      expect(run.state).toMatchObject({ rolls: 0, rolled: [26, 26] });
+    }
+  });
+
+  test("a find that is counted late at the third click is one", async () => {
+    const run = sim({
+      rolls: 1,
+      outcomes: ["lost", "lost", "late find"],
+      countsAfterMs: 5000,
+      findShowsMs: 5600,
+    });
+    run.saves.push(60_000);
+    await runObservationTrip(run.deps);
+    expect(run.state.found).toEqual([26]);
+    expect(run.logs.join("\n")).not.toContain("do not count");
+  });
+
+  test("a panel that does not read at the third one hides no late count", async () => {
+    const run = sim({ outcomes: ["lost", "late"], countsAfterMs: 4300 });
+    const { log } = run.deps;
+    let notCounted = 0;
+    run.deps.log = (level, msg) => {
+      log(level, msg);
+      if (msg.includes("not counted") && ++notCounted === 2) {
+        run.blink(1);
+      }
+    };
+    await runObservationTrip(run.deps);
+    expect(notCounted).toBe(2);
+    expect(run.state).toMatchObject({ rolls: 0, rolled: [26, 26, 26] });
+  });
+
+  test("three that take the panel away and are not taken end the trip too", async () => {
+    const gone = Array.from({ length: 8 }, () => "gone" as const);
+    const never = sim({ outcomes: [...gone] });
+    never.saves.push(...gone.map(() => 330_000));
+    await failing(never, "given up until the daily reset: Coralcave Coral");
+    expect(never.logs.join("\n")).toContain("do not count");
+    expect(never.saves).toHaveLength(5);
+    expect(never.state.rolled).toEqual([]);
+
+    const after = sim({ outcomes: ["miss", ...gone] });
+    after.saves.push(...gone.map(() => 330_000));
+    await failing(after, "stopped counting");
+    expect(after.saves).toHaveLength(5);
+  });
+
   test("the wait for the count is as long as its log says, however slow a look is", async () => {
     const givenUpAt: number[] = [];
     const run = sim({ outcomes: ["lost", "lost", "lost"], lookMs: 650 });
@@ -366,6 +438,226 @@ describe("clicks the game does not count", () => {
     expect(givenUpAt).toHaveLength(3);
     // The wait, and the look before the click and one past the end.
     expect(givenUpAt[2]! - givenUpAt[1]!).toBeLessThan(4000 + 2 * 800);
+  });
+});
+
+/** A Run whose Saves from now on hold what `next` says, and its roll clicks. */
+const withSaves = (
+  run: ReturnType<typeof sim>,
+  next: () => { left: unknown; reset: number },
+  firstReset = 5000
+) => {
+  const saying = (
+    snapshot: NonNullable<ReturnType<typeof run.deps.save.latest>>,
+    { left, reset }: { left: unknown; reset: number }
+  ) => {
+    const { data } = snapshot.save as unknown as {
+      data: Record<string, unknown>;
+    };
+    const research = JSON.parse(data.Research as string) as unknown[][];
+    research[7]![2] = left;
+    return {
+      ...snapshot,
+      save: {
+        ...snapshot.save,
+        data: {
+          ...data,
+          Research: JSON.stringify(research),
+          TimeAway: { GlobalTime: 0, ShopRestock: reset },
+        },
+      },
+    } as unknown as typeof snapshot;
+  };
+  const { save, memories } = run.deps;
+  const first = saying(save.latest()!, {
+    left: run.state.rolls,
+    reset: firstReset,
+  });
+  const { waitForNewer } = save;
+  save.latest = () => first;
+  save.waitForNewer = async (...args) => {
+    run.saves.push(330_000);
+    const newer = await waitForNewer(...args);
+    return newer && saying(newer, next());
+  };
+  const clicks = new Set<unknown>();
+  const { rollSent } = memories.trips;
+  memories.trips.rollSent = (roll) => {
+    clicks.add(roll);
+    if (clicks.size > 60) {
+      throw new Error("clicks without end");
+    }
+    rollSent(roll);
+  };
+  return clicks;
+};
+
+describe("a Save that does not prove a roll", () => {
+  const gone = () => Array.from({ length: 100 }, () => "gone" as const);
+
+  test.each([
+    ["has no count", { left: null, reset: 4000 }, "is not known"],
+    ["comes after a reset", { left: 8, reset: 80_000 }, "is not known"],
+    // Our clock can be past the reset while the game's is not.
+    ["has as many", { left: 3, reset: 10 }, "did not take the roll"],
+  ])("because it %s ends after three clicks", async (_, says, words) => {
+    const run = sim({ outcomes: gone() });
+    const clicks = withSaves(run, () => says, 100);
+    await failing(run, "given up until the daily reset: Coralcave Coral");
+    expect(clicks.size).toBe(3);
+    const logs = run.logs.join("\n");
+    expect(logs).toContain(words);
+    expect(logs).toContain("do not count");
+    expect(logs).not.toContain("the roll missed");
+    expect(run.published.trip!.notSeen).toHaveLength(1);
+  });
+
+  test("nor when the panel goes on with the count from before it", async () => {
+    const run = sim({ outcomes: gone() });
+    const clicks = withSaves(run, () => ({ left: 2, reset: 4000 }));
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "stopped counting"
+    );
+    expect(clicks.size).toBe(3);
+  });
+
+  test("a count that goes up is no roll", async () => {
+    const run = sim({ outcomes: gone().map(() => "lost" as const) });
+    const clicks = withSaves(run, () => ({ left: 3, reset: 4000 }));
+    const { click } = run.deps.game;
+    run.deps.game.click = async (point, o) => {
+      const before = clicks.size;
+      await click(point, o);
+      // Every look after a roll click has one more.
+      if (before > 0 && point.y < 500) {
+        run.state.rolls++;
+      }
+    };
+    await failing(run, "given up until the daily reset: Coralcave Coral");
+    expect(clicks.size).toBe(3);
+    expect(run.logs.join("\n")).toMatch(
+      /the rolls left went up from \d+ to \d+/
+    );
+  });
+});
+
+describe("the most clicks that a trip can send", () => {
+  /** The same numbers every time. */
+  const numbers = (seed: number) => {
+    let last = seed;
+    return (below: number): number => {
+      last = (last * 48_271) % 2_147_483_647;
+      return last % below;
+    };
+  };
+
+  /** Each roll click shows one roll less at first, then as many as before. */
+  const downAndUp = (missing: number[], savedRolls: number) => {
+    const run = sim({
+      missing,
+      outcomes: Array.from({ length: 200 }, () => "lost" as const),
+    });
+    const { rolls } = run.state;
+    run.state.rolls = savedRolls;
+    const clicks = withSaves(run, () => ({ left: 3, reset: 4000 }));
+    run.state.rolls = rolls;
+    const { readText } = run.deps.game;
+    let seen = 0;
+    run.deps.game.readText = async (request, o) => {
+      const read = await readText(request, o);
+      if (clicks.size === seen || read.text !== "ROLLSLEFT:3") {
+        return read;
+      }
+      seen = clicks.size;
+      return { ...read, text: "ROLLSLEFT:2" };
+    };
+    return { run, clicks };
+  };
+
+  test("a panel that counts down and up again gets no more than its rolls and three", async () => {
+    const { run, clicks } = downAndUp([26], 3);
+    await runObservationTrip(run.deps);
+    expect(clicks.size).toBe(6);
+    expect(run.logs.join("\n")).toContain(
+      "clicked 6 times with 3 rolls left: stop; rolls are left for the next Run"
+    );
+    expect(run.logs.join("\n")).not.toContain("given up");
+    expect(run.published.trip!.notSeen).toEqual([]);
+  });
+
+  test("leaves the Observation due when a daily reset passes during the trip", async () => {
+    const run = sim({ rolls: 2 });
+    const { log } = run.deps;
+    run.deps.log = (level, msg) => {
+      if (msg.startsWith("roll 1 for")) {
+        run.state.rolls = 8;
+      }
+      log(level, msg);
+    };
+    await runObservationTrip(run.deps);
+    const { rolls } = run.state;
+    expect(rolls).toBeGreaterThan(0);
+    expect(run.logs.join("\n")).toContain(
+      `clicked 5 times with ${rolls} rolls left: stop; rolls are left for the next Run`
+    );
+
+    run.saves.push(330_000);
+    const { save, receivedAt } = (await run.deps.save.waitForNewer(
+      run.deps.now(),
+      { timeoutMs: 400_000 }
+    ))!;
+    const saved = savedResearch(
+      parseResearch(save)!,
+      parseWhereabouts(save),
+      receivedAt
+    );
+    const seen = seenNow(saved, run.published.trip, run.deps.now());
+    expect(researchDueNow(saved, "pending", seen, null).observations).toEqual({
+      due: true,
+      why: { kind: "trip", rolls, observations: [26] },
+    });
+  });
+
+  test("one arrival ends by the panel's rolls, and the trip by its own at the start", async () => {
+    const { run, clicks } = downAndUp([26, 27], 5);
+    await runObservationTrip(run.deps);
+    const logs = run.logs.join("\n");
+    expect(logs).toContain("clicked 6 times with 3 rolls left: stop");
+    expect(logs).toContain("clicked 11 times with 3 rolls left: stop");
+    expect(clicks.size).toBe(11);
+    expect(run.published.trip!.notSeen).toEqual([]);
+  });
+
+  test("holds whatever the panel and the Saves say", async () => {
+    let most = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      const pick = numbers(seed);
+      const outcomes = Array.from(
+        { length: 300 },
+        () => (["gone", "lost", "lost"] as const)[pick(3)]!
+      );
+      const run = sim({ missing: [26, 27], outcomes });
+      const clicks = withSaves(run, () => ({
+        left: [null, "x", 0, 1, 2, 3, 9][pick(7)],
+        reset: pick(80_000),
+      }));
+      const { readText } = run.deps.game;
+      run.deps.game.readText = async (request, o) => {
+        const read = await readText(request, o);
+        return read.text.startsWith("ROLLSLEFT")
+          ? { ...read, text: `ROLLSLEFT:${1 + pick(3)}` }
+          : read;
+      };
+      let ended = "completed";
+      await runObservationTrip(run.deps).catch((error: Error) => {
+        ended = error.message;
+      });
+      expect(ended).not.toContain("without end");
+      most = Math.max(most, clicks.size);
+      // At most 3 on the panel at the start, and 3 for each Observation.
+      expect(clicks.size).toBeLessThanOrEqual(3 + 3 * 2);
+    }
+    expect(most).toBeGreaterThan(3);
   });
 });
 
@@ -436,8 +728,11 @@ describe("no trip", () => {
       timeoutMs: 60_000,
     }))!;
     const left = () =>
-      seenNow({ rollsLeft: 0, receivedAt }, run.published.trip, run.deps.now())
-        .rollsLeft;
+      seenNow(
+        { saved: null, rollsLeft: 0, receivedAt },
+        run.published.trip,
+        run.deps.now()
+      ).rollsLeft;
     expect(left()).toBe(2);
     await runObservationTrip(run.deps);
     expect(run.logs.at(-1)).toBe("info: no trip: no roll left today");
@@ -539,7 +834,7 @@ describe("a Run that ends without a roll", () => {
   /** What the alert leaves out by a Save from a time after the Run. */
   const leftOut = (run: ReturnType<typeof sim>, later = 60_000) =>
     seenNow(
-      { rollsLeft: 3, receivedAt: run.deps.now() + later },
+      { saved: null, rollsLeft: 3, receivedAt: run.deps.now() + later },
       run.published.trip,
       run.deps.now() + later
     ).notSeen;
@@ -623,7 +918,7 @@ describe("Observations that never work", () => {
     expect(run.state.teleportedTo).toEqual([163, 311]);
     const leftOut = () =>
       seenNow(
-        { rollsLeft: 3, receivedAt: run.deps.now() },
+        { saved: null, rollsLeft: 3, receivedAt: run.deps.now() },
         run.published.trip,
         run.deps.now()
       ).notSeen;
@@ -637,6 +932,21 @@ describe("Observations that never work", () => {
     expect([...leftOut()].sort()).toEqual([26, 27, 28]);
     expect(run.logs.join("\n")).not.toContain("is missing");
   });
+
+  test.each([
+    ["sparkles that did not come into view", { hidden: [163] }],
+    ["a map that cannot be selected", { closed: [163] }],
+  ] as const)(
+    "two with %s between them are not in a row",
+    async (_, between) => {
+      const lost = Array.from({ length: 6 }, () => "lost" as const);
+      const run = sim({ missing: [1, 26, 27, 28], outcomes: lost, ...between });
+      await runObservationTrip(run.deps);
+      expect(run.state.rolled).toEqual([28, 28, 28]);
+      const gaveUp = run.published.trip!.notSeen;
+      expect(gaveUp.map(({ observation }) => observation)).toEqual([1, 27, 26]);
+    }
+  );
 
   test("one after a roll was taken ends it completed, and says what was given up", async () => {
     const run = sim({

@@ -27,11 +27,16 @@ type Research = (number | number[])[][];
 const saveText = (change: (key: Research) => void = () => {}, level = 68) => {
   const key = JSON.parse(sampleSave.data.Research) as Research;
   change(key);
-  const levels = [...sampleSave.data.Lv0_2];
-  levels[20] = level;
+  const levels = Object.fromEntries(
+    Array.from({ length: 11 }, (_, c) => {
+      const own = [...sampleSave.data[`Lv0_${c}` as "Lv0_2"]];
+      own[20] = level;
+      return [`Lv0_${c}`, own];
+    })
+  );
   return JSON.stringify({
     ...sampleSave,
-    data: { ...sampleSave.data, Research: JSON.stringify(key), Lv0_2: levels },
+    data: { ...sampleSave.data, Research: JSON.stringify(key), ...levels },
   });
 };
 
@@ -153,17 +158,21 @@ describe("each row says whether its job is due, and why", () => {
     expect(trip({ found: [26, 27, 28] })).toBe(
       "not due: every open Observation is found"
     );
-    expect(trip({ notSeen: [{ observation: 27, until }] })).toBe(
+    expect(trip({ notSeen: [{ character: 2, observation: 27, until }] })).toBe(
       "due: 8 Observation rolls left, and the way is open to Coralcave Coral, Monster Decoy"
     );
-    const hidden = [26, 27, 28].map((observation) => ({ observation, until }));
+    const hidden = [26, 27, 28].map((observation) => ({
+      character: 2,
+      observation,
+      until,
+    }));
     expect(trip({ notSeen: hidden })).toContain(
       "a trip today could not get to"
     );
   });
 
   it("level 0", () => {
-    const zero = "not due: the active character is at Research level 0";
+    const zero = "not due: the Research level is 0";
     expect(rows(saveText(undefined, 0))).toEqual({
       observations: zero,
       buy: zero,

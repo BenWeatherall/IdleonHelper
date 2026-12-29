@@ -85,7 +85,7 @@ export type ResearchBonuses = Readonly<
 export type PlacedLens = Pick<Lens, "kind" | "observation">;
 
 export type ResearchAccount = {
-  /** The active character's Research level, and its EXP towards the next. */
+  /** The account's Research level, and its EXP towards the next. */
   readonly level: number;
   readonly exp: number;
   readonly squares: readonly GridSquare[];
@@ -828,8 +828,8 @@ export const playForward = (
 export type HigherLevel = { character: number; level: number };
 
 /** The character with the highest Research level, when that is above the active
- *  one's: the game goes by the active character's. null too when that is not
- *  known. */
+ *  one's; null too when that is not known. The Research rules go by the highest
+ *  (`accountLevelOf`): the game brings the active one up to it. */
 export const higherLevel = (
   characters: readonly ResearchCharacter[],
   activeLevel: number | null

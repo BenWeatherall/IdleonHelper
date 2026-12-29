@@ -27,7 +27,16 @@ import type { TripDeps } from "../trip";
 
 /** `moved`: a miss after which the sparkles are elsewhere on the Frame until the
  *  character arrives anew (seen live at Observation 28). */
-type Roll = "miss" | "find" | "lost" | "moved";
+type Roll =
+  | "miss"
+  | "find"
+  | "lost"
+  | "moved"
+  /** Counted only after `countsAfterMs`. */
+  | "late"
+  | "late find"
+  /** Not taken, and the panel goes away for a second. */
+  | "gone";
 
 export type SimOptions = {
   map: number;
@@ -35,6 +44,8 @@ export type SimOptions = {
   missing: readonly number[];
   /** What each roll does; a miss when it runs out. */
   outcomes?: Roll[];
+  /** When the game counts a `late` roll. */
+  countsAfterMs?: number;
   auto?: "on" | "off";
   /** How long the AUTO button goes on showing what it was after a click. */
   autoShowsMs?: number;
@@ -114,7 +125,12 @@ export const createSim = (
     at: Point;
     until: number;
   } | null = null;
+  /** Rolls that the game has yet to count. */
+  const late: { at: number; take: () => void }[] = [];
   const panel = () => {
+    while (late.length > 0 && clock >= late[0]!.at) {
+      late.shift()!.take();
+    }
     if (
       lastFind &&
       mouse &&
@@ -201,16 +217,28 @@ export const createSim = (
     if (outcome === "lost") {
       return;
     }
-    state.rolls--;
-    state.rolled.push(sparkles.observation);
-    hasMoved = outcome === "moved";
-    if (outcome === "find") {
-      state.found.push(sparkles.observation);
-      lastFind = {
-        map: state.map,
-        ...sparkles,
-        until: clock + (options.findShowsMs ?? 4300),
-      };
+    if (outcome === "gone") {
+      panelBackAt = clock + 1000;
+      return;
+    }
+    const clickedAt = clock;
+    const take = (): void => {
+      state.rolls--;
+      state.rolled.push(sparkles.observation);
+      hasMoved = outcome === "moved";
+      if (outcome === "find" || outcome === "late find") {
+        state.found.push(sparkles.observation);
+        lastFind = {
+          map: state.map,
+          ...sparkles,
+          until: clickedAt + (options.findShowsMs ?? 4300),
+        };
+      }
+    };
+    if (outcome === "late" || outcome === "late find") {
+      late.push({ at: clock + (options.countsAfterMs ?? 0), take });
+    } else {
+      take();
     }
   };
 
@@ -368,6 +396,10 @@ export const createSim = (
       fake.calls.filter(({ op }) =>
         ["click", "clickWhenSeen", "hover", "scroll", "key"].includes(op)
       ),
+    /** The panel does not read for a time. */
+    blink: (ms: number) => {
+      panelBackAt = clock + ms;
+    },
     /** The app starts anew: the game and its last Save stay as they are. */
     appRestarted: () => {
       Object.assign(memories, newMemories());
