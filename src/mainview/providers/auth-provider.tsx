@@ -12,63 +12,51 @@ import {
   subscribeToCloudsave,
 } from "@/firebase/cloudsave-subscription";
 import { onMessage, rpc } from "@/lib/rpc";
-import { createSavePush } from "@/lib/save-push";
+import { startSavePush } from "@/lib/save-push";
 import { errorMessage } from "@/shared/error-message";
-import { isSaveKept, useConnectionStore } from "@/store/connection";
+import { useConnectionStore } from "@/store/connection";
 import { useRawJsonStore } from "@/store/raw-json";
 
 type AuthProviderProps = { children: React.ReactNode };
 
+/** Follows who is signed in, and that account's Saves; returns what ends it. */
+export const followUser = (): (() => void) => {
+  let unsubscribeSnapshot: Unsubscribe | null = null;
+
+  const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+    const conn = useConnectionStore.getState();
+    unsubscribeSnapshot?.();
+    unsubscribeSnapshot = null;
+
+    if (user) {
+      conn.setIdentity({
+        email: user.email,
+        displayName: user.displayName ?? user.email?.split("@")[0] ?? "user",
+      });
+      conn.setStatus("connected");
+      conn.clearConsent();
+      conn.resetErrors();
+      unsubscribeSnapshot = subscribeToCloudsave(user.uid);
+    } else {
+      conn.setIdentity({ email: null, displayName: null });
+      conn.setStatus("idle");
+      conn.setLastUpdated(null);
+      conn.setStale(false);
+    }
+  });
+
+  return () => {
+    unsubscribeAuth();
+    unsubscribeSnapshot?.();
+  };
+};
+
 export const AuthProvider = ({ children }: AuthProviderProps) => {
   // Wire onAuthStateChanged -> connection store + cloudsave subscription.
-  useEffect(() => {
-    let unsubscribeSnapshot: Unsubscribe | null = null;
-
-    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      const conn = useConnectionStore.getState();
-      unsubscribeSnapshot?.();
-      unsubscribeSnapshot = null;
-
-      if (user) {
-        conn.setIdentity({
-          email: user.email,
-          displayName: user.displayName ?? user.email?.split("@")[0] ?? "user",
-        });
-        conn.setStatus("connected");
-        conn.clearConsent();
-        conn.resetErrors();
-        unsubscribeSnapshot = subscribeToCloudsave(user.uid);
-      } else {
-        conn.setIdentity({ email: null, displayName: null });
-        conn.setStatus("idle");
-        conn.setLastUpdated(null);
-        conn.setStale(false);
-      }
-    });
-
-    return () => {
-      unsubscribeAuth();
-      unsubscribeSnapshot?.();
-    };
-  }, []);
+  useEffect(() => followUser(), []);
 
   // Push each new Save to the main process's Save holder (ADR 0007).
-  useEffect(() => {
-    const push = createSavePush((save) => rpc.send.saveChanged(save));
-    const update = () => {
-      push(
-        useRawJsonStore.getState().rawJson,
-        isSaveKept(useConnectionStore.getState())
-      );
-    };
-    update();
-    const unsubscribeSave = useRawJsonStore.subscribe(update);
-    const unsubscribeConnection = useConnectionStore.subscribe(update);
-    return () => {
-      unsubscribeSave();
-      unsubscribeConnection();
-    };
-  }, []);
+  useEffect(() => startSavePush((save) => rpc.send.saveChanged(save)), []);
 
   // Listen for "awaiting-consent" pings from main during sign-in.
   useEffect(() => {
