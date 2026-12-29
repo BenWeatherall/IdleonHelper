@@ -296,6 +296,33 @@ describe("the debug port", () => {
     expect(state.attached).toBe(1);
   });
 
+  test("one stall counts once, however many ask meanwhile", async () => {
+    const { port, state } = openPort();
+    const reader = readerOf(port);
+    await reader.read();
+    state.isStuck = true;
+    const asked = Array.from({ length: 5 }, async (_, i) => {
+      await Bun.sleep(i * 50);
+      return reader.read();
+    });
+    expect(await Promise.all(asked)).toEqual(asked.map(() => null));
+    state.isStuck = false;
+    expect(await reader.read()).toEqual({ name: "none" });
+    expect(state.attached).toBe(1);
+  });
+
+  test("three late answers one after another end it for a while", async () => {
+    const { port, state } = openPort();
+    const reader = readerOf(port);
+    await reader.read();
+    state.isStuck = true;
+    for (let i = 0; i < 3; i++) {
+      expect(await reader.read()).toBeNull();
+    }
+    state.isStuck = false;
+    expect(await reader.read()).toBeNull();
+  });
+
   test("a game that closed cannot tell", async () => {
     const game = openPort();
     const reader = readerOf(game.port, 0);

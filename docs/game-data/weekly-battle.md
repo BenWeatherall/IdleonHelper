@@ -5,7 +5,7 @@ The Weekly Battle of World 2 by the game's own state (ADR 0080), read from the r
 ## Sources
 
 - **N.js**: the installed game's code, read 2026-12-29.
-- **Live**: read on 2026-12-29 from the World 6 town with the battle closed, at its fourth of 11 characters. No pick, skip or reset was made live by the data yet.
+- **Live**: read on 2026-12-29 at its fourth of 11 characters, first closed and then open. Open, the three SELECT buttons were seen at just the points that the reader gives. No pick, skip or reset was made live by the data yet.
 - **Sheet**: the steps come from a public sheet, see `weekly-battle-data.ts`. On 2026-12-29 it had none: its boss was `#N/A`, and the coming weeks say "No strat yet".
 
 ## Fields

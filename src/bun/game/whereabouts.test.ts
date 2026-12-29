@@ -397,11 +397,11 @@ test("the table is only of its town, and the town waits for it", () => {
 });
 
 test("places the weekly boss in its town only, and the town waits for it", () => {
-  // The box is made up: the live one was not read yet.
-  const box = { x: 1150, y: 200, width: 60, height: 80 };
-  const town = { ...read(farmTown()), map: 50, camera: { x: 700, y: 100 } };
+  // As the live game had it on 2026-12-29.
+  const box = { x: 1089, y: 104, width: 118, height: 126 };
+  const town = { ...read(farmTown()), map: 50, camera: { x: 164, y: 0 } };
   expect(whereaboutsOf({ ...town, weeklyBoss: box }, null)).toMatchObject({
-    weeklyBoss: { at: { x: 480, y: 172 } },
+    weeklyBoss: { at: { x: 984, y: 199 } },
     isSettled: true,
   });
   expect(whereaboutsOf(town, null)).toMatchObject({

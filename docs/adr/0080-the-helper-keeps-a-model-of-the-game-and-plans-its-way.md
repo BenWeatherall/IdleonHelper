@@ -171,4 +171,4 @@ Live on 2026-12-29 one Endless match was begun, won and its chest opened, with n
 - When the battle is over, the first choice's button is its reset, once a day. So steps that are left over are not clicked, and with no steps nothing is.
 - The buttons are where the panel is: the trophy shop moves it to the side.
 
-Tested on a stand-in with the game's own rules; the state was read live on 2026-12-29. The way there, a pick, a skip and the reset were not run live yet.
+Live on 2026-12-29 the way went in two parts. The teleport from the World 6 town arrived, but the reads stopped there: the game most likely held still while it loaded, and the test's own watcher asked so often that one stall counted as three late answers. Such a stall now counts as one. From the town the rest took 5.3 s with 4 inputs, none sent twice, and the open choices were seen where the game has them. The whole way in one go, a pick, a skip and the reset were not run live yet.

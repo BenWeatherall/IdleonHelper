@@ -28,7 +28,7 @@ Where the character in play is, what a teleport would take, and where the Sushi 
 
 | `Engine.regions`, ID 11, on map 250 (not a save key) | box | What takes the click for Farming in the World 6 town: `realX`, `realY`, `regionWidth`, `regionHeight` | N.js. 485, 527, 104x76 live | game code | 2026-12-29 |
 | `Engine.regions`, ID 23, on map 250 (not a save key) | box | What takes the click for Summoning in the World 6 town, as above | N.js. 475, 734, 88x100 live | game code | 2026-12-29 |
-| `Engine.regions`, ID 16, on map 50 (not a save key) | box | What takes the click for the Weekly Battle in the World 2 town, as above | N.js. Its place was not read live yet | game code | 2026-12-29 |
+| `Engine.regions`, ID 16, on map 50 (not a save key) | box | What takes the click for the Weekly Battle in the World 2 town, as above | N.js. 1089, 104, 118x126 live | game code | 2026-12-29 |
 | `PlayerMoveMaps[0]`, `[2]` (not a save key) | int, per character name | What the character does and the place it was last sent to. 5 and 15: it walks to the farm | N.js. 1 and 15 live, standing there with Farming open | game code | 2026-12-29 |
 | `OtherPlayers[name].realX` (not a save key) | px | The middle of the character on the map | N.js | game code | 2026-12-29 |
 | `ActorEvents_20._PlayerNode` (not a save key) | int | The place of the map it stands on. In the script of `OtherPlayers[name]` | N.js. 2 live on map 256 | game code | 2026-12-29 |
@@ -62,7 +62,7 @@ The image `summoning.png` is of a small figure that hops at the left of the tabl
 
 ## The weekly boss
 
-From N.js, on map 50. A press in the box opens the Weekly Battle at once, wherever the character is, while the character may move, the mouse is above y 474 of the game, and the account's highest class level is 60 or more. The boss drawn there is another one each week. Whether the box is in the window after a teleport is `unknown`.
+From N.js, on map 50. A press in the box opens the Weekly Battle at once, wherever the character is, while the character may move, the mouse is above y 474 of the game, and the account's highest class level is 60 or more. The boss drawn there is another one each week. Live on 2026-12-29: after a teleport the camera was at 164, 0, so the middle of the box was at x 984, right of the window. A walk of 1.4 s brought it in, and one click opened the Weekly Battle within 0.2 s.
 
 ## Legumulyte's ledge
 

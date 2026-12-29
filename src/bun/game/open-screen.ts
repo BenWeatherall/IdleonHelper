@@ -49,7 +49,8 @@ import {
  *  quiet map, but up to 227 ms were seen live on a busy one, and a screen that
  *  opens holds the game up for longer. */
 const READ_MS = 1000;
-/** Late answers in a row after which the game counts as gone. */
+/** Late answers in a row after which the game counts as gone. Questions that
+ *  wait for the same stall count as one. */
 const MOST_LATE = 3;
 /** Windows takes seconds to say that a port is closed, so it is asked rarely. */
 const RETRY_MS = 30_000;
@@ -204,6 +205,7 @@ export const createScreenReader = ({
   let attaching: Promise<void> | null = null;
   let retryAt = 0;
   let late = 0;
+  let lateAt = 0;
   let isClosed = false;
 
   const lose = (lost: Session): void => {
@@ -249,13 +251,19 @@ export const createScreenReader = ({
     if (current === null) {
       return null;
     }
+    const askedAt = performance.now();
     try {
       const answer = await within(READ_MS, question(current));
       late = 0;
       return answer;
     } catch (error) {
-      if (!(error instanceof LateAnswer) || ++late >= MOST_LATE) {
+      if (!(error instanceof LateAnswer)) {
         lose(current);
+      } else if (askedAt >= lateAt) {
+        lateAt = performance.now();
+        if (++late >= MOST_LATE) {
+          lose(current);
+        }
       }
       return null;
     }
