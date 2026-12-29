@@ -52,6 +52,7 @@ export type FakeCall =
         | "cards"
         | "afkInfo"
         | "research"
+        | "sushi"
         | "weeklyBattle"
         | "emperor"
         | "upgrades";
@@ -191,6 +192,10 @@ export const createFakeGame = (
     },
     research: async () => {
       calls.push({ op: "research" });
+      return null;
+    },
+    sushi: async () => {
+      calls.push({ op: "sushi" });
       return null;
     },
     afkInfo: async () => {

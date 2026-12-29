@@ -28,6 +28,7 @@ import type {
   LiveAfkInfo,
   LiveCards,
   LiveResearch,
+  LiveSushi,
   LiveWeeklyBattle,
   LiveCompass,
   LiveEmperor,
@@ -40,6 +41,7 @@ import type {
 } from "./game";
 import { type RawResearch, READ_RESEARCH, researchOf } from "./research";
 import { type RawSummoning, READ_SUMMONING, summoningOf } from "./summoning";
+import { type RawSushi, READ_SUSHI, sushiOf } from "./sushi";
 import { type RawTraps, READ_TRAPS, trapsOf } from "./traps";
 import { type RawUpgrades, readUpgrades, upgradesOf } from "./upgrades";
 import {
@@ -190,6 +192,8 @@ export type ScreenReader = {
   readSummoning: () => Promise<LiveSummoning | null>;
   /** Research; else as `read`. */
   readResearch: () => Promise<LiveResearch | null>;
+  /** The Sushi Station; else as `read`. */
+  readSushi: () => Promise<LiveSushi | null>;
   /** The AFK info; else as `read`. */
   readAfkInfo: () => Promise<LiveAfkInfo | null>;
   /** The Cards screen; else as `read`. */
@@ -314,6 +318,8 @@ export const createScreenReader = ({
       ask(async (current) =>
         researchOf(await current.read<RawResearch>(READ_RESEARCH))
       ),
+    readSushi: () =>
+      ask(async (current) => sushiOf(await current.read<RawSushi>(READ_SUSHI))),
     readAfkInfo: () =>
       ask(async (current) =>
         afkInfoOf(await current.read<RawAfkInfo>(READ_AFK_INFO))

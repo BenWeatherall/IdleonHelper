@@ -4,6 +4,7 @@
 // starts and running 1-3 % ahead inside a fill, and each miss came from that.
 
 import type { Game, ReadTextRequest, TextRead } from "../../../game/game";
+import { askSushi, type AsksSushi, FUEL, toldText } from "./live";
 
 const GLYPHS = "ui/map/world-7/sushi-station/fuel-text";
 
@@ -54,7 +55,13 @@ const UNITS: Record<string, number> = { "": 1, B: 1e9 };
  * place (0.1B for "28.4B", 1B for "39B"). The game's rounding is unknown, so
  * the fuel held is at least `fuel - step` (`fuelAtLeast`).
  */
-export type FuelShown = { fuel: number; step: number; text: string };
+export type FuelShown = {
+  fuel: number;
+  step: number;
+  text: string;
+  /** The game's own number, not a rounded one read off the screen. */
+  isTold?: true;
+};
 
 /**
  * The fuel in a read of the fuel line, or null when it does not read as
@@ -82,8 +89,13 @@ export const fuelOfText = (read: TextRead): FuelShown | null => {
 export const fuelAtLeast = (shown: FuelShown): number =>
   Math.max(0, shown.fuel - shown.step);
 
-/** The fuel on screen now, or null when the line does not read. */
+/** The fuel the game has, else the fuel on screen, or null when the line does
+ *  not read. */
 export const readFuel = async (
-  game: Pick<Game, "readText">
-): Promise<FuelShown | null> =>
-  fuelOfText(await game.readText(FUEL_TEXT_REQUEST));
+  game: Pick<Game, "readText"> & AsksSushi
+): Promise<FuelShown | null> => {
+  const fuel = (await askSushi(game))?.sushi[4]?.[FUEL];
+  return fuel === undefined
+    ? fuelOfText(await game.readText(FUEL_TEXT_REQUEST))
+    : { fuel, step: 0, text: toldText(fuel), isTold: true };
+};

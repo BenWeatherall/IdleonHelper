@@ -45,6 +45,7 @@ import {
   delay,
 } from "../../../utils/cancellation-token";
 import { TIER_LABEL } from "./board-reader";
+import { askSushi, askUntil, BUCKS, LIVE_POLL_MS, LIVE_SENDS } from "./live";
 import { returnToSushi, type StationLog, switchTab } from "./station";
 import { SUSHI_PATH } from "./sushi-station-constants";
 
@@ -118,6 +119,9 @@ const BANNER_DY = 11;
 export const DOUBLER_MODE_ON: Target = {
   image: `${SUSHI_PATH}/doubler_mode_on`,
 };
+
+/** The doubler button, by the game's own code: x 81-157, y 5-39, under the title bar. */
+export const DOUBLER_BUTTON: Point = { x: 119, y: 54 };
 
 export const rowY = (visibleRow: number): number =>
   SHOP_FIRST_ROW_Y + visibleRow * SHOP_ROW_PITCH;
@@ -392,9 +396,15 @@ const createShopView = (
   token: CancellationToken,
   log: StationLog
 ) => {
+  /** The top row by the handle, and by the game when it tells: null when the
+   *  two differ, or neither says. */
   const seen = async (): Promise<number | null> => {
+    const told = (await askSushi(game))?.topRow ?? null;
     const handle = (await game.look(SCROLL_HANDLE))[0];
-    return handle === undefined ? null : topRowAtHandle(handle.point.y);
+    const shown = handle === undefined ? null : topRowAtHandle(handle.point.y);
+    return told === null || shown === null || told === shown
+      ? (told ?? shown)
+      : null;
   };
   return {
     /**
@@ -407,8 +417,18 @@ const createShopView = (
       while (top !== topRow && clicks < SCROLL_ATTEMPTS) {
         await game.click(scrollPoint(topRow));
         clicks++;
-        await delay(SCROLL_SETTLE_MS, token);
-        top = await seen();
+        if ((await askSushi(game)) === null) {
+          await delay(SCROLL_SETTLE_MS, token);
+          top = await seen();
+          continue;
+        }
+        for (let waited = 0; ; waited += LIVE_POLL_MS) {
+          top = await seen();
+          if (top === topRow || waited >= SCROLL_SETTLE_MS) {
+            break;
+          }
+          await delay(LIVE_POLL_MS, token);
+        }
       }
       const shown = top === null ? "no scrollbar handle" : `row ${top} on top`;
       if (top !== topRow) {
@@ -473,11 +493,45 @@ const expectedFirstLocked = (level: number): number => {
   return SHOP_ROWS;
 };
 
+/** The Research gate by the character's level as the game has it; null when it
+ *  does not tell. */
+export const askGate = async (game: Game): Promise<GateRead | null> => {
+  const live = await askSushi(game);
+  return live === null
+    ? null
+    : { firstLocked: expectedFirstLocked(live.research) };
+};
+
 const turnDoublerOff = async (
   game: Game,
   doubler: Target | null,
   log: StationLog
 ): Promise<boolean> => {
+  const live = await askSushi(game);
+  if (live !== null) {
+    if (!live.isDoublerOn) {
+      return true;
+    }
+    for (let sent = 0; sent < LIVE_SENDS; sent++) {
+      await game.click(DOUBLER_BUTTON);
+      const after = await askUntil(
+        () => askSushi(game),
+        ({ isDoublerOn }) => !isDoublerOn,
+        PURCHASE_CONFIRM_MS
+      );
+      if (after === null || after.isDone) {
+        break;
+      }
+    }
+    const isOff = (await askSushi(game))?.isDoublerOn === false;
+    log(
+      isOff ? "info" : "error",
+      isOff
+        ? "doubler mode off — it was on, and a click would place a doubler"
+        : "stop shopping — doubler mode stayed on after a click"
+    );
+    return isOff;
+  }
   if (doubler === null) {
     return true;
   }
@@ -495,6 +549,65 @@ const turnDoublerOff = async (
     "doubler mode off — it was on, and a click would place a doubler"
   );
   return true;
+};
+
+/** Clicks the row's UPGRADE once; true when its `Lv` text changed. */
+const clickSeenUpgrade = async (game: Game, row: number): Promise<boolean> => {
+  const before = await game.readSlots(lvRequest(row));
+  await game.click(upgradeButton(row));
+  const after: SlotsRead = await game.readSlots({
+    ...lvRequest(row),
+    until: {
+      previous: before.slots,
+      watch: [0],
+      timeoutMs: PURCHASE_CONFIRM_MS,
+      compare: "pixels",
+    },
+  });
+  return !after.timedOut;
+};
+
+/**
+ * Clicks the row's UPGRADE until the game has a level more, and tells the level.
+ * It is sent again only while the game shows neither a level nor bucks gone and
+ * the same row on top. Null when the game does not tell: nothing was clicked.
+ */
+const clickToldUpgrade = async (
+  game: Game,
+  { id, cost }: { id: number; cost: number },
+  row: number,
+  top: number
+): Promise<{ isBought: boolean; level: number } | "lost" | null> => {
+  const before = await askSushi(game);
+  if (before === null) {
+    return null;
+  }
+  const levelOf = (sushi: readonly number[][]): number => sushi[2]![id]!;
+  const from = levelOf(before.sushi);
+  let live = before;
+  for (let sent = 0; sent < LIVE_SENDS; sent++) {
+    if (live.topRow !== top) {
+      return "lost";
+    }
+    if (sent > 0 && live.sushi[4]![BUCKS]! < cost) {
+      break;
+    }
+    await game.click(upgradeButton(row));
+    const after = await askUntil(
+      () => askSushi(game),
+      ({ sushi }) => levelOf(sushi) > from,
+      PURCHASE_CONFIRM_MS
+    );
+    if (after === null) {
+      // It may have landed, and nothing says so: no more clicks.
+      return "lost";
+    }
+    live = after.live;
+    if (after.isDone) {
+      return { isBought: true, level: levelOf(live.sushi) };
+    }
+  }
+  return { isBought: false, level: from + 1 };
 };
 
 /**
@@ -542,13 +655,17 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
 
   const saveGate = researchGateFromSave(station);
   const saveFirstLocked = expectedFirstLocked(saveGate.level);
-  const read = await readFirstLocked(game, view, saveFirstLocked);
+  const toldGate = await askGate(game);
+  const read =
+    toldGate?.firstLocked ??
+    (await readFirstLocked(game, view, saveFirstLocked));
   if (read === "lost") {
     return done();
   }
   // No banner anywhere opens only what the Save opens (#276): an absence is
   // weaker evidence than a banner seen, and a missed one let a locked row in.
-  const unseen = read === SHOP_ROWS && saveFirstLocked < SHOP_ROWS;
+  const unseen =
+    toldGate === null && read === SHOP_ROWS && saveFirstLocked < SHOP_ROWS;
   const firstLocked = unseen ? null : read;
   gateRead = firstLocked === null ? null : { firstLocked };
   const gate =
@@ -566,7 +683,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   } else if (firstLocked < SHOP_ROWS) {
     log(
       "info",
-      `Research gate — rows from ${firstLocked} (${upgradeName(idAt(firstLocked))}) show a RESEARCH LV ${upgLvReq(firstLocked)} banner`
+      `Research gate — rows from ${firstLocked} (${upgradeName(idAt(firstLocked))}) ${toldGate === null ? `show a RESEARCH LV ${upgLvReq(firstLocked)} banner` : `need Research ${upgLvReq(firstLocked)}, by the game's own level`}`
     );
   }
 
@@ -590,26 +707,23 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
       return "lost";
     }
     const row = b.position - top;
-    const before = await game.readSlots(lvRequest(row));
-    await game.click(upgradeButton(row));
-    const after: SlotsRead = await game.readSlots({
-      ...lvRequest(row),
-      until: {
-        previous: before.slots,
-        watch: [0],
-        timeoutMs: PURCHASE_CONFIRM_MS,
-        compare: "pixels",
-      },
-    });
-    const level = (shop.levels[b.id] ?? 0) + 1;
-    if (!after.timedOut) {
+    const told = await clickToldUpgrade(game, b, row, top);
+    if (told === "lost") {
+      log(
+        "error",
+        `stop shopping — the game no longer shows row ${b.position} where UPGRADE is clicked for it; ${upgradeName(b.id)} may or may not have been bought`
+      );
+      return "lost";
+    }
+    const level = told?.level ?? (shop.levels[b.id] ?? 0) + 1;
+    if (told === null ? await clickSeenUpgrade(game, row) : told.isBought) {
       overlay.record(b.id, level, run.now());
       spent += b.cost;
       purchases++;
       bought.push({ id: b.id, level });
       log(
         "info",
-        `bought ${upgradeName(b.id)} Lv ${level} — row ${b.position}'s Lv changed on screen; ${amount(b.cost)} bucks by the Save's prices`
+        `bought ${upgradeName(b.id)} Lv ${level} — row ${b.position}'s Lv changed ${told === null ? "on screen" : "in the game"}; ${amount(b.cost)} bucks by the Save's prices`
       );
       return "bought";
     }

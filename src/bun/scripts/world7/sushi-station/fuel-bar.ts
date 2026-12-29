@@ -11,6 +11,7 @@ import type {
   SlotRead,
 } from "../../../game/game";
 import { SLOT_REGION, SLOT_SAMPLE, TIER_LABEL } from "./board-reader";
+import { askBoard, askSeen, askUntil, type AsksSushi, COOK_TIER } from "./live";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 
 /** The sushi on the fuel bar: a click steps the Cook tier +1, wrapping from the max to 1 (#207, #209). */
@@ -50,9 +51,28 @@ export const cookTierClicks = (
 const tierOf = (read: SlotRead | undefined): number | null =>
   read?.value ?? null;
 
-/** The Cook tier the fuel bar shows now, or null when its label does not read. */
-export const readFuelBar = async (game: Pick<Game, "readSlots">) =>
-  tierOf((await game.readSlots(FUEL_BAR_REQUEST)).slots[0]);
+type BarGame = Pick<Game, "readSlots"> & AsksSushi;
+
+const toldTier = (sushi: readonly number[][]): number =>
+  sushi[4]![COOK_TIER]! + 1;
+
+/**
+ * The Cook tier the fuel bar shows now, or null when its label does not read
+ * and the game does not tell.
+ */
+export const readFuelBar = async (game: BarGame): Promise<number | null> => {
+  const see = async () =>
+    tierOf((await game.readSlots(FUEL_BAR_REQUEST)).slots[0]);
+  const { told, seen } = await askSeen(
+    async () => {
+      const live = await askBoard(game);
+      return live === null ? null : toldTier(live.sushi);
+    },
+    see,
+    FUEL_BAR_SETTLE_MS
+  );
+  return told ?? seen ?? see();
+};
 
 export type FuelBarSet = {
   /** The Tier the bar shows at the end; null when its label does not read. */
@@ -67,7 +87,7 @@ export type FuelBarSet = {
  * `FUEL_BAR_ATTEMPTS` rounds. A bar whose label does not read ends it.
  */
 export const setFuelBar = async (
-  game: Pick<Game, "readSlots" | "click">,
+  game: BarGame & Pick<Game, "click">,
   from: number,
   to: number,
   max: number
@@ -98,10 +118,26 @@ export const setFuelBar = async (
  * is read until it stops moving for `FUEL_BAR_SETTLE_MS`.
  */
 const settledTier = async (
-  game: Pick<Game, "readSlots">,
+  game: BarGame,
   to: number,
   clicks: number
 ): Promise<number | null> => {
+  let last: number | null = null;
+  for (let waits = 0; waits <= clicks; waits++) {
+    const from = last;
+    const now = await askUntil(
+      () => askBoard(game),
+      ({ sushi }) => from === null || toldTier(sushi) !== from,
+      FUEL_BAR_SETTLE_MS
+    );
+    if (now === null) {
+      break;
+    }
+    last = toldTier(now.live.sushi);
+    if (last === to || !now.isDone) {
+      return last;
+    }
+  }
   let read = await game.readSlots(FUEL_BAR_REQUEST);
   // One wait a Tier the label may still move through, and one to settle.
   for (let waits = 0; waits <= clicks; waits++) {

@@ -13,6 +13,7 @@ import type {
 } from "../../../game/game";
 import { GIFT_BAR_POINTS, isGiftBar } from "../../_shared/gift-bar";
 import { TIER_LABEL } from "./board-reader";
+import { askBoard, askSeen, askUntil, LIVE_SENDS } from "./live";
 import type { StationLog } from "./station";
 import { SUSHI_CLICK_OPTIONS, SUSHI_GRID } from "./sushi-station-constants";
 
@@ -125,18 +126,78 @@ export const firesReadRequest = (): ReadSlotsRequest => {
 export const giftBannerOf = (read: SlotsRead): boolean =>
   isGiftBar(read.slots.slice(COLUMNS * FLAME_OFFSETS.length));
 
+const askFires = async (game: Game): Promise<number[] | null> =>
+  (await askBoard(game))?.sushi[3]?.slice(0, COLUMNS) ?? null;
+
 /**
  * The 15 Fires as the screen shows them (`-1` where no Fire is seen), and
- * whether the daily gift banner shows under them.
+ * whether the daily gift banner shows under them. `isTold` when the game says
+ * the same.
  */
 export const readFires = async (
   game: Game
-): Promise<{ fires: number[]; giftBanner: boolean }> => {
-  const read = await game.readSlots(firesReadRequest());
-  return { fires: firesOf(read, COLUMNS), giftBanner: giftBannerOf(read) };
+): Promise<{ fires: number[]; giftBanner: boolean; isTold: boolean }> => {
+  let read: SlotsRead | null = null;
+  const see = async (): Promise<number[]> => {
+    read = await game.readSlots(firesReadRequest());
+    return firesOf(read, COLUMNS);
+  };
+  const { told, seen } = await askSeen(
+    () => askFires(game),
+    see,
+    FIRE_SETTLE_READS * FIRE_POLL_MS,
+    (a, b) => a.every((fire, column) => fire === b[column])
+  );
+  const fires = told ?? seen ?? (await see());
+  return { fires, giftBanner: giftBannerOf(read!), isTold: told !== null };
 };
 
 export { fireName };
+
+/** The Fire a column's flame shows, read again until `isDone` or the reads are up. */
+const seeColumn = async (
+  game: Game,
+  column: number,
+  isDone: (fire: number) => boolean
+): Promise<number> => {
+  for (let reads = 1; ; reads++) {
+    const read = await game.readSlots(fireRequest([column]));
+    const shown = firesOf(read, 1)[0]!;
+    if (isDone(shown) || reads >= FIRE_SETTLE_READS) {
+      return shown;
+    }
+    await Bun.sleep(FIRE_POLL_MS);
+  }
+};
+
+const clickSeenFire = async (
+  game: Game,
+  column: number,
+  expected: number
+): Promise<number> => {
+  await game.click(firePoint(column), SUSHI_CLICK_OPTIONS);
+  return seeColumn(game, column, (fire) => fire === expected);
+};
+
+/** Clicks until the game has another Fire there; null once it does not tell. */
+const clickToldFire = async (
+  game: Game,
+  column: number,
+  before: number
+): Promise<number | null> => {
+  const fireOf = (sushi: readonly number[][]): number => sushi[3]![column]!;
+  for (let sent = 1; ; sent++) {
+    await game.click(firePoint(column), SUSHI_CLICK_OPTIONS);
+    const after = await askUntil(
+      () => askBoard(game),
+      ({ sushi }) => fireOf(sushi) !== before,
+      FIRE_SETTLE_READS * FIRE_POLL_MS
+    );
+    if (after === null || after.isDone || sent >= LIVE_SENDS) {
+      return after === null ? null : fireOf(after.live.sushi);
+    }
+  }
+};
 
 /**
  * Turns each Fire from `current` to `target` (both as the screen shows
@@ -144,7 +205,9 @@ export { fireName };
  * and must show the next owned type. A column that does not is left there
  * with one warn line; one that shows no Fire at all stops the clicks, since
  * something covers the station. The `covered` columns are not clicked.
- * Returns the Fires as last seen.
+ * With `isTold` the game says what each click did, a click it did not take is
+ * sent again, and the flames are looked at once more at the end. Returns the
+ * Fires as last seen.
  */
 export const setFires = async (
   game: Game,
@@ -152,9 +215,11 @@ export const setFires = async (
   target: readonly number[],
   owned: readonly number[],
   log: StationLog,
-  covered: readonly number[] = []
+  covered: readonly number[] = [],
+  isTold = false
 ): Promise<number[]> => {
   const seen = [...current];
+  const clicked: number[] = [];
   const needs = (column: number): boolean => {
     const want = target[column] ?? FIRE.none;
     return !(
@@ -179,18 +244,16 @@ export const setFires = async (
     }
     while (seen[column] !== want) {
       const expected = nextFire(seen[column]!, owned);
-      await game.click(firePoint(column), SUSHI_CLICK_OPTIONS);
-      const readColumn = async (): Promise<number> =>
-        firesOf(await game.readSlots(fireRequest([column])), 1)[0]!;
-      let shown = await readColumn();
-      for (
-        let reads = 1;
-        shown !== expected && reads < FIRE_SETTLE_READS;
-        reads++
-      ) {
-        await Bun.sleep(FIRE_POLL_MS);
-        shown = await readColumn();
+      const told = isTold
+        ? await clickToldFire(game, column, seen[column]!)
+        : null;
+      if (told === null && isTold) {
+        // It does not tell any more, and the click may have landed.
+        seen[column] = await seeColumn(game, column, () => true);
+        return seen;
       }
+      clicked.push(column);
+      const shown = told ?? (await clickSeenFire(game, column, expected));
       if (shown === FIRE.none) {
         log(
           "warn",
@@ -208,6 +271,23 @@ export const setFires = async (
         break;
       }
       seen[column] = shown;
+    }
+  }
+  if (isTold) {
+    for (const column of new Set(clicked)) {
+      const shown = await seeColumn(
+        game,
+        column,
+        (fire) => fire === seen[column]
+      );
+      if (shown === FIRE.none) {
+        log(
+          "warn",
+          `Fire under column ${column + 1} shows no Fire though the game has ${fireName(seen[column]!)} there — something covers the station`
+        );
+        seen[column] = shown;
+        break;
+      }
     }
   }
   return seen;

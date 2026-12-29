@@ -148,6 +148,7 @@ import { cookTierClicks, readFuelBar, setFuelBar } from "./fuel-bar";
 import { createFuelClock, fuelFloorAtMiss, paceAfterMiss } from "./fuel-clock";
 import { type FuelShown, fuelAtLeast, readFuel } from "./fuel-text";
 import { knowledgeAfterPark } from "./knowledge-tab";
+import { askSushi, latestWithLive, saysText } from "./live";
 import { createLiveTracker, type LiveSink } from "./live-cycle";
 import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
 import {
@@ -156,6 +157,7 @@ import {
   useShakersAfterBursts,
 } from "./shakers";
 import {
+  askGate,
   type RememberedGate,
   rememberGate,
   type ShopRun,
@@ -745,7 +747,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     countChangedAt = now();
     log(
       "info",
-      `bucks — the screen shows ${shown.text} ${where}; Auto had counted ${amount(counted)}: the count starts from the screen`
+      `bucks — ${saysText(shown)} ${where}; Auto had counted ${amount(counted)}: the count starts from the ${shown.isTold ? "game" : "screen"}`
     );
   };
 
@@ -845,7 +847,20 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         "the Cycle after Frozen Frames — the Cook tier, fuel and Research gate Auto remembered are dropped; the Board is read and planned afresh"
       );
     }
-    const snapshot = run.save.latest();
+    // What the game has takes the place of the Save's and of all Auto counted
+    // since (ADR 0080).
+    const { snapshot, live: told } = await latestWithLive(
+      run.game,
+      run.save,
+      now
+    );
+    if (told !== null) {
+      Object.assign(memory, {
+        ...createAutoMemory(),
+        shopGate: memory.shopGate,
+        pace: memory.pace,
+      });
+    }
     const save = sushiSaveOf(snapshot);
     const parsed = snapshot === null ? null : parseSushiStation(snapshot.save);
     // The Cook rate budget is the settings' (#267): every forecast built from
@@ -916,6 +931,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         bestCombo: recordBefore,
         ...(run.pause === undefined ? {} : { pause: run.pause }),
       };
+      const gate = await askGate(run.game);
+      if (gate !== null) {
+        memory.shopGate = rememberGate(gate, theStation, now());
+      }
       // Nothing to buy on the gate the last visit read: the tab stays shut (#305).
       const check = shopPreCheck(visit, memory.shopGate);
       if (!check.visit) {
@@ -1072,7 +1091,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     if (shownAtStart !== null) {
       log(
         "info",
-        `fuel — the screen shows ${shownAtStart.text}; the Save and the fuel clock counted ${amount(fuelCounted)}: the clock counts from the screen`
+        `fuel — ${saysText(shownAtStart)}; the Save and the fuel clock counted ${amount(fuelCounted)}: the clock counts from the ${shownAtStart.isTold ? "game" : "screen"}`
       );
     }
     const clock = createFuelClock(
@@ -1372,7 +1391,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             `fuel — a stale count read first: the fuel clock counted ${amount(atRead)} with ${amount(since)} generated since the last fuel read; ${
               firstRead === null
                 ? "the line did not read, and the clock decides"
-                : `the screen shows ${firstRead.text}, the clock ${drift >= 0 ? "over" : "under"} it by ${amount(Math.abs(drift))}, ${
+                : `${saysText(firstRead)}, the clock ${drift >= 0 ? "over" : "under"} it by ${amount(Math.abs(drift))}, ${
                     since > 0
                       ? ((Math.abs(drift) / since) * 100).toFixed(1)
                       : "-"
@@ -1523,7 +1542,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           } else {
             clock.set(floor, clickAt);
           }
-          const again = stay && missed !== "zero";
+          // The game's own fuel says when the cost is there: no wait to stay for.
+          const again = (stay || shown?.isTold === true) && missed !== "zero";
           const next = !again
             ? "no more Cooks this Cycle"
             : lost
@@ -1531,7 +1551,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
               : unsure
                 ? "the clock counts from the screen, and the Cook is tried again when the fuel covers its cost"
                 : shown !== null
-                  ? `the screen shows ${shown.text} fuel, and the Cook is tried again when the fuel covers its cost`
+                  ? `${saysText(shown)} fuel, and the Cook is tried again when the fuel covers its cost`
                   : floor! > 0
                     ? `the fuel is counted from ${amount(floor!)} at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost`
                     : "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel";
@@ -1539,9 +1559,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             proof !== null
               ? `, though the screen showed ${proof.text} fuel at the click for a cost of ${amount(cost)}: the click was lost or the sushi came late`
               : lost
-                ? `, though the screen shows ${shown!.text} fuel, at least ${amount(atClick!.low)} at the click, for a cost of ${amount(cost)}: the click was lost or the sushi came late`
+                ? `, though ${saysText(shown!)} fuel, at least ${amount(atClick!.low)} at the click, for a cost of ${amount(cost)}: the click was lost or the sushi came late`
                 : unsure
-                  ? `, and the screen shows ${shown!.text} fuel, ${amount(atClick!.low)} to ${amount(atClick!.high)} at the click for a cost of ${amount(cost)}: a lost click or a short Cook, the read cannot tell; the Save and generation counted ${amount(fuelAtClick)}, ${amount(generatedAtClick - readAtClick)} generated since the last fuel read`
+                  ? `, and ${saysText(shown!)} fuel, ${amount(atClick!.low)} to ${amount(atClick!.high)} at the click for a cost of ${amount(cost)}: a lost click or a short Cook, the read cannot tell; the Save and generation counted ${amount(fuelAtClick)}, ${amount(generatedAtClick - readAtClick)} generated since the last fuel read`
                   : `: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}, ${amount(generatedAtClick - readAtClick)} generated since the last fuel read`;
           log(
             "warn",
@@ -2324,13 +2344,22 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       memory.knowledge = null;
     }
     live.enter("knowledge");
+    const bankNow = (await askSushi(run.game))?.sushi;
     const knowledgeTab = await knowledgeAfterPark({
       game: run.game,
       token: run.token,
       log,
       ...(run.pause === undefined ? {} : { pause: run.pause }),
-      bank: fromMemory ? remembered.bank : knowledgeBank(theStation),
-      extraExp: creationExp(creationsMade, fires, knowledge.expPerCreation),
+      bank:
+        bankNow !== undefined
+          ? knowledgeBank({ ...theStation, rawSushiData: bankNow })
+          : fromMemory
+            ? remembered.bank
+            : knowledgeBank(theStation),
+      extraExp:
+        bankNow !== undefined
+          ? []
+          : creationExp(creationsMade, fires, knowledge.expPerCreation),
       settled,
     });
     need(knowledgeTab.backOnSushi, "Knowledge tab");

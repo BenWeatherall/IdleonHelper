@@ -52,7 +52,7 @@ The shop's gate is the Research skill, not a `Sushi` index. [research.md](resear
 | `Lv0_<char>[20]`                | int, level  | Research skill level of character `<char>` | ITB `parseMaps.ts` (skill index 20 = research) | game code  | 2.3.562 |
 | `Lv0_<char>[0..19]`, `[21..24]` | int         | Other skill levels: not mapped by this doc | -                                              | unknown    | -       |
 
-Whether the shop's gate uses the **active** character's Research level or the **max over all characters** is **unknown**; spec #227 plans for the active character. Settle it with a Save where another character's Research differs from the active one's (#209). The largest `PTimeAway_<char>` names the active character ([research.md](research.md#characters)), but the Sushi Station does not read it yet: `src/parsers/sushi-station.ts` keeps every character's level (`researchByCharacter`) and the Save-only pick (`researchGateFromSave`) takes the highest with that character named; on screen, Auto reads the gate from the first "RESEARCH LV N REQUIRED" banner.
+The shop's gate uses the **active** character's Research level: the game compares `Lv0[20]`, the skills of the character in play, with `UpgLvREQ` where it draws a row and where it takes a click on UPGRADE (game code, N.js read 2026-12-30; not seen live with characters of different levels). The largest `PTimeAway_<char>` names the active character ([research.md](research.md#characters)), but the parser does not read it: `src/parsers/sushi-station.ts` keeps every character's level (`researchByCharacter`) and the Save-only pick (`researchGateFromSave`) takes the highest with that character named. Auto takes the level from the running game, and without it reads the gate from the first "RESEARCH LV N REQUIRED" banner.
 
 ## Derived from the Save
 
@@ -286,11 +286,32 @@ From #245 (game code, build of 2026-12-19). Read by `src/parsers/sushi-station-f
 - **Plates, once a day** (#245 code read): a Cold Plate gives `0.2 * slotEffectBase * multi` to every Tier below its sushi, a Milktoast Plate `1 * slotEffectBase * multi` to its own, with `multi = (1 + Q(38)/100) * (1 + Lithium) * (1 + K1/100)`. No Seared Knowledge needed.
 - Sushi Service ("rest of game") bonuses: Tier index `i` gives `research[37][i]` once Unique sushi > `i` (verified); texts in `research[36]`. Bonuses 26 and 44 cut upgrade costs.
 
+## The game's own state
+
+What the game has in memory now, read over the debug port and only read (ADR 0080, `src/bun/game/sushi.ts`). `script` is `ActorEvents_741` of `PixelHelperActor[27]`, `G` its `_GenINFO`. Read from N.js on 2026-12-30. "Live" says whether a read of the running game agreed.
+
+| Field                                               | Meaning                                                                                                                       | Live                                                |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `Sushi`                                             | The same lists as the Save's key, as numbers and not as text, and kept while the station is closed                            | Yes, on map 301 with the station closed, 2026-12-30 |
+| `Lv0[20]`                                           | Research level of the character in play                                                                                       | Yes                                                 |
+| `OptionsListAccount[522]`                           | Tier Vision: 1 on, 0 off                                                                                                      | 1, 2026-12-30                                       |
+| `MenuType2` 102 and `script._UIinventory17On[64]` 1 | The station is open and drawn                                                                                                 | Only as closed                                      |
+| `G[142]`                                            | The tab: 0 SUSHI, 1 UPGRADE, 2 BONUS                                                                                          | Only as closed                                      |
+| `G[145]`                                            | The first row the shop shows, `floor(G[147] * (G[144] - 36) / 343)`; `G[144]` is the handle's y and `G[147]` the last top row | `G[147]` 40; the others only as closed              |
+| `G[150]`                                            | MOVE mode: 1 on, 0 off                                                                                                        | Only as closed                                      |
+| `G[151]`                                            | The Slot whose sushi or Plate the mouse holds, -1 for none                                                                    | Only as closed                                      |
+| `G[157]`                                            | Wind chains still to run, each the positions it goes on to. One step every 8 frames, on the SUSHI tab only                    | Only as empty                                       |
+| `G[210]`, `G[211]`                                  | The running Combo score, and what is left of its window                                                                       | Only as 0                                           |
+| `G[244]`                                            | 1 while a click on UPGRADE places a doubler. Minehead uses the same place                                                     | Only as 0                                           |
+
+- A press takes a sushi, or in MOVE mode a Plate; letting go over another Slot changes `Sushi[0]` or `Sushi[1]` at once. The pictures follow.
+- The button for doubler mode is at x 81-157, y 5-39 of the game's own 960x540 on the UPGRADE tab, and answers only with a doubler owned.
+- A new Fireplace lights the middle column first, then goes out from it, left before right: 8, 7, 9, 6, 10 and so on (1-based).
+- A new Slot is the first locked position of a spiral from position 49 (row 4, column 5, 1-based), so where it lands depends on where the Slots were moved.
+
 ## Still unknown
 
 1. `Sushi[2][46..49]`, `Sushi[4][9..19]` and the Tier arrays past index 63.
-2. Whether the Research gate uses the active character or the max over characters.
-3. Which column a new Charcoal Fireplace lights.
-4. The Fuel-per-Cook formula against the screen. (The cost line matches it to three digits: "Cost: 2.51B" for Tier 33 and "4.59B" for Tier 34.)
-5. The fuel line's units below 1B and its rounding.
-6. Everything about Doublers on the live game: no account seen owns one.
+2. The Fuel-per-Cook formula against the screen. (The cost line matches it to three digits: "Cost: 2.51B" for Tier 33 and "4.59B" for Tier 34.)
+3. The fuel line's units below 1B and its rounding.
+4. Everything about Doublers on the live game: no account seen owns one.

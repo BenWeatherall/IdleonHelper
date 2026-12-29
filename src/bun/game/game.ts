@@ -505,6 +505,28 @@ export type LiveResearch = {
   desk: Point | null;
 };
 
+/** The Sushi Station, by the game's own state (ADR 0080). What it holds is known
+ *  while it is closed too. */
+export type LiveSushi = {
+  /** The screen is open and drawn. */
+  isOpen: boolean;
+  /** Null while it is not open. */
+  tab: "sushi" | "upgrade" | "bonus" | null;
+  /** MOVE mode: a drag moves Slots, not sushi. */
+  isMoveOn: boolean;
+  /** The mouse holds a sushi or a Slot. */
+  isHolding: boolean;
+  isTierVisionOn: boolean;
+  /** A click on UPGRADE would place a doubler. */
+  isDoublerOn: boolean;
+  /** The first row the shop shows; null on another tab. */
+  topRow: number | null;
+  /** The character's Research level, which opens the shop's rows. */
+  research: number;
+  /** The game's own `Sushi`, which is what the Save's key has. */
+  sushi: number[][];
+};
+
 /** The AFK info, by the game's own state (ADR 0080). What the character does
  *  is known while it is closed too. */
 export type LiveAfkInfo = {
@@ -799,6 +821,8 @@ export type Game = {
   afkInfo(): Promise<LiveAfkInfo | null>;
   /** Research; null as `whereabouts`. */
   research(): Promise<LiveResearch | null>;
+  /** The Sushi Station; null as `whereabouts`. */
+  sushi(): Promise<LiveSushi | null>;
   /** The Cards screen; null as `whereabouts`. */
   cards(): Promise<LiveCards | null>;
   /** Alchemy; null as `whereabouts`. */

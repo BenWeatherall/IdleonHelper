@@ -13,6 +13,7 @@ import {
 import { knowledgeStep, stepLine } from "@/shared/sushi/next-steps";
 import type { Game, Target } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
+import { askSushi } from "./live";
 import {
   returnToSushi,
   type StationLog,
@@ -60,6 +61,19 @@ export type KnowledgeTabResult = {
 };
 
 /**
+ * No level is pending any more: by the EXP and levels the game has, else by
+ * the badges. The game gives them only while it shows the tab.
+ */
+const isAllTaken = async (game: Game): Promise<boolean> => {
+  const live = await askSushi(game);
+  return live === null
+    ? (await game.look(LEVEL_UP_BADGE)).length === 0
+    : live.tab === "bonus" &&
+        pendingKnowledge({ exp: live.sushi[6]!, levels: live.sushi[7]! })
+          .length === 0;
+};
+
+/**
  * Opens the Knowledge tab, waits until no "LEVEL UP" badge is seen (at most
  * `KNOWLEDGE_WAIT_MS`), then switches back to the SUSHI tab (confirmed by
  * its icon).
@@ -85,7 +99,7 @@ export const takeKnowledgeLevels = async (
     let cleared = false;
     for (let i = 0; i < looks; i++) {
       token.throwIfCancelled();
-      if ((await game.look(LEVEL_UP_BADGE)).length === 0) {
+      if (await isAllTaken(game)) {
         cleared = true;
         break;
       }

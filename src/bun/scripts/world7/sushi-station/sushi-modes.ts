@@ -71,6 +71,7 @@ import {
   sushiSaveOf,
 } from "./board-reader";
 import { fireName, GIFT_CLAIM_COLUMNS, readFires, setFires } from "./fires";
+import { latestWithLive } from "./live";
 import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
 import { shopVisit } from "./shop";
 import { arrangeSlots, type SlotMoveCount } from "./slot-layout";
@@ -800,7 +801,7 @@ export const parkLayout = async (
   firesBefore: number[];
   slotMoves: SlotMoveCount;
 } | null> => {
-  const { fires: shown, giftBanner } = await readFires(game);
+  const { fires: shown, giftBanner, isTold } = await readFires(game);
   const onScreen: Board = { ...start.board, fires: shown };
   const mittens =
     inputs?.mittens ??
@@ -876,7 +877,8 @@ export const parkLayout = async (
         [...target],
         model!.firesOwned,
         log,
-        giftBanner ? GIFT_CLAIM_COLUMNS : []
+        giftBanner ? GIFT_CLAIM_COLUMNS : [],
+        isTold
       )
     : shown;
   // A lit Fire gone after a click: a click opened something over the station
@@ -946,7 +948,7 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
   const now = run.now ?? Date.now;
   const log: ModeLog = (level, msg) => run.log(level, `sushi-${mode}: ${msg}`);
 
-  const snapshot = run.save.latest();
+  const { snapshot } = await latestWithLive(game, run.save, now);
   const save = sushiSaveOf(snapshot);
   if (mode !== "park" && save === null) {
     log(

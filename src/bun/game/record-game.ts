@@ -368,6 +368,12 @@ export const recordGame = (
       save();
       return research;
     },
+    sushi: async () => {
+      const sushi = await inner.sushi();
+      steps[steps.length - 1]!.looks.push({ op: "sushi", sushi });
+      save();
+      return sushi;
+    },
     afkInfo: async () => {
       const afkInfo = await inner.afkInfo();
       steps[steps.length - 1]!.looks.push({ op: "afkInfo", afkInfo });

@@ -25,6 +25,7 @@ import {
   type LiveAfkInfo,
   type LiveCards,
   type LiveResearch,
+  type LiveSushi,
   type LiveWeeklyBattle,
   type LiveFarming,
   type LiveCompass,
@@ -105,6 +106,7 @@ const keyOf = (look: RecordedLook): LookKey => {
     case "cards":
     case "afkInfo":
     case "research":
+    case "sushi":
     case "weeklyBattle":
     case "emperor":
       return { op: look.op };
@@ -297,6 +299,18 @@ export const createReplayGame = (
       : null;
   };
 
+  /** The Sushi Station: "cannot tell" when the step recorded none. */
+  const sushi = async (): Promise<LiveSushi | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "sushi"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "sushi" }>>({ op: "sushi" }, false)
+          .sushi
+      : null;
+  };
+
   /** AFK info: "cannot tell" when the step recorded none. */
   const afkInfo = async (): Promise<LiveAfkInfo | null> => {
     checkCancelled();
@@ -467,6 +481,7 @@ export const createReplayGame = (
     cards: () => cards(),
     afkInfo: () => afkInfo(),
     research: () => research(),
+    sushi: () => sushi(),
     weeklyBattle: () => weeklyBattle(),
     emperor: () => emperor(),
     upgrades: (skill) => upgrades(skill),

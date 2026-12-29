@@ -25,6 +25,7 @@ import type {
 } from "../../../game/game";
 import type { BoardRead, BoardReader } from "./board-reader";
 import { boardRequest, TIER_LABEL } from "./board-reader";
+import { askBoard, askUntil, SHAKER_USES } from "./live";
 import type { ModeLog } from "./sushi-modes";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 
@@ -106,6 +107,42 @@ export const shakerCounts = (
   saffron: read.slots[countIndex("saffron")]?.value ?? null,
 });
 
+type Counts = Record<ShakerKind, number | null>;
+
+/** The panel as read, and the uses the game has when it tells them. */
+type Panel = { read: SlotsRead; counts: Counts; isTold: boolean };
+
+const countsOfLive = (sushi: readonly number[][]): Counts => ({
+  salt: sushi[4]![SHAKER_USES.salt]!,
+  pepper: sushi[4]![SHAKER_USES.pepper]!,
+  saffron: sushi[4]![SHAKER_USES.saffron]!,
+});
+
+/**
+ * Reads the panel once the game was asked. A count the screen shows other than
+ * the game has is none: that Shaker is not clicked.
+ */
+const lookAtPanel = async (game: Game): Promise<Panel> => {
+  const live = await askBoard(game);
+  const read = await game.readSlots(shakerPanelRequest());
+  const seen = shakerCounts(read);
+  if (live === null) {
+    return { read, counts: seen, isTold: false };
+  }
+  const told = countsOfLive(live.sushi);
+  const agreed = (kind: ShakerKind) =>
+    seen[kind] === null || seen[kind] === told[kind] ? told[kind] : null;
+  return {
+    read,
+    counts: {
+      salt: agreed("salt"),
+      pepper: agreed("pepper"),
+      saffron: agreed("saffron"),
+    },
+    isTold: true,
+  };
+};
+
 const bucksChanged = (a: SlotsRead, b: SlotsRead): boolean =>
   BUCKS_TILES.some(
     (_, i) => a.slots[BUCKS_FROM + i]?.mask !== b.slots[BUCKS_FROM + i]?.mask
@@ -144,9 +181,9 @@ const holdLine = (h: ShakerHold): string =>
 /** Reads the panel; owned Shakers whose count was not read are logged and held. */
 const readPanel = async (
   run: ShakerRun
-): Promise<{ panel: SlotsRead; uses: Record<ShakerKind, number> }> => {
-  const panel = await run.game.readSlots(shakerPanelRequest());
-  const counts = shakerCounts(panel);
+): Promise<{ panel: Panel; uses: Record<ShakerKind, number> }> => {
+  const panel = await lookAtPanel(run.game);
+  const { counts } = panel;
   const uses = { salt: 0, pepper: 0, saffron: 0 };
   for (const kind of SHAKER_KINDS) {
     const n = counts[kind];
@@ -165,26 +202,49 @@ const readPanel = async (
 const click = async (
   run: ShakerRun,
   kind: ShakerKind,
-  panel: SlotsRead
+  panel: Panel
 ): Promise<{
-  after: SlotsRead;
+  after: Panel;
   counted: boolean;
   was: number | null;
   line: string;
 }> => {
   await run.game.click(SHAKER_BUTTON[kind], SUSHI_CLICK_OPTIONS);
+  const was = panel.counts[kind];
+  const told = panel.isTold
+    ? await askUntil(
+        () => askBoard(run.game),
+        ({ sushi }) => countsOfLive(sushi)[kind] !== was,
+        SHAKER_CONFIRM_MS
+      )
+    : null;
+  if (told !== null) {
+    const counts = countsOfLive(told.live.sushi);
+    return {
+      after: {
+        read: await run.game.readSlots(shakerPanelRequest()),
+        counts,
+        isTold: true,
+      },
+      counted: told.isDone,
+      was,
+      line: told.isDone
+        ? `count ${was} -> ${counts[kind]}`
+        : `a free use, the count stayed ${was}`,
+    };
+  }
   const after = await run.game.readSlots({
     ...shakerPanelRequest(),
     until: {
-      previous: panel.slots,
+      previous: panel.read.slots,
       watch: [countIndex(kind)],
       timeoutMs: SHAKER_CONFIRM_MS,
     },
   });
-  const was = shakerCounts(panel)[kind];
-  const now = shakerCounts(after)[kind];
+  const counts = shakerCounts(after);
+  const now = counts[kind];
   return {
-    after,
+    after: { read: after, counts, isTold: false },
     counted: !after.timedOut,
     was,
     line: after.timedOut
@@ -239,7 +299,7 @@ export const useShakersAfterBursts = async (
 };
 
 type Once = {
-  panel: SlotsRead;
+  panel: Panel;
   read: BoardRead;
   confirmed: boolean;
   combo: number;
@@ -250,7 +310,7 @@ type Once = {
 const saltOnce = async (
   run: ShakerRun,
   use: ShakerUse,
-  panel: SlotsRead,
+  panel: Panel,
   before: BoardRead
 ): Promise<Once> => {
   const lifts = (use.salt?.lifts ?? []).filter((l) => l.to > l.from);
@@ -324,9 +384,13 @@ const saltOnce = async (
 
 const pepperOnce = async (
   run: ShakerRun,
-  panel: SlotsRead,
+  panel: Panel,
   read: BoardRead
 ): Promise<Once> => {
+  // The game's own Board has no pixels to compare: the pieces are looked at.
+  const before = panel.isTold
+    ? await run.game.readSlots(boardRequest())
+    : read.read;
   const { after, counted, was, line } = await click(run, "pepper", panel);
   if (counted) {
     run.log("info", `Pepper — ${line}`);
@@ -339,7 +403,7 @@ const pepperOnce = async (
   const board = await run.game.readSlots({
     ...boardRequest(),
     until: {
-      previous: read.read.slots,
+      previous: before.slots,
       watch: occupied,
       timeoutMs: SHAKER_CONFIRM_MS,
       compare: "pixels",
@@ -373,7 +437,7 @@ export const useSaffronAfterPark = async (
   }
   run.log("info", `${decision.use.decision} — ${decision.use.reason}`);
   const { after, counted, was, line } = await click(run, "saffron", panel);
-  if (!counted && !bucksChanged(panel, after)) {
+  if (!counted && !bucksChanged(panel.read, after.read)) {
     unconfirmed(run, "saffron", was);
     return { used: false, fuel, stopped: true };
   }

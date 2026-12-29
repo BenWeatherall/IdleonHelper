@@ -20,6 +20,7 @@ import type {
   Game,
   Hsv,
   LabelRule,
+  LiveSushi,
   Point,
   ReadSlotsRequest,
   SlotRead,
@@ -28,6 +29,7 @@ import type {
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import type { TimedOutWait } from "./frozen";
+import { askBoard, askUntil, LIVE_POLL_MS, slotsOfLive } from "./live";
 import { SUSHI_GRID } from "./sushi-station-constants";
 
 const TIER_LABEL_PATH = "ui/map/world-7/sushi-station/tier-label";
@@ -153,16 +155,21 @@ export const sushiSaveOf = (
   if (!Array.isArray(sushi)) {
     return null;
   }
-  return {
-    tiers: numbers(sushi[0]),
-    plates: numbers(sushi[1]),
-    upgrades: numbers(sushi[2]),
-    fires: numbers(sushi[3]),
-    stats: numbers(sushi[4]),
-    discovery: numbers(sushi[5]),
-    receivedAt: snapshot.receivedAt,
-  };
+  return sushiOfParts(sushi, snapshot.receivedAt);
 };
+
+const sushiOfParts = (
+  sushi: readonly unknown[],
+  receivedAt: number
+): SushiSave => ({
+  tiers: numbers(sushi[0]),
+  plates: numbers(sushi[1]),
+  upgrades: numbers(sushi[2]),
+  fires: numbers(sushi[3]),
+  stats: numbers(sushi[4]),
+  discovery: numbers(sushi[5]),
+  receivedAt,
+});
 
 /** Owned Slots by the upgrades: `min(120, 10 + L0 + L14 + L15 + L16)`. */
 export const ownedSlotCount = (upgrades: readonly number[]): number =>
@@ -317,6 +324,36 @@ export const boardFromRead = (
     unreadable,
     tierVisionOff,
     disagreements,
+  };
+};
+
+/** How long the screen gets to show what the game has: a lift's pop-in, a chain. */
+export const SCREEN_AGREES_MS = 2000;
+
+/**
+ * Where a read of the screen shows another Board than the game has. An
+ * Unreadable Slot says nothing, but a Board of them is not the Board.
+ */
+export const screenDiffers = (
+  live: SlotsRead,
+  screen: SlotsRead
+): { differs: number[]; isBoard: boolean } => {
+  const seen = screen.slots.map(slotState);
+  const isOccupied = (s: SlotState) =>
+    s.kind === "tier" || s.kind === "unreadable";
+  const unreadable = seen.filter((s) => s.kind === "unreadable").length;
+  return {
+    differs: live.slots.flatMap((slot, at) => {
+      const told = slotState(slot);
+      const shown = seen[at]!;
+      const isSame =
+        told.kind === "tier"
+          ? shown.kind === "unreadable" ||
+            (shown.kind === "tier" && shown.tier === told.tier)
+          : shown.kind === told.kind;
+      return isSame ? [] : [at];
+    }),
+    isBoard: unreadable * 2 <= seen.filter(isOccupied).length,
   };
 };
 
@@ -557,9 +594,93 @@ export const createBoardReader = (options: BoardReaderOptions) => {
     return { ...save, plates: laid };
   };
 
+  /** False once the screen kept showing another Board than the game has. */
+  let isByGame = true;
+
+  /** The screen shows the Board the game has; read again while it may still move. */
+  const screenAgrees = async (): Promise<LiveSushi | null> => {
+    for (const end = Date.now() + SCREEN_AGREES_MS; ;) {
+      const isLast = Date.now() >= end;
+      const live = await askBoard(options.game);
+      if (live === null) {
+        return null;
+      }
+      const told = slotsOfLive(live, PANEL);
+      const screen = await options.game.readSlots(boardRequest());
+      const { differs, isBoard } = screenDiffers(told, screen);
+      if (isBoard && differs.length === 0) {
+        return live;
+      }
+      if (isLast) {
+        isByGame = false;
+        const frame = keptFrame("game-differs");
+        if (frame !== null) {
+          await options.game.readSlots(boardRequest(), { saveFrameTo: frame });
+        }
+        const what = isBoard
+          ? differs
+              .map((at) => {
+                const seen = slotState(screen.slots[at]!);
+                return `${slotName(at)} ${seen.kind === "tier" ? `T${seen.tier}` : seen.kind}/${tierText(told.slots[at]!.value)}`;
+              })
+              .join(" ")
+          : "most sushi show no Tier label";
+        options.log(
+          "warn",
+          `sushi board: the screen does not show the Board the game has - ${what}${isBoard ? " (screen/game)" : ""}; going by the images${frame ? ` - frame ${frame}` : ""}`
+        );
+        return null;
+      }
+      await Bun.sleep(LIVE_POLL_MS);
+    }
+  };
+
+  /**
+   * The Board as the game has it (ADR 0080), after a watched Slot changed its
+   * sushi or its Plate. The screen is looked at too wherever no change says
+   * that input reaches the Board: at a read that waits for nothing, and after
+   * a wait that ran out. Null: the images are read instead.
+   */
+  const readLive = async (
+    until: ReadBoardOptions["until"],
+    look = until === undefined
+  ): Promise<BoardRead | null> => {
+    const keyOf = ({ value, hsv }: SlotRead): string => `${value} ${hsv.h}`;
+    const before = until?.previous.slots;
+    const waited = await askUntil(
+      () => askBoard(options.game),
+      (live) =>
+        until === undefined ||
+        until.watch.some(
+          (at) =>
+            keyOf(slotsOfLive(live, PANEL).slots[at]!) !== keyOf(before![at]!)
+        ),
+      until?.timeoutMs ?? 0
+    );
+    if (waited === null) {
+      return null;
+    }
+    const live = look || !waited.isDone ? await screenAgrees() : waited.live;
+    if (live === null) {
+      return null;
+    }
+    const result = slotsOfLive(live, PANEL, !waited.isDone);
+    const save = sushiOfParts(live.sushi, now());
+    const reading = boardFromRead(result, save);
+    lastUnreadable = "";
+    latest = reading.board;
+    options.onBoard?.(latest);
+    // The game's own Board is the Save's: nothing to compare it with.
+    return { ...reading, disagreements: null, read: result };
+  };
+
   const read = async (
     readOptions: ReadBoardOptions = {}
   ): Promise<BoardRead> => {
+    const live = isByGame ? await readLive(readOptions.until) : null;
+    if (live !== null) {
+      return live;
+    }
     const request = boardRequest();
     const until = readOptions.until;
     const waitRequest: ReadSlotsRequest =
@@ -740,6 +861,10 @@ export const createBoardReader = (options: BoardReaderOptions) => {
       const result = await options.game.readSlots(boardRequest(), {
         saveFrameTo: frame,
       });
+      const live = isByGame ? await readLive(undefined, false) : null;
+      if (live !== null) {
+        return { frame, board: live.board };
+      }
       const save = withMoves(sushiSaveOf(options.save.latest()));
       latest = boardFromRead(result, save, (at) => lastAction.get(at)).board;
       options.onBoard?.(latest);

@@ -226,3 +226,17 @@ Live on 2026-12-30, `shapes` mode run by the app, 47 s: it moved the Purple Diam
 Live on 2026-12-30, `observations` mode run by the app, 27 s: six rolls at Treeception (map 18), one click each and about 1.3 s apart, all missed. After each click the game had one roll less and one miss more at once, and the Script told the miss from it. The panel shown and gone read right too.
 
 Not live yet: a find, a lost click or drag on the Research screen, the trip with an old Save, and `auto` started from the app.
+
+## Inside a screen: the Sushi Station
+
+- All modes go by the Board, Plates, Fires, fuel, bucks, Cook tier, Shaker uses, upgrades and Knowledge as the game has them (`docs/game-data/sushi-station.md`). At the start of a Run they take the place of the Save's, and of all Auto counted since it.
+- The Board needs no label to be read, so no Slot is Unreadable, and a drag is judged by the change in the game itself. The screen is looked at too where nothing else says that input reaches the Board: at the first read, after shopping and Slot moves, and after a drag that changed nothing. It gets 2 s to show the same Board. If it does not, the Run goes by the images from there on.
+- The fuel and the bucks are the game's own numbers, not the rounded ones on screen (ADR 0041, 0047). The fuel clock stays for the time between two reads.
+- A tab, the glove, Tier Vision, a Fire and an UPGRADE are clicked again only while the game shows that the click did not land, at most three times. A Cook that shows no sushi though the game has the fuel is tried again.
+- The shop's rows open by the Research level of the character in play. A row is clicked only while the game and the scrollbar handle show the same top row, and a purchase is the level gone up in the game.
+- Doubler mode can be seen and turned off. No image of it was ever captured.
+- A Shaker whose count on screen is another than the game's is not used. A use that costs nothing is still told by the picture.
+- The cleanup after a Run that was stopped turns MOVE off by the image, as before.
+- Without the debug port all goes by the images and the Save, as before.
+
+Not live yet.

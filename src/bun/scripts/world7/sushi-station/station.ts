@@ -20,6 +20,14 @@ import { findTownLabel } from "../../game-nav/world-7-town";
 import { closePanels } from "../../game-nav/world-map";
 import { TIER_LABEL } from "./board-reader";
 import {
+  askBoard,
+  askSeen,
+  type AsksSushi,
+  askSushi,
+  askUntil,
+  LIVE_SENDS,
+} from "./live";
+import {
   SUSHI_CLICK_OPTIONS,
   SUSHI_TAB,
   SUSHI_TIERS_OFF,
@@ -102,15 +110,44 @@ export const activeTabOf = (read: SlotsRead): StationTab | null => {
 export const activeTab = async (game: Game): Promise<StationTab | null> =>
   activeTabOf(await game.readSlots(TAB_REQUEST));
 
+/** The tab the game says shows, while its icon does not say otherwise. */
+const toldTab = (game: Game) =>
+  askSeen(
+    async () => (await askSushi(game))?.tab ?? null,
+    () => activeTab(game),
+    TAB_SETTLE_MS
+  );
+
+const switchToldTab = async (game: Game, tab: StationTab): Promise<boolean> => {
+  for (let sent = 0; sent < LIVE_SENDS; sent++) {
+    await game.click(TAB_POINTS[tab]);
+    const after = await askUntil(
+      () => askSushi(game),
+      (live) => live.tab === tab,
+      TAB_SETTLE_MS
+    );
+    if (after === null || after.isDone) {
+      break;
+    }
+  }
+  const { told, seen } = await toldTab(game);
+  return (told ?? seen) === tab;
+};
+
 /**
  * Opens `tab` on the open station: nothing when it is already active, else
  * a click on its label and a wait for its icon to turn active, waited for
- * `TAB_LATE_MS` more when it does not turn in `TAB_SETTLE_MS` (#314).
+ * `TAB_LATE_MS` more when it does not turn in `TAB_SETTLE_MS` (#314). When
+ * the game tells its tab (ADR 0080), a click it did not take is sent again.
  */
 export const switchTab = async (
   game: Game,
   tab: StationTab
 ): Promise<boolean> => {
+  const now = await toldTab(game);
+  if (now.told !== null) {
+    return now.told === tab || switchToldTab(game, tab);
+  }
   const first = await game.readSlots(TAB_REQUEST);
   if (activeTabOf(first) === tab) {
     return true;
@@ -190,10 +227,31 @@ export const moveModeOf = (read: SlotRead): MoveMode => {
   return s >= 155 ? "off" : "on";
 };
 
-/** MOVE mode as the glove pixel shows it now. */
-export const readMove = async (game: CleanupGame): Promise<MoveMode> => {
+const seeMove = async (game: CleanupGame): Promise<MoveMode> => {
   const read = await game.readSlots(GLOVE_REQUEST);
   return moveModeOf(read.slots[0]!);
+};
+
+const askMove = async (game: CleanupGame & AsksSushi) => {
+  const live = await askBoard(game);
+  return live === null ? null : live.isMoveOn ? "on" : "off";
+};
+
+/**
+ * MOVE mode as the glove pixel shows it now, once the game does not say
+ * otherwise. Without a glove there is no mode to turn on, whatever the game
+ * says.
+ */
+export const readMove = async (
+  game: CleanupGame & AsksSushi
+): Promise<MoveMode> => {
+  const { told, seen } = await askSeen<MoveMode>(
+    () => askMove(game),
+    () => seeMove(game),
+    GLOVE_SETTLE_MS,
+    (mode, shown) => mode === shown || shown === "absent"
+  );
+  return seen ?? told ?? seeMove(game);
 };
 
 /**
@@ -208,9 +266,17 @@ export const GLOVE_SETTLE_MS = 1500;
  * show `want` yet, wait up to `GLOVE_SETTLE_MS` for the glove pixel to change.
  */
 export const readMoveAfterClick = async (
-  game: CleanupGame,
+  game: CleanupGame & AsksSushi,
   want: Exclude<MoveMode, "absent">
 ): Promise<MoveMode> => {
+  const told = await askUntil(
+    () => askBoard(game),
+    ({ isMoveOn }) => isMoveOn === (want === "on"),
+    GLOVE_SETTLE_MS
+  );
+  if (told !== null) {
+    return told.isDone ? readMove(game) : want === "on" ? "off" : "on";
+  }
   const first = await game.readSlots(GLOVE_REQUEST);
   const now = moveModeOf(first.slots[0]!);
   if (now === want) {
@@ -225,6 +291,27 @@ export const readMoveAfterClick = async (
     },
   });
   return moveModeOf(later.slots[0]!);
+};
+
+/**
+ * Clicks the glove and answers the mode after it. A click the game says it did
+ * not take is sent again; by the image alone it is sent once.
+ */
+export const clickGlove = async (
+  game: CleanupGame & AsksSushi,
+  want: Exclude<MoveMode, "absent">
+): Promise<MoveMode> => {
+  for (let sent = 1; ; sent++) {
+    await game.click(GLOVE, SUSHI_CLICK_OPTIONS);
+    const mode = await readMoveAfterClick(game, want);
+    if (
+      mode === want ||
+      sent >= LIVE_SENDS ||
+      [null, want].includes(await askMove(game))
+    ) {
+      return mode;
+    }
+  }
 };
 
 /**
@@ -309,15 +396,14 @@ export const openStation = async (
  * Takes a cleanup Game too, so a cancelled Run can still turn it off.
  */
 export const turnMoveOff = async (
-  game: CleanupGame,
+  game: CleanupGame & AsksSushi,
   log: StationLog,
   why = "the glove showed MOVE mode on"
 ): Promise<boolean> => {
   if ((await readMove(game)) !== "on") {
     return true;
   }
-  await game.click(GLOVE, SUSHI_CLICK_OPTIONS);
-  if ((await readMoveAfterClick(game, "off")) === "on") {
+  if ((await clickGlove(game, "off")) === "on") {
     log("error", "stop — MOVE mode stayed on after a click on the glove");
     return false;
   }
@@ -337,15 +423,30 @@ export const turnTierVisionOn = async (
   const seen = await game.look(TIER_VISION);
   const off = seen.tiersOff[0];
   if (off === undefined) {
-    if (seen.tiersOn.length > 0) {
+    if (seen.tiersOn.length > 0 || (await askBoard(game))?.isTierVisionOn) {
       return true;
     }
     log("error", "stop — the Tier Vision button is not in view");
     return false;
   }
-  await game.click(off.point);
-  const confirm = await game.look(TIER_VISION);
-  if (confirm.tiersOn.length === 0) {
+  const isOn = async (): Promise<boolean> =>
+    (await game.look(TIER_VISION)).tiersOn.length > 0;
+  let told: Awaited<ReturnType<typeof askUntil>> = null;
+  for (let sent = 0; sent < LIVE_SENDS; sent++) {
+    // The game says it is on already: the button has not been drawn yet.
+    if ((await askBoard(game))?.isTierVisionOn !== true) {
+      await game.click(off.point);
+    }
+    told = await askUntil(
+      () => askBoard(game),
+      (live) => live.isTierVisionOn,
+      TAB_SETTLE_MS
+    );
+    if (told === null || told.isDone) {
+      break;
+    }
+  }
+  if (told === null ? !(await isOn()) : !told.isDone) {
     log("error", "stop — Tier Vision did not turn on");
     return false;
   }

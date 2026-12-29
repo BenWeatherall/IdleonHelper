@@ -4,6 +4,7 @@
 // count short after a Saffron, and blind to income for a cloud-write interval.
 
 import type { Game, ReadTextRequest, TextRead } from "../../../game/game";
+import { askSushi, type AsksSushi, BUCKS, toldText } from "./live";
 
 const GLYPHS = "ui/map/world-7/sushi-station/bucks-text";
 
@@ -43,7 +44,13 @@ export const BUCKS_TEXT_REQUEST: ReadTextRequest = {
  * (`guess`). Its rounding is unknown, so the bucks held are at least
  * `bucks - step` (`bucksAtLeast`).
  */
-export type BucksShown = { bucks: number; step: number; text: string };
+export type BucksShown = {
+  bucks: number;
+  step: number;
+  text: string;
+  /** The game's own number, not a rounded one read off the screen. */
+  isTold?: true;
+};
 
 /** Significant digits the game shows, trailing zeros dropped (guess). */
 const SHOWN_DIGITS = 3;
@@ -68,8 +75,13 @@ export const bucksOfText = (read: TextRead): BucksShown | null => {
 export const bucksAtLeast = (shown: BucksShown): number =>
   Math.max(0, shown.bucks - shown.step);
 
-/** The bucks on screen now, or null when the line does not read. */
+/** The bucks the game has, else the bucks on screen, or null when the line does
+ *  not read. */
 export const readBucks = async (
-  game: Pick<Game, "readText">
-): Promise<BucksShown | null> =>
-  bucksOfText(await game.readText(BUCKS_TEXT_REQUEST));
+  game: Pick<Game, "readText"> & AsksSushi
+): Promise<BucksShown | null> => {
+  const bucks = (await askSushi(game))?.sushi[4]?.[BUCKS];
+  return bucks === undefined
+    ? bucksOfText(await game.readText(BUCKS_TEXT_REQUEST))
+    : { bucks, step: 0, text: toldText(bucks), isTold: true };
+};

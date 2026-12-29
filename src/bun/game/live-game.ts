@@ -26,6 +26,7 @@ import {
   type LiveAfkInfo,
   type LiveCards,
   type LiveResearch,
+  type LiveSushi,
   type LiveWeeklyBattle,
   type LiveUpgrades,
   type UpgradeSkill,
@@ -88,6 +89,8 @@ export type LiveConnectionDeps = {
   afkInfo?: () => Promise<LiveAfkInfo | null>;
   /** Asks the game about Research (research.ts); null without it. */
   research?: () => Promise<LiveResearch | null>;
+  /** Asks the game about the Sushi Station (sushi.ts); null without it. */
+  sushi?: () => Promise<LiveSushi | null>;
   /** Asks the game about the Cards screen (cards.ts); null without it. */
   cards?: () => Promise<LiveCards | null>;
   /** Asks the game about Alchemy (alchemy.ts); null without it. */
@@ -611,6 +614,12 @@ export const createLiveConnection = (
         const research = (await deps.research?.()) ?? null;
         token.throwIfCancelled();
         return research;
+      },
+      sushi: async () => {
+        token.throwIfCancelled();
+        const sushi = (await deps.sushi?.()) ?? null;
+        token.throwIfCancelled();
+        return sushi;
       },
       afkInfo: async () => {
         token.throwIfCancelled();
