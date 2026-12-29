@@ -232,6 +232,20 @@ describe("a roll no Save has answered yet", () => {
     });
   });
 
+  test("that was a find is the earlier Run's work: one that then does nothing fails", async () => {
+    const run = sim({
+      missing: [26, 27],
+      outcomes: ["find"],
+      hidden: [311],
+    });
+    await expect(runObservationTrip(run.deps)).rejects.toThrow("no Save said");
+    run.saves.push(1000);
+    await failing(run, "given up until the daily reset: Coralcave Coral");
+    expect(run.state.rolled).toEqual([27]);
+    // It is a find all the same.
+    expect(run.published.trip!.found).toEqual([27]);
+  });
+
   test("holds the next Run after a stop as well", async () => {
     let isStopped = false;
     const run = sim({
@@ -686,6 +700,39 @@ describe("a later Run", () => {
     await failing(run, "Unblinking Eye");
     expect(run.state.teleportedTo.length).toBeGreaterThan(1);
     expect(run.published.trip!.notSeen).toHaveLength(1);
+  });
+});
+
+describe("a sign-out while a Run goes on", () => {
+  test("leaves nothing of it in the memory, and the Run goes by what it saw", async () => {
+    const run = sim({ missing: [26, 27], outcomes: ["find"], hidden: [311] });
+    run.saves.push(1000);
+    const { trips } = run.deps.memories;
+    const { log } = run.deps;
+    let after = 0;
+    run.deps.log = (level, msg) => {
+      if (msg.startsWith("roll 1 for")) {
+        trips.signedOut();
+        after = run.logs.length;
+      }
+      log(level, msg);
+    };
+    await runObservationTrip(run.deps);
+    // It found one and gave the other up, all after the sign-out.
+    expect(run.logs.slice(after).join("\n")).toContain("found Unblinking Eye");
+    expect(run.logs.join()).toContain("given up until the daily reset");
+    expect(run.state.teleportedTo).toEqual([163, 311]);
+    expect(run.published.trip).toEqual({ rolls: null, notSeen: [], found: [] });
+    expect(trips.openRoll()).toBeNull();
+    expect(trips.sentAt()).toBe(0);
+  });
+
+  test("does not hold for the next Run", async () => {
+    const run = sim({ outcomes: ["lost", "lost", "lost"] });
+    run.deps.memories.trips.signedOut();
+    await failing(run, "Coralcave Coral");
+    expect(run.published.trip!.notSeen).toHaveLength(1);
+    expect(run.deps.memories.trips.sentAt()).toBeGreaterThan(0);
   });
 });
 

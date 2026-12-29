@@ -112,8 +112,9 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
   const leftForNow = new Set<number>();
   /** Those where a roll of this trip counted. */
   const rolledFor = new Set<number>();
-  /** A roll left the count, or a find was recorded: only then has the Run done
-   *  what its alert asks for (ADR 0113). */
+  /** A roll of this Run left the count, or found one: only then has the Run
+   *  done what its alert asks for (ADR 0113). What became of an earlier Run's
+   *  last roll is that Run's work (#803). */
   let hasDone = false;
   /** The hard cap on roll clicks (ADR 0113): whatever the panel and the Saves
    *  say, a trip sends no more than its rolls at the start and
@@ -173,7 +174,6 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     memory.sawRolls(saved().rollsLeft ?? roll.before - 1, now(), resetAt());
     if (answer === "found") {
       memory.foundOne(roll.observation, now());
-      hasDone = true;
     }
     memory.rollAnswered();
     return answer;
@@ -348,6 +348,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       const resetIn = saved().secondsToReset;
       const answer = await settleRoll(roll);
       if (answer !== "missed") {
+        hasDone ||= answer === "found";
         return answer ?? "unanswered";
       }
       const { rollsLeft: left, secondsToReset } = saved();

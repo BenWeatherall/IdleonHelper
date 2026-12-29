@@ -431,6 +431,51 @@ describe("a Lens put aside for a move that fails", () => {
     }
   );
 
+  test("from the clipboard does not go to a later place of its own", async () => {
+    // The Monocle of slot 5 lies loose. It goes aside, the next move fails, and
+    // the moves after it would have put it on 22, off it and back.
+    const lenses = RESEARCH.lenses.map((lens, i) =>
+      i === 5 ? { ...lens, observation: null, x: 800, y: 280 } : lens
+    );
+    const glass = lenses.findIndex(({ observation }) => observation === 20);
+    const run = sim({
+      lenses,
+      outcomeOf: (slot, nth) => (slot === glass && nth <= 2 ? "lost" : "works"),
+    });
+    run.saves.push(...Array<number>(4).fill(60_000));
+    const { plan } = run.deps;
+    let asked = 0;
+    let isPlayed = false;
+    run.deps.plan = async (request) => {
+      const job = await plan(request);
+      if (++asked !== 2) {
+        return job;
+      }
+      isPlayed = true;
+      const monocle = { slot: 5, kind: "opticalMonocle" } as const;
+      const steps = [
+        { ...monocle, from: null, to: null, aside: "out" },
+        { slot: glass, kind: "magnifyingGlass", from: 20, to: 19 },
+        { ...monocle, from: null, to: 22 },
+        { ...monocle, from: 22, to: null, aside: "out" },
+        { ...monocle, from: null, to: 22, aside: "back" },
+      ] as const;
+      const { account, multiplier } = request;
+      return {
+        ...job,
+        steps: steps.map((step) =>
+          checkedStep({ account, multiplier }, [request.lenses], step)
+        ),
+      };
+    };
+    await runLenses(run.deps);
+    expect(isPlayed).toBe(true);
+    expect(run.logs.join()).toContain("plan again");
+    expect(run.logs.join()).not.toContain("was put aside for");
+    expect(run.state.pushedOut).toBe(0);
+    expect(run.where()).toEqual(PLANNED);
+  });
+
   test("that does not go back is named in the log", async () => {
     const placed = sim();
     await runLenses(placed.deps);
@@ -1256,6 +1301,47 @@ describe("a drag the game loses", () => {
     expect(run.where()).toEqual(
       layout.map(({ kind, observation }) => `${kind![0]}${observation}`).sort()
     );
+  });
+
+  test("whose release lands on a full Observation pushes a Lens out, and the next plan places both", async () => {
+    // As above, but the neighbour, 20, has no free place.
+    const slot = RESEARCH.lenses.findIndex(
+      ({ kind }) => kind === "kaleidoscope"
+    );
+    const layout = RESEARCH.lenses.map(({ kind, observation }, i) => ({
+      kind,
+      observation: i === slot ? 12 : observation,
+    }));
+    const wanted = layout
+      .map(({ kind, observation }) => `${kind![0]}${observation}`)
+      .sort();
+    // Where the game puts the one pushed out is by chance. At 519 it lies over
+    // the Kaleidoscope, with its own place still full (#801).
+    for (const seed of [...Array(40).keys(), 519]) {
+      const run = sim({
+        multiplier: MULTIPLIER * 100,
+        layout,
+        drags: ["stalled"],
+        stall: { ms: 700, drew: "target" },
+        seed: seed + 1,
+      });
+      run.saves.push(60_000, 60_000);
+      const ended = await runLenses(run.deps).then(
+        () => "completed",
+        (error: Error) => error.message
+      );
+      expect([seed, ended, run.where()]).toEqual([seed, "completed", wanted]);
+      expect(run.state.pushedOut).toBe(1);
+      // No line shows a move on the clipboard, and the next press can depend
+      // on it, so a Save says where that Lens lies first.
+      const aside = run.logs.findIndex((line) =>
+        line.includes("from the clipboard to the clipboard")
+      );
+      expect(aside >= 0).toBe(seed === 519);
+      if (aside >= 0) {
+        expect(run.logs[aside + 2]).toContain("wait for a Save");
+      }
+    }
   });
 
   test("in both plans still leaves no Lens off every Observation", async () => {
