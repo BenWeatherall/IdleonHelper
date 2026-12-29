@@ -291,6 +291,20 @@ export type LiveWhereabouts = {
     /** The character is on its way there, and Farming opens when it arrives. */
     isHeading: boolean;
   } | null;
+  /** The Summoning table in the World 6 town, which opens at one click from
+   *  anywhere in view; null on another map. */
+  summoningTable: {
+    /** The middle of what takes the click; outside the Frame when the camera
+     *  is elsewhere. */
+    at: Point;
+    /** The rope between the farm's platform and the floor with the table. A
+     *  click on it from above sends the character down. */
+    rope: {
+      at: Point;
+      /** Enough of it is above the bottom bar to be clicked. */
+      takesClick: boolean;
+    };
+  } | null;
   /** Legumulyte on his ledge in the Troll Broodnest, who takes the crops for a
    *  ticket; null on another map. */
   trader: {
@@ -378,6 +392,34 @@ export type LiveFarming = {
   cropKinds: number;
   /** Magic Beans, which a trade gives. */
   beans: number;
+};
+
+/** Summoning, by the game's own state (ADR 0080). */
+export type LiveSummoning = {
+  /** The panel to choose an opponent on, or the board; null when neither is
+   *  open and drawn. */
+  screen: "opponents" | "board" | null;
+  /** The chosen opponent by the game's own number; null for none. */
+  opponent: number | null;
+  /** Endless is the chosen opponent. */
+  isEndless: boolean;
+  hasEndless: boolean;
+  /** Endless wins so far. */
+  endlessWins: number;
+  /** Matches that can be begun; a win gives its one back. Null where a match
+   *  takes none. */
+  tries: number | null;
+  /**
+   * How far the match on the board is. "ready": it can be begun. "won": the
+   * chest comes. "chest": each click opens it further. "opening": it opens by
+   * itself, and other steps between two states. "done": a click goes back.
+   */
+  phase: "ready" | "fight" | "lost" | "won" | "chest" | "opening" | "done";
+  /** Health points left. */
+  health: { mine: number; theirs: number };
+  /** Where a click on the board places units, from the top to the bottom, in a
+   *  Frame. */
+  rows: { top: number; bottom: number };
 };
 
 /** An item slot, by the game's own name for the item; "Blank" is empty. */
@@ -578,6 +620,8 @@ export type Game = {
   emperor(): Promise<LiveEmperor | null>;
   /** The Farming plots; null as `whereabouts`, or while a map loads. */
   farming(): Promise<LiveFarming | null>;
+  /** Summoning; null as `whereabouts`. */
+  summoning(): Promise<LiveSummoning | null>;
   /** The bag and Storage; null as `whereabouts`. */
   bags(): Promise<LiveBags | null>;
   /** The boss fight; null as `whereabouts`, or while a map loads. */

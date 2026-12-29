@@ -16,7 +16,7 @@ const Summoning = () => {
       <PageHead path="world-6 / summoning" title="summoning" />
       <div className="grid grid-cols-2 gap-2">
         <Block
-          note="runs a single match, then stops. open the summoning arena in-game first."
+          note="plays one match and leaves the chest to you. open the opponent's board in-game first. a loss uses up a match."
           tag="script"
           title="summoning.single"
         >
@@ -28,7 +28,7 @@ const Summoning = () => {
           </BlockActions>
         </Block>
         <Block
-          note="loops matches back-to-back. open the summoning arena in-game first."
+          note="plays endless matches back-to-back, from wherever you are: it opens summoning itself, which may use a teleport. stops after a loss, since each one uses up a match."
           tag="script"
           title="summoning.endless"
         >

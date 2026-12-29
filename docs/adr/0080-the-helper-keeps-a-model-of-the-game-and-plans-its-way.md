@@ -55,6 +55,13 @@ Live on 2026-12-29, at 960x572: from the World 1 town to open Farming in 10.5 s 
 
 Live on 2026-12-29, at 960x572: from another map of World 6 to the ledge in 10.5 s with 6 inputs, then back to open Farming in 7.7 s with 7. Both teleports were free, no input was sent twice, and no plot, crop or bean changed. Legumulyte's feet were not seen by their image from the ledge. AUTO was off already. Lost input, AUTO on and a teleport that uses one up are tested on the simulator only.
 
+## The fifth trip
+
+- `goToSummoning` plans it: close what is open, teleport to the World 6 town, get the table in the window, click it. It opens at once.
+- From the farm's platform the table is below the window: a click on the rope sends the character down first.
+
+Tested on the simulator only; the places were read live on 2026-12-29.
+
 ## The shared panels
 
 - Items, Map, Players, the Codex, its Quick Ref and Cards tabs, Storage and Alchemy open by the data first (`game-nav/open-by-data.ts`), for every Script that uses the shared navigation. The images are the way when the game cannot tell or the data way fails.
@@ -141,3 +148,14 @@ Live on 2026-12-29, one plot at ">= 262144x", with a click on any other refused:
 - It skips plots that are not grown, where the images clicked each in turn and gave a ticket for nothing. When no grown plot is left, the other tickets are kept. Grown Medal plots are harvested first, as a trade sets them back.
 
 The bag, Storage and the way to the ledge and back were read or gone live on 2026-12-29. Taking and trading tickets is tested on simulators only: the character had no ticket.
+
+## Inside a screen: Summoning
+
+- Both Scripts go by the state of the match as the game has it (`docs/game-data/summoning.md`). The images are the way without the debug port.
+- Endless opens Summoning from anywhere, chooses Endless, begins, places units and opens the chest. The images must agree on Endless and on Begin Match before they are clicked.
+- A loss stops the Script. A match takes one of three tries and only a win gives it back. The images' way waited for a chest that a loss never brings, and clicked on without end; it now stops too, when Begin Match comes back.
+- With no match left nothing is clicked, as Begin Match would open the Gem Shop.
+- Another opponent's board is closed when its match has not begun; one that is on is left alone.
+- The game is asked after every 10 clicks, not 50, so the win is seen sooner.
+
+Tested on a simulator that follows the game's code. No match was played live by it yet.

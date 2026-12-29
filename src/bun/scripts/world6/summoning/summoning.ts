@@ -4,6 +4,9 @@ import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { mustBeOpen } from "../../game-nav/ask-screen";
+import type { TripDeps } from "../../game-nav/trip";
+import { playEndlessByData, playOneByData } from "./match-by-data";
+import { openSummoning } from "./open-summoning";
 import {
   BEGIN_MATCH,
   BOARD,
@@ -115,7 +118,14 @@ const clickUntilChestVisible = async (
     );
     const points: Point[] = ys.map((y) => ({ x: CLICK_X, y }));
     await game.clickAll(points, clickOptions);
-    const chest = await game.look(chestIcon);
+    const { chest, beginMatch } = await game.look({
+      chest: chestIcon,
+      beginMatch: beginMatchButton,
+    });
+    // It comes back after a loss, and no chest does.
+    if (chest.length === 0 && beginMatch.length > 0) {
+      throw new Error("The match was lost, or did not begin");
+    }
     if (chest.length > 0) {
       const { point } = chest[0]!;
       logger.log(
@@ -186,11 +196,24 @@ const collectChest = async (
   }
 };
 
+const log: TripDeps["log"] = (level, msg) =>
+  logger[level](`summoning - ${msg}`);
+
 export const summoningStartEndless = defineScript({
   id: "world6.summoning.startEndlessAutobattler",
   name: "Endless Autobattler",
   run: async ({ token, game }) => {
-    await mustBeOpen(game, "summoning");
+    const open = () => openSummoning(game, token, log);
+    if ((await game.summoning()) !== null) {
+      logger.log("summoning - Endless, by the game's own state");
+      await playEndlessByData({
+        game,
+        wait: (ms) => delay(ms, token),
+        now: Date.now,
+        open,
+      });
+    }
+    await open();
     logger.log("summoning - starting endless autobattler loop");
     let round = 0;
     while (!token.isCancelled()) {
@@ -215,6 +238,15 @@ export const summoningStartAutobattler = defineScript({
   name: "Autobattler",
   run: async ({ token, game }) => {
     await mustBeOpen(game, "summoning");
+    if ((await game.summoning()) !== null) {
+      logger.log("summoning - one match, by the game's own state");
+      await playOneByData({
+        game,
+        wait: (ms) => delay(ms, token),
+        now: Date.now,
+      });
+      return;
+    }
     logger.log("summoning - autobattler: starting single-match run");
 
     // Seen first, clicked only after the board is read, so not clickWhenSeen.

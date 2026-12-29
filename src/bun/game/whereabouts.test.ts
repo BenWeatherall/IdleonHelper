@@ -130,6 +130,7 @@ test("reads the game's own fields, and no name", () => {
     hasRelic: true,
     button: { place: "82,23", alpha: 1, scale: 0.96 },
     farm: null,
+    table: null,
     player: null,
     walk: null,
     quickRef: null,
@@ -163,6 +164,7 @@ test("a game with none of it answers null for each, and does not throw", () => {
     hasRelic: null,
     button: null,
     farm: null,
+    table: null,
     player: null,
     walk: null,
     quickRef: null,
@@ -316,6 +318,13 @@ const farmTown = (kind = 1, node = 2) => {
             regionWidth: 104,
             regionHeight: 76,
           },
+          {
+            ID: 23,
+            realX: 475,
+            realY: 734,
+            regionWidth: 88,
+            regionHeight: 100,
+          },
         ],
       },
       gameAttributes: {
@@ -355,6 +364,33 @@ test("the farm is only of its town, and the town waits for it", () => {
   const raw = read(farmTown());
   const without = whereaboutsOf({ ...raw, farm: null }, null);
   expect(without?.farm).toBeNull();
+  expect(without?.isSettled).toBe(false);
+});
+
+test("places the Summoning table and the rope down to it", () => {
+  // As the live game answered it on 2026-12-29, from the farm's platform.
+  const above = whereaboutsOf(read(farmTown()), { name: "none" });
+  expect(above?.summoningTable).toEqual({
+    at: { x: 49, y: 627 },
+    rope: { at: { x: 139, y: 499 }, takesClick: true },
+  });
+  const { y } = above!.summoningTable!.rope.at;
+  // The game's own rule (N.js): 32 under the platform, 42 over the floor, and
+  // above 470 of the window.
+  expect(y - 32).toBeLessThan(470);
+  expect(y - 32 + 189).toBeGreaterThan(652);
+  expect(y - 32 + 189).toBeLessThan(820);
+
+  const higher = whereaboutsOf(read({ ...farmTown(), cameraY: 142 }), {
+    name: "none",
+  });
+  expect(higher?.summoningTable?.rope.takesClick).toBe(false);
+});
+
+test("the table is only of its town, and the town waits for it", () => {
+  expect(whereaboutsOf(read(townGame()), null)?.summoningTable).toBeNull();
+  const without = whereaboutsOf({ ...read(farmTown()), table: null }, null);
+  expect(without?.summoningTable).toBeNull();
   expect(without?.isSettled).toBe(false);
 });
 

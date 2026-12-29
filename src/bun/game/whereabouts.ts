@@ -16,6 +16,11 @@ export const STATION_BUTTON = 1;
  *  that the character walks to for it, both by the game's own numbers. */
 const FARM_REGION = 11;
 const FARM_NODE = 15;
+/** The box that opens Summoning at one press, from wherever the character is. */
+const TABLE_REGION = 23;
+/** The rope from the farm's platform down to the floor with the table, by the
+ *  game's own places, and how far from its ends it takes no click. */
+const ROPE = { x: 609, top: 620 + 32, bottom: 862 - 42 } as const;
 /** The character walks to a place by itself. */
 const HEADING = 5;
 /** Smaller than this it is still growing, or shut. */
@@ -35,7 +40,10 @@ const SPARE = 10;
  *  A click on the ledge may be some way above the point. */
 const WALKS_TO = 465;
 
-/** The town of World 6: the only map with the farm. */
+/** The game takes a click for a walk or a rope above this. */
+const CLICKS_TO = 470;
+
+/** The town of World 6: the only map with the farm and the Summoning table. */
 const WORLD_6_TOWN = 250;
 /** The town of World 7: the only map with the station's buttons. */
 const WORLD_7_TOWN = 300;
@@ -58,6 +66,8 @@ export type RawWhereabouts = {
   button: { place: string; alpha: number; scale: number } | null;
   /** Where the farm takes a click, in the town's own pixels. */
   farm: { x: number; y: number; width: number; height: number } | null;
+  /** The same for the Summoning table. */
+  table: { x: number; y: number; width: number; height: number } | null;
   /** What the character does, and the place it was last sent to. */
   walk: { kind: number; node: number } | null;
   /** Where the character stands: its middle, and the place of the map. */
@@ -104,16 +114,17 @@ export const READ_WHEREABOUTS = `function () {
   const place = ask(() => String(all.CustomLists.h.Research[38][${STATION_BUTTON}]), "string");
   const alpha = number(() => button.__alpha);
   const scale = number(() => button.__scaleX);
-  const farm = number(() => all.CurrentMap) === ${WORLD_6_TOWN}
-    ? (list(() => engine.regions.mVals) || []).find(
-        (region) => region && region.ID === ${FARM_REGION}
-      )
-    : null;
-  const farmBox = farm && {
-    x: number(() => farm.realX),
-    y: number(() => farm.realY),
-    width: number(() => farm.regionWidth),
-    height: number(() => farm.regionHeight),
+  const boxOf = (id) => {
+    const region = number(() => all.CurrentMap) === ${WORLD_6_TOWN}
+      ? (list(() => engine.regions.mVals) || []).find((one) => one && one.ID === id)
+      : null;
+    const box = region && {
+      x: number(() => region.realX),
+      y: number(() => region.realY),
+      width: number(() => region.regionWidth),
+      height: number(() => region.regionHeight),
+    };
+    return box && !Object.values(box).includes(null) ? box : null;
   };
   const walkOf = (part) => number(() => all.PlayerMoveMaps[part].h[all.UserInfo[0]]);
   const walk = { kind: walkOf(0), node: walkOf(2) };
@@ -163,7 +174,8 @@ export const READ_WHEREABOUTS = `function () {
     freeMaps: freeMaps && freeMaps.filter((map) => typeof map === "number"),
     hasRelic: inventory && inventory.includes("Quest105"),
     button: place === null || alpha === null || scale === null ? null : { place, alpha, scale },
-    farm: farmBox && Object.values(farmBox).includes(null) ? null : farmBox || null,
+    farm: boxOf(${FARM_REGION}),
+    table: boxOf(${TABLE_REGION}),
     walk: walk.kind === null || walk.node === null ? null : walk,
     player: player.x === null || player.node === null ? null : player,
     quickRef: isQuickRefDrawn && quickRef ? quickRef.slice() : null,
@@ -192,6 +204,28 @@ const buttonAt = (place: string, camera: Point): Point | null => {
           TOWN_BUTTONS.y + y + TOWN_BUTTON.height / 2 - camera.y + TITLE_BAR
         ),
       };
+};
+
+/** The middle of a box of the map. */
+const middleOn = (
+  box: { x: number; y: number; width: number; height: number },
+  camera: Point
+): Point => ({
+  x: Math.round(box.x + box.width / 2 - camera.x),
+  y: Math.round(box.y + box.height / 2 - camera.y + TITLE_BAR),
+});
+
+/** Where to click the rope: the middle of what is in the window of it. */
+const ropeOn = (camera: Point): { at: Point; takesClick: boolean } => {
+  const top = Math.max(ROPE.top + 1, camera.y + 1);
+  const bottom = Math.min(ROPE.bottom - 1, camera.y + CLICKS_TO - 1);
+  return {
+    at: {
+      x: Math.round(ROPE.x - camera.x),
+      y: Math.round((top + bottom) / 2 - camera.y + TITLE_BAR),
+    },
+    takesClick: bottom - top >= 2,
+  };
 };
 
 const onFrame = (at: Point | null): Point | null =>
@@ -223,12 +257,11 @@ export const whereaboutsOf = (
       : null;
   const farm =
     map === WORLD_6_TOWN && raw.farm !== null
-      ? {
-          x: Math.round(raw.farm.x + raw.farm.width / 2 - camera.x),
-          y: Math.round(
-            raw.farm.y + raw.farm.height / 2 - camera.y + TITLE_BAR
-          ),
-        }
+      ? middleOn(raw.farm, camera)
+      : null;
+  const summoningTable =
+    map === WORLD_6_TOWN && raw.table !== null
+      ? { at: middleOn(raw.table, camera), rope: ropeOn(camera) }
       : null;
   const { player } = raw;
   const trader =
@@ -261,7 +294,7 @@ export const whereaboutsOf = (
       !raw.isChanging &&
       raw.blockMovement === 0 &&
       (map !== WORLD_7_TOWN || at !== null) &&
-      (map !== WORLD_6_TOWN || farm !== null) &&
+      (map !== WORLD_6_TOWN || (farm !== null && summoningTable !== null)) &&
       (map !== BROODNEST || trader !== null),
     teleport: {
       left: teleports,
@@ -286,6 +319,7 @@ export const whereaboutsOf = (
             isHeading:
               raw.walk?.kind === HEADING && raw.walk.node === FARM_NODE,
           },
+    summoningTable,
     trader,
     quickRef:
       raw.quickRef?.flatMap((takes, i) => (takes === 1 ? [i] : [])) ?? null,

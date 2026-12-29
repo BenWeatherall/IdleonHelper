@@ -20,6 +20,7 @@ import {
   type TextRead,
   type LiveBags,
   type LiveBoss,
+  type LiveSummoning,
   type LiveFarming,
   type LiveCompass,
   type LiveEmperor,
@@ -94,6 +95,7 @@ const keyOf = (look: RecordedLook): LookKey => {
     case "boss":
     case "farming":
     case "bags":
+    case "summoning":
     case "emperor":
       return { op: look.op };
     case "upgrades":
@@ -228,6 +230,20 @@ export const createReplayGame = (
     return recorded
       ? answer<Extract<RecordedLook, { op: "bags" }>>({ op: "bags" }, false)
           .bags
+      : null;
+  };
+
+  /** Summoning: "cannot tell" when the step recorded none. */
+  const summoning = async (): Promise<LiveSummoning | null> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "summoning"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "summoning" }>>(
+          { op: "summoning" },
+          false
+        ).summoning
       : null;
   };
 
@@ -368,6 +384,7 @@ export const createReplayGame = (
     boss: () => boss(),
     farming: () => farming(),
     bags: () => bags(),
+    summoning: () => summoning(),
     emperor: () => emperor(),
     upgrades: (skill) => upgrades(skill),
   };

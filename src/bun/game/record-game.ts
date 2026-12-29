@@ -344,6 +344,12 @@ export const recordGame = (
       save();
       return bags;
     },
+    summoning: async () => {
+      const summoning = await inner.summoning();
+      steps[steps.length - 1]!.looks.push({ op: "summoning", summoning });
+      save();
+      return summoning;
+    },
     boss: async () => {
       const boss = await inner.boss();
       steps[steps.length - 1]!.looks.push({ op: "boss", boss });

@@ -20,6 +20,7 @@ import { farmingOf, type RawFarming, READ_FARMING } from "./farming";
 import type {
   LiveBags,
   LiveBoss,
+  LiveSummoning,
   LiveCompass,
   LiveEmperor,
   LiveFarming,
@@ -29,6 +30,7 @@ import type {
   OpenScreen,
   UpgradeSkill,
 } from "./game";
+import { type RawSummoning, READ_SUMMONING, summoningOf } from "./summoning";
 import { type RawTraps, READ_TRAPS, trapsOf } from "./traps";
 import { type RawUpgrades, readUpgrades, upgradesOf } from "./upgrades";
 import {
@@ -169,6 +171,8 @@ export type ScreenReader = {
   readEmperor: () => Promise<LiveEmperor | null>;
   /** The Farming plots; else as `read`. */
   readFarming: () => Promise<LiveFarming | null>;
+  /** Summoning; else as `read`. */
+  readSummoning: () => Promise<LiveSummoning | null>;
   /** The bag and Storage; else as `read`. */
   readBags: () => Promise<LiveBags | null>;
   /** The boss fight; else as `read`. */
@@ -269,6 +273,10 @@ export const createScreenReader = ({
     readFarming: () =>
       ask(async (current) =>
         farmingOf(await current.read<RawFarming>(READ_FARMING))
+      ),
+    readSummoning: () =>
+      ask(async (current) =>
+        summoningOf(await current.read<RawSummoning>(READ_SUMMONING))
       ),
     readBags: () =>
       ask(async (current) => bagsOf(await current.read<RawBags>(READ_BAGS))),

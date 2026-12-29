@@ -1,6 +1,7 @@
 // A small world to travel in: the maps, the world map, the World 7 town with
 // its camera and the Sushi Station's button that opens to the mouse, and the
-// World 6 town with the farm that the character walks to. It takes the input
+// World 6 town with the farm that the character walks to, the Summoning table
+// and the rope down to it. It takes the input
 // as the game does, and can lose some of it.
 
 import {
@@ -17,6 +18,7 @@ import type {
 import { BAR, createFakeGame } from "../../_shared/testing/fake-game";
 import { Key } from "../../keys";
 import { FARM } from "../to-farming";
+import { TABLE } from "../to-summoning";
 import { STATION_LABEL } from "../world-7-town";
 import { MAP_BUTTON, TELEPORT_BUTTON } from "../world-map";
 
@@ -31,7 +33,12 @@ const BROODNEST = 258;
 const LEDGE: Point = { x: 150, y: 480 };
 const COMES_IN = 550;
 const FARM_AT: Point = { x: 537, y: 565 };
+/** The Summoning table and the rope to its floor, in the same town. */
+const TABLE_AT: Point = { x: 519, y: 784 };
+const ROPE_X = 609;
 const CAMERA_Y = 484;
+/** The camera while the character is on the farm's platform. */
+const UP_CAMERA_Y = 189;
 /** The game shows 960 of the town's 2912 pixels. */
 const MOST_CAMERA_X = 1952;
 const PX_PER_MS = 0.35;
@@ -55,6 +62,10 @@ export type TownSimOptions = {
   labelOff?: Point | null;
   /** How long the character walks to the farm. */
   walksMs?: number;
+  /** The character starts on the farm's platform, above the floor. */
+  isUp?: boolean;
+  /** Where the table's image is seen from its middle; null when it is not. */
+  tableOff?: Point | null;
   /** Where the farm's image is seen from its middle; null when it is hidden. */
   farmOff?: Point | null;
   /** The clock; by default one that only waits move on. */
@@ -104,16 +115,30 @@ export const createTownSim = (options: TownSimOptions) => {
     x: BUTTON.x - state.cameraX,
     y: BUTTON.y - CAMERA_Y + TITLE_BAR,
   });
+  let isUp = options.isUp ?? false;
+  /** When the character is down the rope; null while it is not on it. */
+  let downAt: number | null = null;
+  const cameraY = () => (isUp ? UP_CAMERA_Y : CAMERA_Y);
   const farm = (): Point => ({
     x: FARM_AT.x - state.cameraX,
-    y: FARM_AT.y - CAMERA_Y + TITLE_BAR,
+    y: FARM_AT.y - cameraY() + TITLE_BAR,
   });
+  const table = (): Point => ({
+    x: TABLE_AT.x - state.cameraX,
+    y: TABLE_AT.y - cameraY() + TITLE_BAR,
+  });
+  /** What can be clicked of the rope, from the farm's platform. */
+  const rope = (): Point => ({ x: ROPE_X - state.cameraX, y: 499 });
   /** When the character gets to the farm; null while it is not on its way. */
   let arrivesAtFarm: number | null = null;
   const walkOn = () => {
     if (arrivesAtFarm !== null && clock() >= arrivesAtFarm) {
       arrivesAtFarm = null;
       state.screen = { name: "farming" };
+    }
+    if (downAt !== null && clock() >= downAt) {
+      downAt = null;
+      isUp = false;
     }
   };
   let auto = options.auto ?? "on";
@@ -150,6 +175,7 @@ export const createTownSim = (options: TownSimOptions) => {
     state.screen = { name: "none" };
     state.mouse = null;
     walkedAt = null;
+    isUp = false;
     state.loadedAt = clock() + (options.loadsMs ?? 1000);
     state.cameraX = options.arrivesAt ?? 768;
   };
@@ -201,6 +227,17 @@ export const createTownSim = (options: TownSimOptions) => {
     ) {
       arrivesAtFarm = clock() + (options.walksMs ?? 1500);
     }
+    if (state.screen?.name === "none" && state.map === FARM_TOWN) {
+      if (isOver(at, table())) {
+        state.screen = { name: "summoning" };
+      } else if (
+        isUp &&
+        Math.abs(at.x - rope().x) < 25 &&
+        Math.abs(at.y - rope().y) < 3
+      ) {
+        downAt ??= clock() + (options.walksMs ?? 1500);
+      }
+    }
     if (state.screen?.name === "none" && isOver(at, BAR.auto!)) {
       auto = auto === "on" ? "off" : "on";
     } else if (
@@ -220,6 +257,13 @@ export const createTownSim = (options: TownSimOptions) => {
     state.map === FARM_TOWN &&
     state.screen?.name === "none" &&
     farm().x >= 0;
+  const tableOff =
+    options.tableOff === undefined ? { x: 0, y: 0 } : options.tableOff;
+  const isTableSeen = () =>
+    tableOff !== null &&
+    state.map === FARM_TOWN &&
+    state.screen?.name === "none" &&
+    !isUp;
   const labelOff =
     options.labelOff === undefined ? { x: 0, y: 0 } : options.labelOff;
   const fake = createFakeGame((target) =>
@@ -229,10 +273,12 @@ export const createTownSim = (options: TownSimOptions) => {
         ? [{ x: button().x + labelOff.x, y: button().y + labelOff.y }]
         : target.image === FARM.image && isFarmSeen()
           ? [{ x: farm().x + farmOff!.x, y: farm().y + farmOff!.y }]
-          : target.image === `ui/auto/auto_${auto}` &&
-              state.screen?.name === "none"
-            ? [BAR.auto!]
-            : []
+          : target.image === TABLE.image && isTableSeen()
+            ? [{ x: table().x + tableOff!.x, y: table().y + tableOff!.y }]
+            : target.image === `ui/auto/auto_${auto}` &&
+                state.screen?.name === "none"
+              ? [BAR.auto!]
+              : []
   );
   const wait = async (ms: number) => {
     waited += ms;
@@ -318,6 +364,13 @@ export const createTownSim = (options: TownSimOptions) => {
             farm:
               state.map === FARM_TOWN
                 ? { at: farm(), isHeading: arrivesAtFarm !== null }
+                : null,
+            summoningTable:
+              state.map === FARM_TOWN
+                ? {
+                    at: table(),
+                    rope: { at: rope(), takesClick: isUp },
+                  }
                 : null,
             trader:
               state.map === BROODNEST

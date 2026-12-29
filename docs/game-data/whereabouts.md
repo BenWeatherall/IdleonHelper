@@ -1,6 +1,6 @@
 # Live whereabouts
 
-Where the character in play is, what a teleport would take, and where the Sushi Station's button, the farm and Legumulyte's ledge are, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `to-sushi-station.ts`, `to-farming.ts`, `to-trader.ts` and `to-construction.ts` in `src/bun/scripts/game-nav`.
+Where the character in play is, what a teleport would take, and where the Sushi Station's button, the farm, the Summoning table and Legumulyte's ledge are, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `to-sushi-station.ts`, `to-farming.ts`, `to-summoning.ts`, `to-trader.ts` and `to-construction.ts` in `src/bun/scripts/game-nav`.
 
 ## Sources
 
@@ -27,6 +27,7 @@ Where the character in play is, what a teleport would take, and where the Sushi 
 | `document.hasFocus()` (not a save key)                       | boolean     | False: the game drops every key, see [game-input.md](../game-input.md)                                                          | Live: Escape did nothing, and worked after a click                      | verified   | 2026-12-28 |
 
 | `Engine.regions`, ID 11, on map 250 (not a save key) | box | What takes the click for Farming in the World 6 town: `realX`, `realY`, `regionWidth`, `regionHeight` | N.js. 485, 527, 104x76 live | game code | 2026-12-29 |
+| `Engine.regions`, ID 23, on map 250 (not a save key) | box | What takes the click for Summoning in the World 6 town, as above | N.js. 475, 734, 88x100 live | game code | 2026-12-29 |
 | `PlayerMoveMaps[0]`, `[2]` (not a save key) | int, per character name | What the character does and the place it was last sent to. 5 and 15: it walks to the farm | N.js. 1 and 15 live, standing there with Farming open | game code | 2026-12-29 |
 | `OtherPlayers[name].realX` (not a save key) | px | The middle of the character on the map | N.js | game code | 2026-12-29 |
 | `ActorEvents_20._PlayerNode` (not a save key) | int | The place of the map it stands on. In the script of `OtherPlayers[name]` | N.js. 2 live on map 256 | game code | 2026-12-29 |
@@ -49,6 +50,12 @@ From N.js, looked at every 30 ms on map 300:
 ## The farm
 
 From N.js, on map 250. A click in the farm's box counts while no screen is open, the character may move, and the mouse is above y 474 of the game. With the character at place 15 it opens Farming at once. Else the character is sent there, and Farming opens when it arrives. How long the longest walk takes is `unknown`; whether AUTO disturbs the walk is `unknown` too. Live on 2026-12-29 with AUTO off, Farming opened 1.3 s after the click, from a short way off.
+
+## The Summoning table
+
+From N.js, on map 250. A press in the table's box opens Summoning at once, wherever the character is, while the character may move and the mouse is above y 474 of the game. The table is on the floor of the town, so it is below the window while the character is on the farm's platform.
+
+The rope down is at x 609 between the platform at y 620 and the floor at y 862 (`NodeNeighborConnectorX`, `NodeY`, read live). A click within 25 px of it, from 32 under the platform to 42 over the floor and above y 470 of the window, sends the character to the other end. With the character at the farm the camera was at y 189, so only about 6 px of the rope took a click. Neither click was tried live yet.
 
 ## Legumulyte's ledge
 
