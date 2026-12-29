@@ -99,6 +99,15 @@ From N.js (`OverkillStuffs`, `MultiKillTOTAL`, `AFKgainrates`, `DamageDealed`), 
 - `_GeneralINFO[91]` to `[94]` are filled for a target that is not fought as well, and mean nothing then. Seen live on 2026-12-29: a character that mines Godshard had 52879 there, while the AFK info showed no multikill.
 - A multikill needs twice the monster's HP as damage and an accuracy over 1.5 times its defence (N.js, `OverkillStuffs` 3).
 - Damage from 1e18 on is shown divided by 1e18 in a font of its own. From 1e21 on numbers are written as `2.06e24`.
+- World 7, read live on 2026-12-29 on map 301 against Equinox Broadbass. Tier 15 from 2.136e24 to 1.068e25, so five times:
+
+  | Preset  | Damage    | Multikill | AFK gains |
+  | ------- | --------- | --------- | --------- |
+  | 3 and 5 | 3.4621e24 | 1806%     | 1325%     |
+  | 1       | 3.4695e24 | 1847%     | 1385%     |
+  | 2       | 3.4903e24 | 1806%     | 1357%     |
+  | 4       | 7.5377e24 | 1806%     | 1325%     |
+
 - Total Damage Multi is a factor of its own. Total Damage is added to others, with a part of 12.2 there; the AFK gains' part is 11.8.
 - Multikill multiplies only the monster's first drop that is no coin, no card and needs no quest, and drop rate multiplies all of them.
 
