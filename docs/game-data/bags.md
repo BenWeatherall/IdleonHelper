@@ -5,7 +5,7 @@ The bag of the character in play and the Storage chest, by the game's own state 
 ## Sources
 
 - **N.js**: the installed game's code, read 2026-12-29.
-- **Live**: read on 2026-12-29 with the bag and Storage closed. No item was moved.
+- **Live**: read on 2026-12-29 with the bag and Storage closed. No item was moved. Later that day all coins of the character were deposited: `Money` went to 0 and `MoneyBANK` rose by as much.
 
 ## Fields
 

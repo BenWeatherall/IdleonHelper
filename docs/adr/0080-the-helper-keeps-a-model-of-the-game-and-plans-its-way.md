@@ -191,4 +191,4 @@ Live on 2026-12-29, with every click on UPGRADE held back: from the map to the B
 - Items with no room in Storage stay in the bag, and the log says how many. When none fits, the Script stops.
 - Candy finds the candies on every page of the bag; the images saw the page in front only. After each the count must have fallen. When the game takes none in six tries, the Script stops, where the images' way held on without end.
 
-The bag, Storage and coins were read live on 2026-12-29. Neither Script was run live yet; both are tested on simulators.
+The bag, Storage and coins were read live on 2026-12-29. Store Items then ran live, from the map: 3.7 s in all, all coins of the character went into Storage, and Storage was closed again. Its bag held only locked slots, so Deposit All was not clicked. That and Candy are tested on simulators only.
