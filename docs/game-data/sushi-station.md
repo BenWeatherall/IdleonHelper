@@ -295,8 +295,8 @@ What the game has in memory now, read over the debug port and only read (ADR 008
 | `Sushi`                                             | The same lists as the Save's key, as numbers and not as text, and kept while the station is closed                            | Yes, on map 301 with the station closed, 2026-12-30 |
 | `Lv0[20]`                                           | Research level of the character in play                                                                                       | Yes                                                 |
 | `OptionsListAccount[522]`                           | Tier Vision: 1 on, 0 off                                                                                                      | 1, 2026-12-30                                       |
-| `MenuType2` 102 and `script._UIinventory17On[64]` 1 | The station is open and drawn                                                                                                 | Only as closed                                      |
-| `G[142]`                                            | The tab: 0 SUSHI, 1 UPGRADE, 2 BONUS                                                                                          | Only as closed                                      |
+| `MenuType2` 102 and `script._UIinventory17On[64]` 1 | The station is open and drawn                                                                                                 | Yes, 2026-12-30                                     |
+| `G[142]`                                            | The tab: 0 SUSHI, 1 UPGRADE, 2 BONUS                                                                                          | 0 only, 2026-12-30                                  |
 | `G[145]`                                            | The first row the shop shows, `floor(G[147] * (G[144] - 36) / 343)`; `G[144]` is the handle's y and `G[147]` the last top row | `G[147]` 40; the others only as closed              |
 | `G[150]`                                            | MOVE mode: 1 on, 0 off                                                                                                        | Only as closed                                      |
 | `G[151]`                                            | The Slot whose sushi or Plate the mouse holds, -1 for none                                                                    | Only as closed                                      |
@@ -304,6 +304,7 @@ What the game has in memory now, read over the debug port and only read (ADR 008
 | `G[210]`, `G[211]`                                  | The running Combo score, and what is left of its window                                                                       | Only as 0                                           |
 | `G[244]`                                            | 1 while a click on UPGRADE places a doubler. Minehead uses the same place                                                     | Only as 0                                           |
 
+- While the station is closed, `Sushi[4][0]` grows past the cap. The first draw of the open station cuts it to the cap, and without Overtuned Fuel the rest is gone. Live, 2026-12-30: 1.977e12 became 15156725082.12, exactly the cap `fuelCapacity` gives, with no Cook.
 - A press takes a sushi, or in MOVE mode a Plate; letting go over another Slot changes `Sushi[0]` or `Sushi[1]` at once. The pictures follow.
 - The button for doubler mode is at x 81-157, y 5-39 of the game's own 960x540 on the UPGRADE tab, and answers only with a doubler owned.
 - A new Fireplace lights the middle column first, then goes out from it, left before right: 8, 7, 9, 6, 10 and so on (1-based).
@@ -314,4 +315,5 @@ What the game has in memory now, read over the debug port and only read (ADR 008
 1. `Sushi[2][46..49]`, `Sushi[4][9..19]` and the Tier arrays past index 63.
 2. The Fuel-per-Cook formula against the screen. (The cost line matches it to three digits: "Cost: 2.51B" for Tier 33 and "4.59B" for Tier 34.)
 3. The fuel line's units below 1B and its rounding.
-4. Everything about Doublers on the live game: no account seen owns one.
+4. The game's fuel cap has a factor `1 + 9 * EventShopOwned(66)` ("Full Kitchen Simmer", 10x max fuel) that `fuelCapacity` in the parser lacks: for an account that owns it, the app's cap is 10 times too low. The account of the live runs does not own it.
+5. Everything about Doublers on the live game: no account seen owns one.

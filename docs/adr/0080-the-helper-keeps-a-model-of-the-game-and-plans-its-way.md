@@ -239,4 +239,4 @@ Not live yet: a find, a lost click or drag on the Research screen, the trip with
 - The cleanup after a Run that was stopped turns MOVE off by the image, as before.
 - Without the debug port all goes by the images and the Save, as before.
 
-Not live yet.
+Live on 2026-12-30: Merge mode from map 301, the way in included, 64 Merges in 15 s on the open station with no re-plan and no word of a Board on screen other than the game's. Its first run ended with 8 sushi, no two alike. Not live yet: a lost input, Cooks, Slot moves, Fires, Shakers, the shop and the Knowledge tab.
