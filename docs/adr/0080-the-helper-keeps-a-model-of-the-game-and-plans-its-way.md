@@ -202,4 +202,4 @@ The bag, Storage and coins were read live on 2026-12-29. Store Items then ran li
 - A second click on an equipped card takes it out, and one on a set that is on turns it off. So each is read right before its click.
 - The numbers that Measure Drop Rate works with, and the screens it reads them from, still go by the picture.
 
-The state was read live on 2026-12-29 with the screen closed. No Script was run live this way yet; they are tested on a simulator with the game's own click rules.
+Live on 2026-12-29, with the Scripts' own functions in a guarded harness, from the map: preset 4 and its set, then preset 5 and its set, took 4 s with the way in. Another card in the last slot of preset 5, and the first one back from the end of the list, took 3 s. No input was lost, each image was where the game had it, and all ended as it began. Not live yet: Measure Drop Rate, the filters panel in the way, a lost input, and the Scripts started from the app.
