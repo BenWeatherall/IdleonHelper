@@ -38,6 +38,14 @@ In the game's own 960x540; a Frame has them 32 lower. By N.js.
 - UPGRADE: x 254 to 334 and y 160 to 205 from the corner of the panel, when the mouse is let go. It takes a level when all costs are there, or more with the bonus for double levels. Held for 30 ticks, it goes on by itself.
 - **x 600 to 686 and y 12 to 55, with a bubble's panel open, pays with atom particles.** The helper never clicks there.
 
+## What a level costs
+
+By N.js; not checked against the panel.
+
+- A liquid: `AlchemyDescription[c][i][11 + k]` + floor(level / 20).
+- Any other item but `Bits`: a cost that grows with the level, cut by several bonuses, and never over 1,000,000,000.
+- A click gives ceil(`DNSM.AlchBubbles.DoubleBubbleUpg` / 100) levels, 1 at least, and one more by the chance that is left over. Live the bonus was 118: 2 levels, and 3 at times.
+
 ## Unknowns
 
 - What Escape does here: the way by the data does not use it.
