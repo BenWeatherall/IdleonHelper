@@ -31,6 +31,8 @@ const read = (change: object = {}, box = [1, 3, 5]) => {
           ChestSlotsOwned: 547,
           ChestOrder: ["Quest80", "Blank"],
           ChestQuantity: [40, 0],
+          Money: 1234,
+          MoneyBANK: 98765,
           OptionsListAccount: Object.assign([], {
             1: 1,
             2: 1,
@@ -86,12 +88,18 @@ test("the slots, the pages, the switches and the box", () => {
         { item: "Blank", count: 0, isLocked: false },
       ],
     },
+    coins: { carried: 1234, stored: 98765, box: null },
     split: { slot: 53, amount: 1 },
   });
 });
 
 test("the box counts only for a stack, and in Storage", () => {
-  expect(read({}, [5000, 1, -1])?.split).toBeNull();
+  expect(read({}, [5000, 1, -1])).toMatchObject({
+    coins: { box: "deposit" },
+    split: null,
+  });
+  expect(read({}, [5000, 2, -1])?.coins.box).toBe("withdraw");
+  expect(read({ MenuType2: 0 }, [5000, 1, -1])?.coins.box).toBeNull();
   const bag = read({ MenuType2: 0 });
   expect(bag).toMatchObject({
     isBagOpen: true,

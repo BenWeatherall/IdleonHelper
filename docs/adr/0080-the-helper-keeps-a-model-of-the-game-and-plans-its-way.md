@@ -183,3 +183,12 @@ Live on 2026-12-29 the way went in two parts. The teleport from the World 6 town
 - Without the debug port the images are the way, as before.
 
 Live on 2026-12-29, with every click on UPGRADE held back: from the map to the Brewing tab in 2 s with 2 inputs, then all 11 bubbles in 50 s with 45, none sent twice, and no level changed. The image of Warriors Rule was not seen, so it was not clicked; with a new image it was. Then three clicks on UPGRADE were let through: Grind Time rose by 4, no other level changed, and one click was lost, being too soon after the one before. The clicks are slower now; that was not run live yet.
+
+## Inside a screen: Storage and candy
+
+- Store Items and Candy go by the slots of the bag and the coins as the game has them (`docs/game-data/bags.md`). The images are the way without the debug port.
+- Store Items clicks Deposit All and the coins' buttons once their images are seen where the game takes the click, and the items and coins then say whether it worked. Before, a lost click went unseen. A box that was left open is closed first. A click on the box is sent only while the box is open, as an item of Storage lies below it.
+- Items with no room in Storage stay in the bag, and the log says how many. When none fits, the Script stops.
+- Candy finds the candies on every page of the bag; the images saw the page in front only. After each the count must have fallen. When the game takes none in six tries, the Script stops, where the images' way held on without end.
+
+The bag, Storage and coins were read live on 2026-12-29. Neither Script was run live yet; both are tested on simulators.

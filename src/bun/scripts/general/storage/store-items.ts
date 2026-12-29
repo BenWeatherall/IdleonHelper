@@ -1,6 +1,7 @@
-import { logger } from "../../../utils/index";
+import { delay, logger } from "../../../utils/index";
 import { always, defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
+import { storeByData } from "./store-by-data";
 
 const DEPOSIT_ALL = "ui/codex/quik-ref/storage/deposit_all";
 
@@ -13,6 +14,19 @@ export default defineScript({
     logger.log("Store items script: navigating to Storage...");
     if (!(await navigation.quickRef.toStorage(game))) {
       throw new Error("Storage did not open");
+    }
+    if ((await game.bags()) !== null) {
+      await storeByData({
+        game,
+        log: (level, msg) => logger[level](`store items: ${msg}`),
+        wait: (ms) => delay(ms, token),
+        now: Date.now,
+      });
+      // Closes Storage.
+      if ((await game.clickWhenSeen({ image: "ui/items" })) === null) {
+        logger.log("Failed to click ui/items button");
+      }
+      return;
     }
     const failed: string[] = [];
 

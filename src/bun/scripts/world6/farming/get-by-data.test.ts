@@ -59,6 +59,7 @@ const run = async (
       slots: chest,
       ...storage,
     },
+    coins: { carried: 0, stored: 0, box: null },
     split: null,
   };
   const inputs: string[] = [];

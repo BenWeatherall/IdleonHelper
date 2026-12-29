@@ -528,6 +528,12 @@ export type LiveBags = {
     hasSwitches: boolean;
     slots: ItemSlot[];
   };
+  /** What this character carries and what is stored; the box asks how many. */
+  coins: {
+    carried: number;
+    stored: number;
+    box: "deposit" | "withdraw" | null;
+  };
   /** The box that asks how many to take, and the slot it is for. */
   split: { slot: number; amount: number } | null;
 };

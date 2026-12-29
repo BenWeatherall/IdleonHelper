@@ -2,7 +2,7 @@
 // port, and only read: see debug-port.ts. What each field is, and where the
 // numbers come from: docs/game-data/bags.md.
 
-import type { ItemSlot, LiveBags, Point } from "./game";
+import type { Box, ItemSlot, LiveBags, Point } from "./game";
 
 /** The title bar of the Game window, above the game's own 960x540. */
 const TITLE_BAR = 32;
@@ -10,7 +10,9 @@ const BAG = 1;
 const STORAGE = 6;
 export const BAG_PAGE = 16;
 export const STORAGE_PAGE = 24;
-/** The box that asks how many to take is open for a stack of Storage. */
+/** What the box that asks how many is open for. */
+const DEPOSITS = 1;
+const WITHDRAWS = 2;
 const SPLITS = 3;
 
 /** Where the game takes a click on a slot. */
@@ -23,6 +25,22 @@ export const SPLIT_OK: Point = { x: 549, y: 216 + TITLE_BAR };
 export const SWITCHES: Point = { x: 187, y: 451 + TITLE_BAR };
 /** Whether a click on a stack asks how many to take; on that panel. */
 export const SPLIT_SWITCH: Point = { x: 80, y: 257 + TITLE_BAR };
+
+/** Where the game takes a click on each button of Storage (N.js). */
+const buttonAt = (
+  left: number,
+  right: number,
+  top: number,
+  bottom: number
+): Box => ({ left, right, top: top + TITLE_BAR, bottom: bottom + TITLE_BAR });
+/** Puts the whole bag into Storage; on the panel with the switches. */
+export const DEPOSIT_ALL = buttonAt(30, 130, 158, 220);
+/** Opens the box that asks how many coins to deposit. */
+export const DEPOSIT_COINS = buttonAt(762, 957, 431, 466);
+/** On that box: moves all coins at once. */
+export const ALL_COINS = buttonAt(451, 508, 193, 239);
+/** On that box, also for a stack: closes it. */
+export const CLOSE_BOX = buttonAt(375, 450, 193, 239);
 
 /** The game's own fields; null for one that is not there. */
 export type RawBags = {
@@ -42,6 +60,8 @@ export type RawBags = {
   takesOnTap: number | null;
   asksHowMany: number | null;
   hasSwitches: number | null;
+  carriedCoins: number | null;
+  storedCoins: number | null;
   /** The amount in the box, what the box is for, and the slot on the page. */
   box: (number | null)[];
 };
@@ -82,6 +102,8 @@ export const READ_BAGS = `function () {
     takesOnTap: number(() => all.OptionsListAccount[1]),
     asksHowMany: number(() => all.OptionsListAccount[18]),
     hasSwitches: number(() => all.OptionsListAccount[2]),
+    carriedCoins: number(() => all.Money),
+    storedCoins: number(() => all.MoneyBANK),
     box: [23, 28, 76].map((i) => number(() => script._GeneralINFO[i])),
   };
 }`;
@@ -101,6 +123,7 @@ const slotsOf = (
 export const bagsOf = (raw: RawBags): LiveBags | null => {
   const { menuType, menuType2, bagPage, bagSize, items, counts } = raw;
   const { storagePage, storageSize, storedItems, storedCounts } = raw;
+  const { carriedCoins, storedCoins } = raw;
   if (
     menuType === null ||
     menuType2 === null ||
@@ -113,7 +136,9 @@ export const bagsOf = (raw: RawBags): LiveBags | null => {
     storagePage === null ||
     storageSize === null ||
     storedItems === null ||
-    storedCounts === null
+    storedCounts === null ||
+    carriedCoins === null ||
+    storedCoins === null
   ) {
     return null;
   }
@@ -135,6 +160,17 @@ export const bagsOf = (raw: RawBags): LiveBags | null => {
       asksHowMany: raw.takesOnTap === 1 && raw.asksHowMany === 1,
       hasSwitches: raw.hasSwitches === 1,
       slots: slotsOf(storedItems, storedCounts),
+    },
+    coins: {
+      carried: carriedCoins,
+      stored: storedCoins,
+      box: !isStorageOpen
+        ? null
+        : boxFor === DEPOSITS
+          ? "deposit"
+          : boxFor === WITHDRAWS
+            ? "withdraw"
+            : null,
     },
     split:
       isStorageOpen && boxFor === SPLITS && amount != null && boxSlot != null

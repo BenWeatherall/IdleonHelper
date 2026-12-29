@@ -72,6 +72,7 @@ const run = async ({
       hasSwitches: false,
       slots: [],
     },
+    coins: { carried: 0, stored: 0, box: null },
     split: null,
   });
   const fake = createFakeGame(({ image }) =>
