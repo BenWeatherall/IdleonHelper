@@ -52,7 +52,7 @@ From N.js, on map 250. A click in the farm's box counts while no screen is open,
 
 ## Legumulyte's ledge
 
-From N.js, on map 258: place 10, from x 58 to 260 at y 727. The character walks there by a click from 40 above to 30 below that line, above y 470 of the window, with no panel open and **AUTO off**. A ticket falls 23 px left of the character, and is his left of x 254. **Not tried live yet**: whether the ledge is in the window after a teleport, how long the walk takes, and whether a click there opens a talk with him are `unknown`.
+From N.js, on map 258: place 10, from x 58 to 260 at y 727. The character walks there by a click from 40 above to 30 below that line, above y 470 of the window, with no panel open and **AUTO off**. A ticket falls 23 px left of the character, and is his left of x 254. Live on 2026-12-29: after a teleport the character was 188 px from the middle of the ledge and the camera at 0, 292, so the ledge was in the window. One click at (150, 745) of the map brought it there in 2 s, by a way round, and opened no talk.
 
 ## Quick Ref
 

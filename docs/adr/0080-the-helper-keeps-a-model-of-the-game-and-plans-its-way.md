@@ -51,9 +51,9 @@ Live on 2026-12-29, at 960x572: from the World 1 town to open Farming in 10.5 s 
 ## The fourth trip
 
 - `goToTrader` plans it: close what is open, teleport to the Troll Broodnest, turn AUTO off, click Legumulyte's ledge at the bottom left.
-- It is there when the character stands still where a ticket it drops is his, by the game's own rule.
+- It is there when the character is on the ledge where a ticket it drops is his, by the game's own rule. It may still walk the last steps along it.
 
-Tested on the simulator only.
+Live on 2026-12-29, at 960x572: from another map of World 6 to the ledge in 10.5 s with 6 inputs, then back to open Farming in 7.7 s with 7. Both teleports were free, no input was sent twice, and no plot, crop or bean changed. Legumulyte's feet were not seen by their image from the ledge. AUTO was off already. Lost input, AUTO on and a teleport that uses one up are tested on the simulator only.
 
 ## The shared panels
 
@@ -140,4 +140,4 @@ Live on 2026-12-29, one plot at ">= 262144x", with a click on any other refused:
 - Trade Crops drops a ticket only when four things hold: it is alone in its slot, its image is seen there, crops are in stock, and the character stands on the ledge, asked right before the drag. The trade is there when the beans have risen. A ticket that brings none stops the Script, so at most one is lost.
 - It skips plots that are not grown, where the images clicked each in turn and gave a ticket for nothing. When no grown plot is left, the other tickets are kept. Grown Medal plots are harvested first, as a trade sets them back.
 
-Tested on simulators only: the character had no ticket on 2026-12-29.
+The bag, Storage and the way to the ledge and back were read or gone live on 2026-12-29. Taking and trading tickets is tested on simulators only: the character had no ticket.
