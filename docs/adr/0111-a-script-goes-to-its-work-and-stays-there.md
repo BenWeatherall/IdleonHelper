@@ -25,7 +25,7 @@ And on Minehead:
 A **Run** that has something to do:
 
 1. **travels only if the character is not there already.**
-2. **puts AUTO off and reads it back as off**, once, before the work, also when no TELEPORT was needed. The log says what it found: "AUTO was on: turned off" or "AUTO is off already". AUTO decides nothing, it is not read before the TELEPORT, and no **Script** here turns it on.
+2. **puts AUTO off and reads it back as off**, once, before the work, also when no TELEPORT was needed. The log says what it found: "AUTO was on: turned off" or "AUTO is off already". AUTO decides nothing, it is not read before the TELEPORT, and no **Script** here turns it on. _(Amended by #818: the one **Script** whose job is to turn AUTO on is the helper `general.debug.auto`, which only a person starts, never an **Auto**, the **Queue** by itself, the **Due list** or an alert; the W6 Boss Farmer goes on using AUTO within its own fight.)_
 3. **works**, and closes the panels, also when the work fails.
 4. **ends there.** Its last line names the map.
 
@@ -43,6 +43,8 @@ On an **Observation trip** the first arrival is where AUTO goes off, and it stay
 - **An unfinished Minehead game is played on first**: while it stands, every click is a move in it. A **Run** that only finishes a game does not touch AUTO.
 
 All of it is in `src/bun/scripts/_shared/away/go-away.ts`; what is done about AUTO is one function there, `putAutoOff`.
+
+**`keepAuto` in `src/bun/scripts/game-nav/auto.ts` is the one helper that reads AUTO, sets it and sees it set.** Work **Scripts** call it with "off" on arrival, through `goAway`; `general.debug.auto` is the way to "on" by hand; a later **Script** that needs AUTO on calls `keepAuto` too, never a click of its own. _(#818. The W6 Boss Farmer is older and calls `setAuto` beside it, which clicks and does not look again.)_
 
 ## Considered
 
