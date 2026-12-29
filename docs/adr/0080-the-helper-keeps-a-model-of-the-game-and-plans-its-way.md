@@ -215,4 +215,6 @@ Live on 2026-12-29, with the Scripts' own functions in a guarded harness, from t
 - The desk is clicked where its image is, near where the game has it, or where the game has it when the character hides the image.
 - Without the debug port all goes by the images and the Save, as before.
 
-Not live yet: only the read with the screen shut was seen to work, on map 301. No click, drag, roll or buy was made this way.
+Live on 2026-12-30, with the Scripts' own functions in a guarded harness, from map 301 and back in 44 s: the desk opened the screen at one click, 29 s after the start, 13 s of it the walk left until the desk was in view. Square 48 was selected and let go, read alike by the game and the panel. A Lens went to the clipboard and back in 0.3 s each way, one drag each. A Grid shape went 10 px away and back in 1.7 s and 1.1 s, one drag and one press each; squares changed hands and came back. The Additive part measured by the way out (331.1 percent points) predicted the rate after the way back to the digit (47,604,966). No input was lost, and levels, owners, Lenses, shapes, rolls, map and AUTO ended as they began.
+
+Not live yet: a roll, a buy, a lost input, and the modes started from the app.
