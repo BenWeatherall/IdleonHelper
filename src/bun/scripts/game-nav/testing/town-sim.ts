@@ -101,6 +101,7 @@ export const createTownSim = (options: TownSimOptions) => {
     mouse: { at: Point; since: number } | null;
   };
   let takesKeys = options.takesKeys ?? true;
+  let takesMove = false;
   const CODEX: Point = { x: 714, y: 537 };
   const input: string[] = [];
   const isLost = (kind: keyof typeof loses): boolean => loses[kind]-- > 0;
@@ -306,6 +307,7 @@ export const createTownSim = (options: TownSimOptions) => {
   const click: Game["click"] = async (point) => {
     input.push(`click ${point.x},${point.y}`);
     if (!isLoading() && !isLost("click")) {
+      takesMove = true;
       clicked(point);
     }
     waited += 50;
@@ -326,7 +328,9 @@ export const createTownSim = (options: TownSimOptions) => {
     }) as Game["clickWhenSeen"],
     hover: async (at) => {
       input.push(`hover ${at.x},${at.y}`);
-      if (!isLost("hover")) {
+      // The game takes one mouse move after a click, and no more until the next.
+      if (takesMove && !isLost("hover")) {
+        takesMove = false;
         state.mouse = { at, since: clock() };
       }
     },

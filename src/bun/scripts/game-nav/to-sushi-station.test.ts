@@ -16,6 +16,11 @@ const go = async (options: TownSimOptions, mayUse?: number) => {
   );
   return { ...sim, end };
 };
+/** The game takes a mouse move only after a click, so one is sent beside. */
+const HARMLESS_CLICK = "click 280,540";
+const OPENS = [HARMLESS_CLICK, "hover 527,93", "click 527,93"];
+const isRealClick = (one: string) =>
+  one.startsWith("click") && one !== HARMLESS_CLICK;
 const isTeleport = (one: string) => one === "click 316,464";
 
 describe("the way to the Sushi Station", () => {
@@ -28,7 +33,7 @@ describe("the way to the Sushi Station", () => {
       left: 9,
     });
     expect(input.filter(isTeleport)).toHaveLength(1);
-    expect(input.slice(-2)).toEqual(["hover 527,93", "click 527,93"]);
+    expect(input.slice(-3)).toEqual(OPENS);
     expect(log).toContain("the teleport used 1, 9 left");
   });
 
@@ -44,7 +49,7 @@ describe("the way to the Sushi Station", () => {
   test("in the town, no teleport", async () => {
     const { end, input } = await go({ map: TOWN });
     expect(end).toBe("there");
-    expect(input).toEqual(["hover 527,93", "click 527,93"]);
+    expect(input).toEqual(OPENS);
   });
 
   test.each([
@@ -93,12 +98,7 @@ describe("the way to the Sushi Station", () => {
       takesKeys: false,
     });
     expect(end).toBe("there");
-    expect(input).toEqual([
-      "click 714,537",
-      "close panels",
-      "hover 527,93",
-      "click 527,93",
-    ]);
+    expect(input).toEqual(["click 714,537", "close panels", ...OPENS]);
   });
 
   test("an open Codex is closed by its button while the game drops keys", async () => {
@@ -128,7 +128,7 @@ describe("the way to the Sushi Station", () => {
 
   test("no click for the keys where none are needed", async () => {
     const { input } = await go({ map: TOWN, takesKeys: false });
-    expect(input).toEqual(["hover 527,93", "click 527,93"]);
+    expect(input).toEqual(OPENS);
   });
 
   test("waits for a map that loads slowly", async () => {
@@ -138,7 +138,7 @@ describe("the way to the Sushi Station", () => {
   test("a button that never opens to the mouse is not clicked", async () => {
     const { end, input } = await go({ map: TOWN, loses: { hover: 99 } });
     expect(end).toBe("failed");
-    expect(input.filter((one) => one.startsWith("click"))).toEqual([]);
+    expect(input.filter(isRealClick)).toEqual([]);
   });
 
   test.each([
@@ -147,14 +147,14 @@ describe("the way to the Sushi Station", () => {
   ])("no click when the button's label %s", async (_, labelOff) => {
     const { end, input, log } = await go({ map: TOWN, labelOff });
     expect(end).toBe("failed");
-    expect(input.filter((one) => one.startsWith("click"))).toEqual([]);
+    expect(input.filter(isRealClick)).toEqual([]);
     expect(log.join()).toContain("its label is not seen there");
   });
 
   test("a locked station is not clicked, nor tried by the images", async () => {
     const { end, input, log } = await go({ map: TOWN, isUnlocked: false });
     expect(end).toBe("barred");
-    expect(input.filter((one) => one.startsWith("click"))).toEqual([]);
+    expect(input.filter(isRealClick)).toEqual([]);
     expect(log).toContain("the Sushi Station is not unlocked");
   });
 

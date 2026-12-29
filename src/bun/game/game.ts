@@ -784,7 +784,8 @@ export type Game = {
    * Put the mouse over a point; no button is pressed or released. The game
    * goes by the move before the last one (seen live, #411): send one to a
    * point a pixel beside it first, or the panel there opens only by chance.
-   * The same point twice does not count.
+   * The same point twice does not count. Without a click before it a move is
+   * mostly ignored: docs/game-input.md.
    */
   hover(point: Point): Promise<void>;
   /** Press a key by its virtual-key code. */

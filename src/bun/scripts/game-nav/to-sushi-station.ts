@@ -10,6 +10,7 @@ import type { Move } from "../_shared/route/route";
 import { closeCodex, openCodex } from "./quick-ref-moves";
 import {
   COST,
+  HARMLESS,
   isInView,
   MIDDLE_X,
   townTeleport,
@@ -97,6 +98,8 @@ export const goToSushiStation = async (
           : null,
       after: (at) => ({ ...at, screen: { name: "sushi station" } }),
       make: async ({ stationButton }) => {
+        // Without a click first the game ignores the move.
+        await game.click(HARMLESS);
         await game.hover(stationButton!.at);
         const isOpen = (at: LiveWhereabouts): boolean =>
           isOnMap(at) &&

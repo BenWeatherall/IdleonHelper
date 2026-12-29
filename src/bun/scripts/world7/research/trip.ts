@@ -22,6 +22,7 @@ import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { mapName, NEWER_SAVE_MS } from "../../_shared/away/away";
+import { HARMLESS } from "../../game-nav/town-moves";
 import { readLive } from "./live";
 import { nextReset, type OpenRoll } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
@@ -32,9 +33,6 @@ export type TripWorkDeps = VisitDeps & { memories: Memories };
 
 export type TripDeps = TripWorkDeps & { save: RunSave };
 
-/** On the HP bars, where a click does nothing. The game took a mouse move
- *  over the sparkles only after a click (#394). */
-const HARMLESS: Point = { x: 280, y: 540 };
 const CLICK_SETTLE_MS = 300;
 const POLL_MS = 150;
 /** Reading the panel takes about 0.65 s by itself (seen, #408). */

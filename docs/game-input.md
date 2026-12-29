@@ -46,7 +46,7 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 - A single click should survive a stall where the game acts on the release, because press and release are at the same point (from the game code; 849 Cook clicks in one soak had no miss). A target that acts while the button is held can miss it.
 - **Fast repeated clicks can merge into fewer** (from the game code, not measured). Do not count clicks sent; read the count.
 - **Never click a picked character of the main menu again:** the second click presses Play (game code). `freeze/pick-character.ts` clicks a place only while its character's feet are on the Frame, which the picked one's are not, and goes back to the page when no panel came.
-- For `hover`, see its comment in `src/bun/game/game.ts`.
+- **The game takes a mouse move only after a click.** Live on 2026-12-30, in the World 7 town, by the game's own mouse position: the first `hover` right after a click landed 32 of 32 times, and of two sent then the first counted. Without a click before them more than 60 in a row were ignored, and so were two sent as a scroll of 0. The first one after a closed screen landed once and was ignored once. So click `HARMLESS` (`game-nav/town-moves.ts`) first. Why is `unknown`. See also the comment at `hover` in `src/bun/game/game.ts`.
 
 ## Keys are dropped without the focus
 

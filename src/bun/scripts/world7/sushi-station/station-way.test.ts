@@ -63,7 +63,7 @@ describe("opening the Sushi Station", () => {
   test("by the game's own state", async () => {
     const { isOpened, input, log } = await open({ map: TOWN });
     expect(isOpened).toBe(true);
-    expect(input).toEqual(["hover 527,93", "click 527,93"]);
+    expect(input).toEqual(["click 280,540", "hover 527,93", "click 527,93"]);
     expect(log).toContain("station opened — by the game's own state");
   });
 

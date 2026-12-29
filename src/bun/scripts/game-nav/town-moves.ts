@@ -15,6 +15,10 @@ const MAPS_PER_WORLD = 50;
 const IN_VIEW = { left: 60, right: 900, top: 65, bottom: 470 } as const;
 export const MIDDLE_X = 480;
 
+/** On the HP bars, where a click does nothing. The game takes a mouse move only
+ *  after a click (#394; docs/game-input.md). */
+export const HARMLESS: Point = { x: 280, y: 540 };
+
 /** How fast the town goes by on a walk: 4 taps of 150 ms moved it 211 px
  *  (#244). A walk is measured anew each time, so it need not be exact. */
 const WALK_PX_PER_MS = 0.35;
