@@ -3,11 +3,11 @@
 import type { ReactNode } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { Block } from "@/components/terminal/block";
+import { whenText } from "@/lib/when-text";
 import {
   type ConstructionSession,
   CYCLES_SHOWN,
 } from "@/shared/construction/cycle-summary";
-import { whenText } from "../../world-7/research/auto-words";
 import type { AutoView } from "./auto-view";
 import { autoNotes, autoText, cycleWords } from "./auto-words";
 
@@ -53,8 +53,10 @@ export const PastCycles = ({
       {sessions.map(({ sessionId, cycles }) => (
         <section className="mt-2" data-session={sessionId} key={sessionId}>
           <h3 className="text-text-muted">
-            one start of Construction Auto, its last here{" "}
-            {whenText(cycles[0]!.start)}
+            {cycles[0]!.hunt === undefined
+              ? "one start of Construction Auto"
+              : "one Cog hunt"}
+            , its last here {whenText(cycles[0]!.start)}
           </h3>
           <ol className="mt-1 flex flex-col gap-2 leading-[1.5]">
             {cycles.map((cycle) => {

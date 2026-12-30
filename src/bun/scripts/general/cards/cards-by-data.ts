@@ -1,4 +1,4 @@
-// The Cards screen by the game's own state (ADR 0080). Each step reads the game
+// The Cards screen by the game's own state (ADR 0123). Each step reads the game
 // first, is sent again only while the read shows no change, and does nothing
 // where the game would take the click for something else.
 
@@ -87,7 +87,7 @@ const reach = async (
   }
 };
 
-/** The second source (ADR 0080). It also brings the window to its size. */
+/** The second source (ADR 0123). It also brings the window to its size. */
 const isSeenAt = async (
   { game }: CardsDeps,
   image: string,

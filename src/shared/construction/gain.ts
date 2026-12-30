@@ -2,11 +2,11 @@
  * What Construction Auto gained (#523, by the ways of #479): each rate against
  * the Untouched board with the levels and bonuses of the same moment, weighted
  * by the time between Construction Cycles, and the three together by the
- * weights of ADR 0061. Worked out from the summaries alone.
+ * weights each board was laid for. Worked out from the summaries alone.
  */
 import { nextLevelNeed } from "./buildings";
 import type { ConstructionCycleSummary } from "./cycle-summary";
-import { type GoalWeights, scoreRates } from "./goal";
+import { type GoalWeights, MEASURED_FOR, scoreRates } from "./goal";
 import type { Rates } from "./rules";
 
 const HOUR_MS = 60 * 60_000;
@@ -295,8 +295,11 @@ const countAll = (cycles: readonly ConstructionCycleSummary[]): GainCounts => {
   const sum = (of: (cycle: ConstructionCycleSummary) => number): number =>
     cycles.reduce((all, cycle) => all + of(cycle), 0);
   return {
-    cycles: cycles.length,
-    notDone: sum(({ ended }) => Number(ended !== "done")),
+    // A Hunt round is none, though what it did counts.
+    cycles: sum(({ hunt }) => Number(hunt === undefined)),
+    notDone: sum(({ ended, hunt }) =>
+      Number(hunt === undefined && ended !== "done")
+    ),
     finished: sum(({ finished }) => finished.length),
     paid: sum(({ paid }) => paid.length),
     slotsOpened: sum(({ opened }) => opened.length),
@@ -334,9 +337,15 @@ export type Reason =
   | { kind: "fewLevels"; levels: number }
   /** Few levels, but salts were short: that says nothing. */
   | { kind: "saltsShort"; levels: number }
-  | { kind: "flaggy"; times: number }
+  | { kind: "flaggy"; times: number; of: FlaggyOf }
   /** No failure, but a question to the supervisor. */
-  | { kind: "askAboutHunt"; times: number };
+  | { kind: "askAboutHunt"; times: number; of: FlaggyOf }
+  /** No board was measured from then on, nor one laid for the Flaggy rate. */
+  | { kind: "flaggyNotMeasured" };
+
+/** Which board the hunt is judged by: the one `auto` measures on (ADR 0082),
+ *  or the laid one where the summary has no measure. */
+export type FlaggyOf = "measured" | "laid";
 
 export type Verdict = {
   of: "7 days" | "1,000 Ulti Cogs" | "30 days";
@@ -370,19 +379,37 @@ const ultiVerdict = (
   cycles: readonly ConstructionCycleSummary[]
 ): Pick<Verdict, "result" | "why"> => {
   let ultis = 0;
-  for (const { collected, rates } of cycles) {
+  let weights: GoalWeights | null = null;
+  let isNotJudged = false;
+  for (const cycle of cycles) {
+    const { collected, measured, rates } = cycle;
     ultis += collected.byMaker[3] ?? 0;
-    if (ultis < ULTI_COGS || !rates?.after) {
+    // Without a plan the board of the last one lies there.
+    weights = cycle.weights ?? weights;
+    if (ultis < ULTI_COGS || rates === null) {
       continue;
     }
-    const times = rates.after.flaggyRate / rates.untouched.flaggyRate;
+    const laidFor = weights?.flaggyRate ?? 0;
+    if (!measured && laidFor < MEASURED_FOR.flaggyRate) {
+      isNotJudged = true;
+      continue;
+    }
+    const flaggy = measured?.flaggyRate ?? rates.after?.flaggyRate;
+    if (flaggy === undefined) {
+      continue;
+    }
+    const times = flaggy / rates.untouched.flaggyRate;
+    const of = measured ? "measured" : "laid";
     return times >= LEAST_FLAGGY
-      ? { result: "passed", why: [{ kind: "flaggy", times }] }
-      : { result: "not proven", why: [{ kind: "askAboutHunt", times }] };
+      ? { result: "passed", why: [{ kind: "flaggy", times, of }] }
+      : { result: "not proven", why: [{ kind: "askAboutHunt", times, of }] };
   }
   return ultis < ULTI_COGS
     ? early(ULTI_COGS - ultis)
-    : { result: "not proven", why: [{ kind: "ratesUnknown" }] };
+    : {
+        result: "not proven",
+        why: [{ kind: isNotJudged ? "flaggyNotMeasured" : "ratesUnknown" }],
+      };
 };
 
 const lastVerdict = (

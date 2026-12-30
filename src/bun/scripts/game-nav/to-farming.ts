@@ -1,5 +1,5 @@
 // The way to Farming from any map, planned by what the game says of itself
-// (ADR 0080): close what is open, teleport to the World 6 town, walk until the
+// (ADR 0123): close what is open, teleport to the World 6 town, walk until the
 // farm is in the window, and click it.
 //
 // The farm takes a click from anywhere in view: the character then walks there
@@ -83,7 +83,7 @@ export const goToFarming = async (
       cost: (at) => (canClick(at) ? COST.small : null),
       after: (at) => ({ ...at, screen: { name: "farming" } }),
       make: async () => {
-        // The second source (ADR 0080). It also brings the Game window to its
+        // The second source (ADR 0123). It also brings the Game window to its
         // size, which the point is for.
         const seen = await game.look(FARM);
         // Asked last: the camera may have moved, and with Farming open the

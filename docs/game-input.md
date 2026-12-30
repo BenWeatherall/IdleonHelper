@@ -9,7 +9,7 @@ For whoever writes a **Script** or sends a **Probe** that clicks or drags. The d
 1. **Read back** something that only the input can have changed: the Slot is empty, the panel is open, the number is the predicted one.
 2. **Give it time.** The game can show a change late. Poll until it shows or a time is over; one look right after the input is not enough.
 3. **Redo only when the read shows that nothing changed.** Sending again blindly can undo the first one: a second click turns AUTO back, a second Swap swaps back.
-4. **If something else changed, plan again** from what the read shows. Do not repeat the old input.
+4. **If something else changed, plan again** from what the read shows. Do not repeat the old input. A new drag from where the thing now lies is no repeat: the `lenses` job drops a Lens that lost its drop again (ADR 0112).
 5. **Set a limit** on the redos, then stop and say so in the log. A game that takes no input at all may be frozen (below).
 
 Drags may be sent back to back with one read at the end when a lost one can do no harm to the later ones. The **Arrangement** does this with its Swaps (ADR 0021).
@@ -24,7 +24,13 @@ Drags may be sent back to back with one read at the end when a lost one can do n
 | a press and its release      | picks the thing up at the end point and drops it there             | 1 drag           |
 | a release and the next press | the new press replaces what was held, which goes back to its place | 2 drags in a row |
 
+A release and a later press **elsewhere** in one stall is worse on the Research screen: the game drops a Lens by where the mouse is when it gets to the release, so it lands nowhere (#757, ADR 0112). Leave the mouse where it dropped for a while before the next click.
+
 Losses come in bursts, up to 7 drags in a row. In all the measured batches of Swaps no sushi landed on a wrong Slot. The Research Scripts also check for a drag that lost only its end, which leaves the thing off its place and not at its target.
+
+On a loaded PC far more is lost. Measured live on 2026-12-30, in one recorded Run of the Sushi Cook Script while another project's test runs used the CPU: 26 of 83 Board drags were lost (31 %): 20 of 63 first sends and 6 of 20 immediate resends. Every lost drag but the last landed later with the same coordinates, so no Slot and no plan was at fault. `guess`: the other test runs were what slowed the game; they also overlapped one clean Run.
+
+So the limit on redos must sit above a burst. `DROPPED_DRAGS_LIMIT` in `world7/sushi-station/carry-out.ts` was 3, and each step is sent twice, so two lost steps in a row ended a Run: both live Cook Runs of that day ended so. Calculated, not measured: at an independent 31 % loss a limit of 3 ends 43 % of Runs of 60 steps and 75 % of Runs of 150. It is 10 now, about five steps in a row. `guess`, from the log times: a game that takes no input at all is then noticed after 15 to 25 s, not about 8 s. A game that shows nothing new has its own check, Frozen Frames.
 
 ## How often
 
@@ -41,11 +47,15 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 
 ## Clicks
 
-- **A click can show late.** Two clicks on AUTO did not show within half a second (seen live, #411). `keepAuto` in `scripts/game-nav/auto.ts` waits up to 2 s before it clicks again, and is the pattern for a toggle.
-- **Escape is a toggle too.** With no panel open it opens the game menu, which can show late (#526). `closePanels` in `game-nav/world-map.ts` waits up to 1.5 s for the menu, and sends another Escape only while the menu still shows. An Escape that is lost with a panel open is not noticed there; the Script has to read its own screen. The Research screen once stayed open on every Escape sent in 7 minutes (seen live, #550; why was not seen then; the lost focus below would explain it, a `guess`), and a click on its EXIT closed it: `clearingResearch` in `world7/research/research-screen.ts` does that after the Escape.
+- **A click can show late.** Two clicks on AUTO did not show within half a second (seen live, #411). `keepAuto` in `scripts/game-nav/auto.ts` waits up to 2 s before it clicks again, and is the pattern for a toggle. It is the one helper for AUTO, on or off: a Script never clicks AUTO itself (ADR 0111).
+- **AUTO is not read under the game menu.** `readAuto` throws while the menu shows, and so do `setAuto` and `keepAuto` (#749). Whether the menu covers or dims the AUTO button is **unknown**: the repo has no Frame with both. To settle it, keep a Frame of a map with the game menu open, once with AUTO on and once with it off. A Run keeps one by itself when it meets the menu there: `game-menu-over-auto-*.png` in the Queue item's folder of Kept Frames.
+- **Escape is a toggle too.** With no panel open it opens the game menu, which can show late (#526). `closePanels` in `game-nav/world-map.ts` waits up to 1.5 s for the menu, and sends another Escape only while the menu still shows, 3 at most. It answers false when the menu is still open then, and no trip starts from there (#749). The menu is told by one image, so the log then has the place and score of the match, and the Run keeps a Frame, `game-menu-stays-*.png`, to tell a real menu from a wrong match. An Escape that is lost with a panel open is not noticed there; the Script has to read its own screen. The Research screen once stayed open on every Escape sent in 7 minutes (seen live, #550; why was not seen then; the lost focus below would explain it, a `guess`), and a click on its EXIT closed it: `clearingResearch` in `world7/research/research-screen.ts` does that after the Escape.
 - A single click should survive a stall where the game acts on the release, because press and release are at the same point (from the game code; 849 Cook clicks in one soak had no miss). A target that acts while the button is held can miss it.
 - **Fast repeated clicks can merge into fewer** (from the game code, not measured). Do not count clicks sent; read the count.
 - **Never click a picked character of the main menu again:** the second click presses Play (game code). `freeze/pick-character.ts` clicks a place only while its character's feet are on the Frame, which the picked one's are not, and goes back to the page when no panel came.
+- **One click can count twice.** Some of the game's timers act while the button is down, besides the click's own release. The page arrows of the Spare places in Construction do: a timer runs every second, and a click that is held when it does turns two pages (game code, #627; 10 of 146 clicks held for 80 ms). The second turn can show after a Frame with the right page. A **shorter** hold makes it rarer: held for 10 ms, 1 of 101 clicks turned two pages and none was lost (live, 2026-12-25). Only reads make it safe: `openSparePage` in `world3/construction/way-in.ts` ([ADR 0084](adr/0084-a-construction-mode-acts-only-on-the-page-it-names.md)).
+- **Lost clicks must not read as "nothing to do".** A Cook round gives up after 3 presses that showed no sushi, which a burst of losses reaches easily. So it tells the loop how many presses were lost, and the loop plays another round, 5 in a row at most, before it ends and names the presses (`cook-loop.ts`, ADR 0121).
+- **Holding a button can be the fast click.** The game repeats some buttons while the mouse is down (`_customEvent_HoldDownLol` in its code). Sushi's Cook button does: one hold of 3000 ms made about 45 Cooks, about 15 a second, against about 4.7 with one press and one read per Cook (one live try, #829; the rate beyond that is a `guess`). Use `game.click(point, { holdTime })`; a stop releases the button. How many it made is only known from a read. `cookRound` in `world7/sushi-station/cook.ts` is the pattern: each round (each fill of the Board) starts with one press that is read, then come a hold sized from what is left, a read, and another hold. With the Cook bonus owned a Cook can come out higher than the bar's Tier, so one press does not prove the bar: its Tier is read before the round's first hold, and while it does not read there is no hold. A read right after a hold can miss its last Cooks: the drop in fuel tells how many there were, and they are waited for before the round goes on or ends. A hold with no result is read back and followed by one press; after 3 lost holds in a round, or when the round's holds never made more than one Cook, it only presses.
 - **The game takes a mouse move only after a click.** Live on 2026-12-30, in the World 7 town, by the game's own mouse position: the first `hover` right after a click landed 32 of 32 times, and of two sent then the first counted. Without a click before them more than 60 in a row were ignored, and so were two sent as a scroll of 0. The first one after a closed screen landed once and was ignored once. So click `HARMLESS` (`game-nav/town-moves.ts`) first. Why is `unknown`. See also the comment at `hover` in `src/bun/game/game.ts`.
 
 ## Keys are dropped without the focus
@@ -53,7 +63,7 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 The game's page drops **every key** while it has not the focus, as after the player used another window. A click gives it the focus. Seen live on 2026-12-28: three Escapes did nothing to the open Sushi Station with `document.hasFocus()` false; after one click on CODEX it was true, and the next Escape closed the Codex. None of the conditions in the game's own Escape code stood in the way.
 
 - Clicks and `hover` work without the focus.
-- With the debug port, `game.whereabouts()` says it: `takesKeys`. The trips of ADR 0080 plan with it.
+- With the debug port, `game.whereabouts()` says it: `takesKeys`. The trips of ADR 0123 plan with it.
 - **`closePanels` and `closeMenu` see to it** (`game-nav/give-keys.ts`): while the game takes no keys they click CODEX, which takes the place of any open screen, and then send the Escape. A click that did not land is sent again, 3 times at most. Seen live once, on 2026-12-28: `closePanels` closed the open Sushi Station with one click and one Escape, with `takesKeys` false before.
 - **Use them only where all is to be closed.** For a popup within a screen send the key alone, right after a click, as Alchemy and Collect Traps do.
 - **Without the debug port** it cannot be told, and the first key may still be lost. So may one of a long walk, when another window takes the focus meanwhile.
@@ -85,10 +95,13 @@ No fixed timing removes the losses, so a redo is needed with every one of them. 
 - **A state that is neither the old nor the wanted one** gets no second click: the answer is `unknown`, with the state.
 - `world3/construction/construction-screen.ts` has the first reads made for it, tested on saved Frames.
 
+**To open a screen by its button on the Codex's Quick Ref tab, use `openByQuickRef`** in `src/bun/scripts/_shared/quick-ref-way-in.ts`: give it the button's point and how to tell that the screen is open. It reads before each click and tries 3 times. What a screen needs before anything is clicked in it stays with its Script, as Construction's trash read does in `world3/construction/way-in.ts` ([ADR 0084](adr/0084-a-construction-mode-acts-only-on-the-page-it-names.md)).
+
 Some Scripts have their own loop, because their read does more than check the drag:
 
-- **A read that also carries a plan's timing:** `carryOut` in `world7/sushi-station/sushi-modes.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
+- **A read that also carries a plan's timing:** `carryOut` in `world7/sushi-station/carry-out.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
 - **Many drags, one read:** the batched Swaps in the same file (ADR 0021).
+- **A drag that may lose only its end:** `world7/research/lens-player.ts`. It drops the Lens again from the places where it can lie.
 - **A drag that may end beside its target:** `world7/research/shape-player.ts`. It drags on from where the thing now lies.
 
 Drags whose result is not checked today:

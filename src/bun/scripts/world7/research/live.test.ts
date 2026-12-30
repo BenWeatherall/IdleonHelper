@@ -32,6 +32,7 @@ const start = (screen: Partial<LiveResearch>, later: SaveSnapshot[] = []) => {
       waitForNewer: async () => later.shift() ?? null,
     },
     now: () => clock++,
+    log: () => {},
     memories: {
       trips: createTripMemory(),
       buys: createBuyMemory(),

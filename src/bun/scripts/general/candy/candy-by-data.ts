@@ -1,4 +1,4 @@
-// Using candy by the game's own state (ADR 0080): the slots of the bag say where
+// Using candy by the game's own state (ADR 0123): the slots of the bag say where
 // it is and whether one was used, on every page of the bag.
 
 import { BAG_PAGE, bagSlotAt, bagTabAt } from "../../../game/bags";
@@ -79,7 +79,7 @@ export const candyByData = async (deps: CandyByDataDeps): Promise<number> => {
     }
     const to = bagSlotAt(at);
     if (seenAt !== at) {
-      // The second source (ADR 0080). It also brings the window to its size.
+      // The second source (ADR 0123). It also brings the window to its size.
       const seen = await game.waitFor({
         image: `items/candy_${candyType}`,
         threshold: 0.96,

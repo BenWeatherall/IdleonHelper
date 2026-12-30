@@ -1,5 +1,5 @@
 // The way to Legumulyte in the Troll Broodnest from any map, planned by what
-// the game says of itself (ADR 0080): close what is open, teleport there, turn
+// the game says of itself (ADR 0123): close what is open, teleport there, turn
 // AUTO off, and click his ledge. A ticket dropped from that ledge is his.
 
 import type { LiveWhereabouts, Target } from "../../game/game";

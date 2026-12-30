@@ -65,6 +65,12 @@ export const COMPANIONS = {
     effect:
       "Opens Cooking Mastery without the Rift, with more of its EXP and points.",
   },
+  88: {
+    name: "rift4",
+    bonus: 1,
+    upgradedBonus: 1.5,
+    effect: "+50% x bonus to the multiplier of Prisma bubbles.",
+  },
   147: {
     name: "Mantaray",
     bonus: 50,
@@ -89,7 +95,7 @@ export const COMPANIONS = {
     bonus: 1,
     upgradedBonus: 2,
     effect:
-      "Arcade bonuses with an Omega Ball (level 102) x7, upgraded x8, instead of x6.",
+      "An Arcade bonus at level 102 is x(6 + bonus), at most x10, instead of x6.",
   },
 } as const satisfies Record<
   number,

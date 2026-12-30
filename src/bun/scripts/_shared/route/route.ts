@@ -1,5 +1,5 @@
 // Finds the cheapest way from where the game is to where a Script wants it,
-// and goes it one move at a time (ADR 0080). What the state is and which moves
+// and goes it one move at a time (ADR 0123). What the state is and which moves
 // there are is the caller's; this knows nothing of the game.
 
 export type Move<S> = {

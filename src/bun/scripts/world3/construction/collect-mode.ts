@@ -33,11 +33,15 @@ import {
 import {
   inConstruction,
   type ModeDeps,
+  mustReadOnPage,
   openCogs,
   openSparePage,
   reachOrStop,
+  readOnPage,
   savedConstruction,
 } from "./way-in";
+
+const pageOf = (spare: number): number => Math.floor(spare / SPARE_PAGE) + 1;
 
 export type CollectDeps = ModeDeps & { memory: CogMemory };
 
@@ -64,7 +68,9 @@ export const runCollect = async (deps: CollectDeps): Promise<void> => {
     );
     return;
   }
-  await inConstruction(deps, (inside) => collect(inside, saved, keptFree));
+  await inConstruction(deps, async (inside) => {
+    await collect(inside, saved, keptFree);
+  });
 };
 
 /** What was collected, filled in as it goes on. */
@@ -82,13 +88,16 @@ export const noneCollected = (): Collected => ({
   unknown: 0,
 });
 
-/** The job, with Construction open. */
+/** The job, with Construction open.
+ *  @returns how many Jewel Cogs are left today; null when that is not known. */
 export const collect = async (
   deps: CollectDeps,
   saved: ConstructionSave,
   keptFree: number,
-  taken: Collected = noneCollected()
-): Promise<void> => {
+  taken: Collected = noneCollected(),
+  /** Takes a Cog only while a Jewel Cog is known to be left. */
+  jewelCogsOnly = false
+): Promise<number | null> => {
   const { game, log, memory, now, save, wait } = deps;
   const snapshot = save.latest();
   if (snapshot !== null) {
@@ -108,7 +117,7 @@ export const collect = async (
     const empty: number[] = [];
     for (let page = 1; (page - 1) * SPARE_PAGE < has; page++) {
       await openSparePage(deps, page);
-      const seen = await readSpares(game);
+      const seen = await mustReadOnPage(deps, page, () => readSpares(game));
       empty.push(
         ...seen.flatMap((one, i) => {
           const spare = (page - 1) * SPARE_PAGE + i;
@@ -150,11 +159,16 @@ export const collect = async (
    *  one came, the place is remembered too: what lies there is unknown. */
   const take = async (maker: number, spare: number): Promise<SpareSeen> => {
     const place = spare % SPARE_PAGE;
+    const sparePage = pageOf(spare);
     let seen: SpareSeen = "empty";
     let before: SpareSeen[] | null = null;
     await reachOrStop(deps, `collect from the ${makerName(maker)} maker`, {
       read: async () => {
-        const page = await readSpares(game);
+        // Also the read of the page right before each click.
+        const page = await readOnPage(deps, sparePage, () => readSpares(game));
+        if (page === null) {
+          return null;
+        }
         seen = page[place]!;
         if (seen === "empty") {
           before = page;
@@ -228,9 +242,12 @@ export const collect = async (
   const roomAtStart = empty.length - keptFree;
   let room = roomAtStart;
   let isRefilling = false;
+  const lastMaker = jewelCogsOnly ? ULTI : 0;
+  const isDone = (): boolean =>
+    room <= 0 || (jewelCogsOnly && (left ?? 0) <= 0);
   try {
-    for (let maker = ULTI; maker >= 0; maker--) {
-      while (room > 0) {
+    for (let maker = ULTI; maker >= lastMaker; maker--) {
+      while (!isDone()) {
         const waiting: number = isRefilling
           ? await waitingAt(
               maker,
@@ -239,11 +256,14 @@ export const collect = async (
             )
           : await waitingAt(maker);
         isRefilling = false;
-        if (waiting === 0) {
+        if (
+          waiting === 0 ||
+          (jewelCogsOnly && waiting < JEWEL_COG_NEEDS_WAITING)
+        ) {
           break;
         }
         const spare = empty.shift()!;
-        await openSparePage(deps, Math.floor(spare / SPARE_PAGE) + 1);
+        await openSparePage(deps, pageOf(spare));
         const couldBeJewel: boolean =
           maker === ULTI && waiting >= JEWEL_COG_NEEDS_WAITING;
         let cog: SpareSeen;
@@ -271,6 +291,13 @@ export const collect = async (
       "info",
       `no room: ${count(empty.length, "Spare place")} free, and ${keptFree} stay free for Small cogs and to move Cogs around in`
     );
+  } else if (jewelCogsOnly) {
+    log(
+      "info",
+      left === 0
+        ? "no Jewel Cog is left today"
+        : "no more Jewel Cog can be taken now"
+    );
   } else if (room === roomAtStart) {
     log("info", "nothing to do: no Cog waits at any maker");
   } else {
@@ -281,4 +308,5 @@ export const collect = async (
         : `stopped at the ${count(empty.length, "Spare place")} that stay free`
     );
   }
+  return left;
 };

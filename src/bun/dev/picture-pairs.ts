@@ -1,4 +1,4 @@
-// Pairs the images we have with the pictures the game names (ADR 0080). Pure:
+// Pairs the images we have with the pictures the game names (ADR 0123). Pure:
 // scripts/map-pictures.ts records the visits and looks for the images.
 
 import type { DrawnPicture, DrawnScreen } from "../game/drawn-pictures";

@@ -1,11 +1,11 @@
 // The open Lenses row: the board with the today / changes / after switch, and
 // why the plan moves what it moves.
-import type { LensAnswer } from "@/shared/research/plan";
+import type { LayoutAnswer } from "@/shared/research/plan";
 import type { PlacedLens } from "@/shared/research/rules";
 import type { ResearchGlance } from "./glance";
 import { LayoutSwitch, type LayoutView } from "./layout-switch";
 import { lensMarks } from "./lens-changes";
-import { onceText, whyText } from "./lens-words";
+import { whyText } from "./lens-words";
 import { ObservationBoard } from "./observation-board";
 import type { LensPlanState } from "./use-lens-plan";
 import { unsureText } from "./words";
@@ -14,31 +14,21 @@ const PlanWords = ({
   answer,
   before,
 }: {
-  answer: LensAnswer;
+  answer: LayoutAnswer;
   before: readonly PlacedLens[];
 }) => {
-  const { invest, once, in30Days, additiveMeasured } = answer;
-  const unsure = unsureText(additiveMeasured, in30Days.missing);
+  const { lenses } = answer;
   return (
     <div className="flex flex-col gap-1 font-mono text-[11px] leading-[1.5] text-text-dim">
-      {invest.moves > 0 && (
-        <p className="text-foreground">{whyText(before, invest)}.</p>
+      {lenses.moves > 0 && (
+        <p className="text-foreground">{whyText(before, lenses)}.</p>
       )}
-      {invest.moves > 0 && (
-        <p>
-          The plan counts the next 30 days, with the Lenses planned again every
-          day.
-        </p>
-      )}
-      <p>{onceText(answer)}.</p>
-      {!(invest.proven && once.proven) && (
-        <p className="text-warn">
-          Not proven best: the search stopped at its limit, and this is the best
-          layout it found.
-        </p>
-      )}
-      {invest.moves + once.moves > 0 && unsure !== "" && (
-        <p>Over 30 days it is an estimate: {unsure}.</p>
+      <p>
+        It is the layout that earns the most over the next 7 days, placed once
+        and left alone.
+      </p>
+      {lenses.moves > 0 && (
+        <p>Over the 7 days it is an estimate: {unsureText(lenses.missing)}.</p>
       )}
     </div>
   );
@@ -73,7 +63,7 @@ export const LensBoard = ({
   const before = observations.flatMap(({ observation, lenses }) =>
     lenses.map((kind) => ({ kind, observation }))
   );
-  const after = answer?.invest.lenses ?? before;
+  const after = answer?.lenses.lenses ?? before;
   const shown = answer === null ? "today" : view;
   return (
     <div className="flex flex-col gap-3">

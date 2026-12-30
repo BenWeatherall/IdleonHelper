@@ -1,6 +1,6 @@
 # Live whereabouts
 
-Where the character in play is, what a teleport would take, and where the Sushi Station's button, the farm, the Summoning table, the weekly boss and Legumulyte's ledge are, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `to-sushi-station.ts`, `to-farming.ts`, `to-summoning.ts`, `to-weekly-battle.ts`, `to-trader.ts` and `to-construction.ts` in `src/bun/scripts/game-nav`.
+Where the character in play is, what a teleport would take, and where the Sushi Station's button, the farm, the Summoning table, the weekly boss and Legumulyte's ledge are, by the game's own state (ADR 0123). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `to-sushi-station.ts`, `to-farming.ts`, `to-summoning.ts`, `to-weekly-battle.ts`, `to-trader.ts` and `to-construction.ts` in `src/bun/scripts/game-nav`.
 
 ## Sources
 

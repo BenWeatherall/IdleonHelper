@@ -83,8 +83,8 @@ export const ACTIVE_TAB_DARK_PIXELS = 25;
 export const TAB_SETTLE_MS = 1500;
 /**
  * How much longer a tab click not seen in `TAB_SETTLE_MS` is waited for: a
- * game slowed by CPU load opened the UPGRADE tab after Auto had given up on
- * it, and Auto played a Cycle on that tab (#314).
+ * game slowed by CPU load opened the UPGRADE tab after the Cook Script had given up on
+ * it, and the Cook Script played a Cycle on that tab (#314).
  */
 export const TAB_LATE_MS = 2000;
 /** Tries to get the SUSHI tab back before the Cycle stops. */
@@ -138,7 +138,7 @@ const switchToldTab = async (game: Game, tab: StationTab): Promise<boolean> => {
  * Opens `tab` on the open station: nothing when it is already active, else
  * a click on its label and a wait for its icon to turn active, waited for
  * `TAB_LATE_MS` more when it does not turn in `TAB_SETTLE_MS` (#314). When
- * the game tells its tab (ADR 0080), a click it did not take is sent again.
+ * the game tells its tab (ADR 0123), a click it did not take is sent again.
  */
 export const switchTab = async (
   game: Game,
@@ -322,7 +322,7 @@ export const clickGlove = async (
  * label. Gives up after `OPEN_ATTEMPTS`.
  *
  * With the game's debug port the way is planned by the game's own state first
- * (ADR 0080); the images are the way when that cannot tell or did not get
+ * (ADR 0123); the images are the way when that cannot tell or did not get
  * there, and always have the last word on what is open.
  */
 export const openStation = async (
@@ -389,6 +389,31 @@ export const openStation = async (
     `stop — the Sushi Station did not open in ${OPEN_ATTEMPTS} attempts (${reasons.join("; ")})`
   );
   return false;
+};
+
+/** Escapes at most until the station is seen closed. */
+export const CLOSE_TRIES = 3;
+
+/**
+ * Closes the station and any panel over it, seen by its tabs: an Escape can
+ * get lost, or close only a panel over the station. Throws when it stays open;
+ * false when the game menu does.
+ */
+export const closeStation = async (
+  game: Game,
+  token: CancellationToken,
+  log: StationLog
+): Promise<boolean> => {
+  for (let tries = 0; tries < CLOSE_TRIES; tries++) {
+    const isClear = await closePanels(game, token, log);
+    const seen = await game.look(STATION_TABS);
+    if (seen.sushiTab.length === 0 && seen.upgradeTab.length === 0) {
+      return isClear;
+    }
+  }
+  throw new Error(
+    `the Sushi Station is still open after ${CLOSE_TRIES} Escapes`
+  );
 };
 
 /**

@@ -1,108 +1,59 @@
-// What the `lenses` mode has done and measured in the game, kept while the app
-// runs (#411): where the Lenses are until a Save can show it, what a stopped
-// Run left undone, and the Research multiplier the screen gave.
+// What the `lenses` mode has done in the game and a Save cannot show yet, kept
+// while the app runs (#411, #788): where the Lenses are during a Run, and for
+// the Runs after it only when the last drag was sent. The rate read on screen is
+// published for the page and the alerts, and no Run goes by it.
 
 import {
   lensSum,
-  type PlacedLens,
   type ResearchAccount,
 } from "../../../../shared/research/rules";
 import type { Lens } from "../../../../types/research";
 import type { ResearchRate } from "../../../../types/scripts";
 import { createSaveAge, SAVE_TRAVEL_MS } from "../../_shared/save-age";
 
-/** A layout left undone longer ago is planned anew. */
-const LEFT_OVER_MS = 24 * 60 * 60_000;
-
-type State = {
-  character: number;
-  /** After the last drag; null until one was made. */
-  drags: {
-    lenses: Lens[];
-    at: number;
-    /** False from a drag until its check: the Lens may be anywhere. */
-    sure: boolean;
-  } | null;
-  undone: { layout: PlacedLens[]; at: number } | null;
-  measured: { of: string; multiplier: number } | null;
+/** After the last drag. The Lenses are the account's, whichever character
+ *  dragged them. */
+type Drags = {
+  lenses: Lens[];
+  at: number;
+  /** False from a drag until its check, when the Lens may be anywhere, and in
+   *  every later Run. */
+  sure: boolean;
 };
-
-/** What the Research multiplier belongs to, beside the Lenses. */
-const basisOf = ({
-  level,
-  squares,
-  observations,
-  bonuses,
-}: ResearchAccount): string =>
-  JSON.stringify([
-    level,
-    squares.map((square) => [square.level, square.shape]),
-    observations.map(({ found, insightLevel }) => [found, insightLevel]),
-    Object.entries(bonuses).sort(([a], [b]) => a.localeCompare(b)),
-  ]);
-
 export const createLensMemory = (
   publish: (rate: ResearchRate) => void = () => {}
 ) => {
-  let state: State | null = null;
-  const own = (character: number): State =>
-    state?.character === character
-      ? state
-      : { character, drags: null, undone: null, measured: null };
+  let drags: Drags | null = null;
 
   return {
-    /** After a Game restart (#457): the drags may be lost. The layout left
-     *  undone is a plan, and the multiplier is checked on screen before use. */
+    /** A Run begins: where an earlier one left the Lenses is for a newer Save to
+     *  say. Until then they may lie there. */
+    newRun: (): void => {
+      drags = drags && { ...drags, sure: false };
+    },
+    /** After a Game restart (#457): the drags may be lost. */
     forgetGame: (): void => {
-      state = state && { ...state, drags: null };
+      drags = null;
     },
     /** Until when a Save can show what was done in the game. */
     builtAt: createSaveAge(),
-    /** Where the character's Lenses are; not sure when only a newer Save can
+    /** Where the account's Lenses are; not sure when only a newer Save can
      *  tell. */
-    lenses: (
-      character: number,
-      saved: { lenses: Lens[]; builtAt: number }
-    ): { lenses: Lens[]; sure: boolean } => {
-      const { drags } = own(character);
+    lenses: (saved: {
+      lenses: Lens[];
+      builtAt: number;
+    }): { lenses: Lens[]; sure: boolean } => {
       return drags === null || saved.builtAt > drags.at + SAVE_TRAVEL_MS
         ? { lenses: saved.lenses, sure: true }
         : drags;
     },
+    /** When the last drag was sent; 0 for none. */
+    sentAt: (): number => drags?.at ?? 0,
     /** The first time a Save can show the last drag. */
-    shownFrom: (character: number): number => {
-      const { drags } = own(character);
-      return drags === null ? 0 : drags.at + SAVE_TRAVEL_MS;
-    },
-    undone: (character: number, now: number): PlacedLens[] | null => {
-      const { undone } = own(character);
-      return undone !== null && now - undone.at < LEFT_OVER_MS
-        ? undone.layout
-        : null;
-    },
-    /** The multiplier last read on screen; null when the account is not the
-     *  one it was read on. */
-    multiplier: (
-      character: number,
-      account: ResearchAccount
-    ): number | null => {
-      const { measured } = own(character);
-      return measured?.of === basisOf(account) ? measured.multiplier : null;
-    },
-    startsOn: (character: number, layout: PlacedLens[], now: number): void => {
-      state = { ...own(character), undone: { layout, at: now } };
-    },
+    shownFrom: (): number => (drags === null ? 0 : drags.at + SAVE_TRAVEL_MS),
     /** A drag is about to be sent (`sure` false), or was checked. */
-    dragged: (
-      character: number,
-      lenses: Lens[],
-      now: number,
-      sure: boolean
-    ): void => {
-      state = { ...own(character), drags: { lenses, at: now, sure } };
-    },
-    finished: (character: number): void => {
-      state = { ...own(character), undone: null };
+    dragged: (lenses: Lens[], now: number, sure: boolean): void => {
+      drags = { lenses, at: now, sure };
     },
     /** The total rate read on screen with these Lenses. */
     readRate: (
@@ -115,12 +66,7 @@ export const createLensMemory = (
       if (lenses <= 0) {
         return;
       }
-      const multiplier = perHour / lenses;
-      state = {
-        ...own(character),
-        measured: { of: basisOf(account), multiplier },
-      };
-      publish({ character, perHour, multiplier, at: now });
+      publish({ character, perHour, multiplier: perHour / lenses, at: now });
     },
   };
 };

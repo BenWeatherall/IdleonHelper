@@ -1,8 +1,6 @@
-// The Cycle summary (#250, ADR 0012, 0013): what one Auto Cycle did, as
-// data. Auto renders its summary log line from it, the main process keeps
-// one Auto session's summaries per Queue item, and the view reads them.
-
-import type { SummaryAdded } from "../sessions";
+// What one Cook Run did (#250, ADR 0119), as data: its summary log line is
+// made from it, and the Knowledge rate reads Creations from it. Nothing keeps
+// one after its Run.
 
 /** How a Cycle ended: `frozen` (#243) and `refused` (a Priority refused). */
 export type CycleResult = "done" | "failed" | "frozen" | "refused";
@@ -27,19 +25,14 @@ export type CycleSummary = {
   readonly bestComboAfter: number;
   /** The best Combo of this Cycle's Bursts; null without Combo Meter. */
   readonly cycleCombo: number | null;
-  /** Bucks by the Save less what this Cycle spent, and bucks per hour. */
-  readonly bucks: number;
-  readonly bucksPerHour: number;
   /** Fuel at the end and the Bottleneck then; null when the Cycle never got there. */
   readonly fuel: number | null;
   readonly bottleneck: CycleBottleneck | null;
   readonly cooks: number;
   readonly merges: number;
   readonly windLifts: number;
-  readonly saltLifts: number;
-  /** Creations per Tier (Cooks, Merge targets, Wind and Salt lifts), by Tier. */
+  /** Creations per Tier (Cooks, Merge targets, Wind lifts), by Tier. */
   readonly creations: readonly { tier: number; count: number }[];
-  readonly upgradesBought: readonly { id: number; level: number }[];
   /** Fires changed at the park, per column (0-based), as `Fire` ids. */
   readonly fireChanges: readonly {
     column: number;
@@ -47,13 +40,12 @@ export type CycleSummary = {
     to: number;
   }[];
   readonly slotMoves: { readonly done: number; readonly deferred: number };
-  readonly shakersUsed: readonly { shaker: ShakerKind; count: number }[];
   readonly unreadable: readonly { position: number; frame?: string }[];
   /** Knowledge levels gained when the Knowledge tab was opened (#251). */
   readonly knowledgeLevels: readonly { tier: number; levels: number }[];
   /**
    * The hold at the end of the Cycle (#252, #261): a Fill hold (Heat of the
-   * East Wind owned, ADR 0015) or a Record hold (ADR 0013); whether Auto is
+   * East Wind owned, ADR 0015) or a Record hold (ADR 0013); whether the Cook Script is
    * holding its Bursts, the Slots filled of the Slots owned, the full-Board
    * Burst's planned Combo (null for a Fill hold without Combo Meter) and the
    * best Combo. Null when no hold applies (Push tier; without the Wind,
@@ -69,15 +61,15 @@ export type CycleSummary = {
     readonly record: number;
   } | null;
   /**
-   * The Arrangement Auto picked right before the first Burst on the held
+   * The Arrangement the Cook Script picked right before the first Burst on the held
    * full Board (#272, ADR 0018); null when no held Burst was arranged this
    * Cycle; absent in summaries kept before #272.
    */
   readonly arrangement?: "as it is" | "descending" | "sawtooth" | null;
   /**
-   * The Consolidation after the Cycle's last held Burst (#275, ADR 0019):
-   * the Merges of Stranded sushi and the Tier limit before and after. Null
-   * when no held Burst played; absent in summaries kept before #275.
+   * The Consolidations of the Cycle (#275, ADR 0019, 0121): the Merges of
+   * Stranded sushi and the Tier limit before and after. Null when none was
+   * made or looked for; absent in summaries kept before #275.
    */
   readonly consolidation?: {
     readonly merges: number;
@@ -85,7 +77,7 @@ export type CycleSummary = {
     readonly limitAfter: number;
   } | null;
   /**
-   * The Cook tier the fuel bar shows at the end of the Cycle, as Auto read
+   * The Cook tier the fuel bar shows at the end of the Cycle, as the Cook Script read
    * or set it (#264); null when the Cycle never got to the bar; absent in
    * summaries kept before #264.
    */
@@ -111,12 +103,23 @@ export type CycleSummary = {
   /**
    * Milliseconds the Cycle's fill waited on fuel, past what the Fuel bank
    * paid for (ADR 0052): from each round's first wait to its last Cook. Null
-   * when the Cycle does not stay for fuel (no Fill hold, the limited mode);
+   * when it waited for none outside a Fill hold, or in the limited mode;
    * absent in summaries kept before #374.
    */
   readonly fillWaitMs?: number | null;
-  readonly nextCycleAt: number;
-  readonly nextCycleWhy: string;
+  /** The pairs kept as the Board was not full enough for a Burst (ADR 0121). */
+  readonly pairsKept?: number;
+  /** No Cook of this Cook tier can ever be paid: it costs more fuel than the
+   *  cap holds. */
+  readonly isCookUnpaid?: boolean;
+  /** Presses of the Cook button in a row the game took none of at the Cycle's
+   *  end, with a Slot empty and fuel counted for a Cook; 0 when it took them. */
+  readonly pressesLost?: number;
+  /** The Board ended full with no pair to Merge, so only another Slot makes
+   *  room for a Cook (ADR 0121). */
+  readonly isStaircase?: boolean;
+  /** Whether a Slot is left to buy. */
+  readonly isSlotToBuy?: boolean;
 };
 
 /** A held Burst's stop, as the Cycle summary keeps it (ADR 0048). */
@@ -131,6 +134,3 @@ export type BurstStopEnd = {
   readonly fullNow: number;
   readonly fullNext: number;
 };
-
-/** A Cycle summary as it lands, with its session. */
-export type CycleSummaryAdded = SummaryAdded<CycleSummary>;

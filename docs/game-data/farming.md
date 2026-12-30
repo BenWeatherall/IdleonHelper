@@ -1,6 +1,6 @@
 # Farming
 
-The Farming plots by the game's own state (ADR 0080), read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/farming.ts`; used by `collect-by-data.ts` and `trade-by-data.ts` in `src/bun/scripts/world6/farming`.
+The Farming plots by the game's own state (ADR 0123), read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/farming.ts`; used by `collect-by-data.ts` and `trade-by-data.ts` in `src/bun/scripts/world6/farming`.
 
 ## Sources
 

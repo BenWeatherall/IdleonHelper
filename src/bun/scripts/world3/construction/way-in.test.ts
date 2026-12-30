@@ -8,20 +8,18 @@ import {
   startTestBackend,
   type TestBackend,
 } from "../../../game/test-backend";
+import {
+  BOTTOM_BAR,
+  QUICK_REF_PAGE,
+  QUICK_REF_TAB,
+} from "../../_shared/quick-ref-way-in";
 import { createFrameGame } from "../../_shared/testing/frame-game";
-import { BOTTOM_BAR } from "../../game-nav/quick-ref-moves";
 import { goToConstruction } from "../../game-nav/to-construction";
 import {
   createConstructionSim,
   type SimOptions,
 } from "./testing/construction-sim";
-import {
-  closeConstruction,
-  openConstruction,
-  openTab,
-  QUICK_REF_PAGE,
-  QUICK_REF_TAB,
-} from "./way-in";
+import { closeConstruction, openConstruction, openTab } from "./way-in";
 
 const sim = (options: Partial<SimOptions> = {}) =>
   createConstructionSim({
@@ -193,7 +191,7 @@ describe("the way in, with the game saying what is open", () => {
     const run = says({ at: "construction", covered: (read) => read === "tab" });
     await expect(openConstruction(run.deps)).rejects.toThrow("3 tries");
     expect(run.logs).toContain(
-      "warn: try 1 of 3: Construction is open, but its tabs are not in view"
+      "warn: the game says Construction is open, its tabs are not seen"
     );
   });
 

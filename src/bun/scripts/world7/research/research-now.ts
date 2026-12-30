@@ -1,7 +1,6 @@
 // Research as it is in the game now (#420): the newest Save, with all that
 // this app did since and no Save shows yet, or what the game itself says once
-// it is asked (ADR 0080). Every mode on the Research screen and Research Auto
-// start from it.
+// it is asked (ADR 0123). Every mode of the Research Script starts from it.
 
 import { parseResearch } from "../../../../parsers/research";
 import { parseWhereabouts } from "../../../../parsers/whereabouts";
@@ -12,12 +11,13 @@ import {
   type Owners,
   withOwners,
 } from "../../../../shared/research/shape-job";
+import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { GridShape, Lens, ResearchData } from "../../../../types/research";
 import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game, LiveResearch } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
-import type { BackFromBefore } from "../../_shared/away/way-home";
+import type { AwayLog } from "../../_shared/away/away";
 import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import type { BuyMemory } from "./buy-memory";
 import type { LensMemory } from "./lens-memory";
@@ -77,14 +77,15 @@ type ResearchNowDeps = {
   game: Pick<Game, "research">;
   save: RunSave;
   now: () => number;
+  log: AwayLog;
   memories: Memories;
-} & Pick<BackFromBefore, "broughtTo">;
+};
 
 export type ResearchNow = ReturnType<typeof followResearch>;
 
 /** Research from a Save on; `newer` takes the ones that follow. */
 const followResearch = (
-  { game, save, now, memories, broughtTo }: ResearchNowDeps,
+  { game, save, now, log, memories }: ResearchNowDeps,
   first: SaveSnapshot,
   start: Saved
 ) => {
@@ -93,16 +94,8 @@ const followResearch = (
   trips.belongsTo(character);
   let builtAt = lenses.builtAt(first);
   let snapshot = first;
-  /** With the map this Run brought the character to: no Save may show it yet. */
-  const placed = (read: Saved): Saved =>
-    broughtTo === undefined
-      ? read
-      : {
-          ...read,
-          whereabouts: { ...read.whereabouts, currentMap: broughtTo },
-        };
   /** By the Save alone. */
-  let bySave = placed(start);
+  let bySave = start;
   /** What the game said last. `at` is as a Save's `builtAt`: one that shows as
    *  much is on its way for `SAVE_TRAVEL_MS`. */
   let live: { screen: LiveResearch; saved: Saved; at: number } | null = null;
@@ -114,7 +107,7 @@ const followResearch = (
       ...snapshot,
       save: withLive(snapshot.save, screen),
     });
-    return typeof read === "string" ? null : placed(read);
+    return typeof read === "string" ? null : read;
   };
 
   /** Asks the game itself; false when it does not tell. */
@@ -151,7 +144,7 @@ const followResearch = (
     }
     builtAt = newerBuiltAt;
     snapshot = newer;
-    bySave = placed(read);
+    bySave = read;
     if (live !== null) {
       const again = live.at > builtAt ? readFrom(live.screen) : null;
       live = again && { ...live, saved: again };
@@ -160,7 +153,7 @@ const followResearch = (
   };
 
   const lensesNow = (): { lenses: Lens[]; sure: boolean } =>
-    lenses.lenses(character, {
+    lenses.lenses({
       lenses: savedNow().lenses,
       builtAt: builtNow(),
     });
@@ -188,6 +181,21 @@ const followResearch = (
     };
   };
 
+  /** Whether the Save, and what this Run saw, say where everything is: not
+   *  while an earlier Run sent input that the Save cannot show. */
+  const isSure = (): boolean =>
+    lensesNow().sure &&
+    layoutNow().sure &&
+    buys.isSure(character, builtNow()) &&
+    trips.isSure(builtNow());
+  /** The first time a Save can show all that was done. */
+  const shownFrom = (): number =>
+    Math.max(
+      lenses.shownFrom(),
+      shapes.shownFrom(character),
+      buys.shownFrom(character),
+      trips.shownFrom()
+    );
   /** Waits for a Save from after `after`; false when none came. */
   const newer = async (after: number, timeoutMs: number): Promise<boolean> => {
     const deadline = now() + timeoutMs;
@@ -206,6 +214,12 @@ const followResearch = (
     }
     return false;
   };
+
+  const newerResearch = async (
+    after: number,
+    timeoutMs: number
+  ): Promise<boolean> =>
+    ((await sync()) && builtNow() > after) || newer(after, timeoutMs);
 
   return {
     character,
@@ -230,35 +244,33 @@ const followResearch = (
         0,
         lensesOwned(accountWith(layoutNow().owners)) - savedNow().lenses.length
       ),
-    /** Whether a Run ended in the middle of something. */
-    isSure: (): boolean =>
-      lensesNow().sure &&
-      layoutNow().sure &&
-      buys.isSure(character, builtNow()),
-    /** The first time a Save can show all that was done. */
-    shownFrom: (): number =>
-      Math.max(
-        lenses.shownFrom(character),
-        shapes.shownFrom(character),
-        buys.shownFrom(character)
-      ),
+    isSure,
+    shownFrom,
     /** The newest Save, which alone says where the character is. */
     newer,
     /** Research from after `after`: the game's own word, else a newer Save. */
-    newerResearch: async (after: number, timeoutMs: number): Promise<boolean> =>
-      ((await sync()) && builtNow() > after) || newer(after, timeoutMs),
-    /** Takes the newest Save there is, without a wait. */
-    refresh: (): void => {
-      const latest = save.latest();
-      if (latest !== null) {
-        take(latest, builtAt);
+    newerResearch,
+    /** Asks the game, or waits for a Save that shows what earlier Runs did, when
+     *  the last one cannot; false when neither came. */
+    makeSure: async (): Promise<boolean> => {
+      if (isSure()) {
+        return true;
       }
+      log(
+        "info",
+        "the last Save is older than what an earlier Run did: ask the game, or wait for a newer one, at most 5 minutes"
+      );
+      return newerResearch(shownFrom(), CLOUD_WRITE_INTERVAL_MS);
     },
   };
 };
 
-/** Research as it is now, or why the Save does not tell. */
+/** Research as a new Run finds it, or why the Save does not tell. */
 export const researchNow = (deps: ResearchNowDeps): ResearchNow | string => {
+  const { trips, buys, lenses, shapes } = deps.memories;
+  for (const memory of [trips, buys, lenses, shapes]) {
+    memory.newRun();
+  }
   const first = deps.save.latest();
   const start =
     first === null ? "no Save yet, sign in to sync one" : savedOf(first);

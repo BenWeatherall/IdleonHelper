@@ -2,18 +2,13 @@
 // #420): nothing moves and nothing is bought before the two agree, or a newer
 // Save says where everything is.
 
-import {
-  agrees,
-  insightRate,
-  MOST_DIGITS,
-  panelSum,
-  totalRate,
-} from "../../../../shared/research/lens-job";
+import { panelSum } from "../../../../shared/research/lens-job";
 import { lensSum, owned } from "../../../../shared/research/rules";
-import { OBSERVATIONS } from "../../../../shared/research/tables";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
+import type { Lens } from "../../../../types/research";
 import type { Game } from "../../../game/game";
 import type { AwayLog } from "../../_shared/away/away";
+import type { KeepFrame } from "../../_shared/frame-keeper";
 import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import { readRate } from "./lens-player";
 import type { Memories, ResearchNow } from "./research-now";
@@ -56,6 +51,7 @@ export const createResearchCheck = (
     wait: (ms: number) => Promise<void>;
     now: () => number;
     memories: Memories;
+    keepFrame: KeepFrame;
   },
   research: ResearchNow,
   {
@@ -72,9 +68,22 @@ export const createResearchCheck = (
   const { character } = research;
   const startedAt = now();
 
+  /** Every place a Lens is known to lie at: the Save can be older than the last
+   *  drag. */
+  const lying = (): Lens[] => [
+    ...research.lenses().lenses,
+    ...research.saved().lenses,
+  ];
+
   const readTotal = async (expected: number | null): Promise<Total> => {
-    const { value, short } = await readRate(deps, "total", null, expected);
+    const { value, short } = await readRate(
+      deps,
+      { line: "total", observation: null },
+      expected,
+      lying()
+    );
     if (value === null && !short) {
+      await deps.keepFrame("total-rate");
       throw new Error("the total rate on the Research screen does not read");
     }
     return value ?? "short";
@@ -92,41 +101,19 @@ export const createResearchCheck = (
     return true;
   };
 
-  /** Whether every Observation with an Optical Monocle earns its Insight:
-   *  Monocles do not touch the total rate. */
-  const isInsightAsKnown = async (multiplier: number): Promise<boolean> => {
-    const account = research.account();
-    const studied = new Set(
-      account.lenses.flatMap(({ kind, observation }) =>
-        kind === "opticalMonocle" && observation !== null ? [observation] : []
-      )
-    );
-    let agree = true;
-    for (const observation of studied) {
-      const predicted = insightRate(account, multiplier, observation);
-      if (predicted >= MOST_DIGITS) {
-        continue;
-      }
-      const { value } = await readRate(deps, "insight", observation, predicted);
-      if (value === null || !agrees(value, predicted)) {
-        agree = false;
-        log(
-          "warn",
-          `the Insight rate of ${OBSERVATIONS[observation]!.name}: predicted ${digits(predicted)}, read ${value === null ? "no number" : digits(value)}`
-        );
-      }
-    }
-    return agree;
-  };
-
-  /** Whether the screen shows the account as it is known; one warning line for
-   *  each difference. */
-  const isAsKnown = async (
-    withPanels: boolean
-  ): Promise<{ total: Total; levelAgrees: boolean; allAgree: boolean }> => {
+  /** The total rate, and whether the level and the points are those known; one
+   *  warning line for each difference. */
+  const look = async (): Promise<{
+    total: Total;
+    levelAgrees: boolean;
+    pointsAgree: boolean;
+  }> => {
     const account = research.account();
     const level = await readLevel(game);
     const levelAgrees = level === null || level === account.level;
+    if (level !== account.level) {
+      await deps.keepFrame("level");
+    }
     if (level === null) {
       log("warn", "the Research level on screen does not read");
     } else if (!levelAgrees) {
@@ -140,6 +127,9 @@ export const createResearchCheck = (
     const hidden = missing.length > 0 ? memories.buys.hidden(character) : 0;
     const least = value.pointsLeft + (hidden ?? 0);
     const pointsAgree = points === null || hidden === null || points === least;
+    if (points === null || !pointsAgree) {
+      await deps.keepFrame("points");
+    }
     if (points === null) {
       log("warn", "the Research Points left on screen do not read");
     } else if (!pointsAgree) {
@@ -151,51 +141,30 @@ export const createResearchCheck = (
     if (points !== null && levelAgrees && missing.length > 0) {
       memories.buys.sawPoints(character, account, points);
     }
-    const multiplier = memories.lenses.multiplier(character, account);
-    const predicted =
-      multiplier === null ? null : totalRate(account, multiplier);
-    const total = await readTotal(predicted);
-    const rateAgrees =
-      total !== "short" && predicted !== null && agrees(total, predicted);
-    if (total === "short") {
-      log(
-        "info",
-        "the total rate is 1e9 or more: too short on screen to check by"
-      );
-    } else if (predicted === null) {
-      log(
-        "info",
-        `the total rate reads ${digits(total)}, and no earlier Run says what it should be`
-      );
-    } else if (!rateAgrees) {
-      log(
-        "warn",
-        `the total rate: predicted ${digits(predicted)}, read ${digits(total)}`
-      );
-    }
-    const panelsAgree =
-      !withPanels ||
-      multiplier === null ||
-      !rateAgrees ||
-      (await isInsightAsKnown(multiplier));
-    return {
-      total,
-      levelAgrees,
-      allAgree: levelAgrees && pointsAgree && rateAgrees && panelsAgree,
-    };
+    const total = await readTotal(null);
+    log(
+      "info",
+      total === "short"
+        ? "the total rate is 1e9 or more: too short on screen to check by"
+        : `the total rate reads ${digits(total)}`
+    );
+    return { total, levelAgrees, pointsAgree };
   };
 
-  /** Keeps a rate read with everything where it is now; the multiplier it
-   *  shows, null when it is too short. */
+  /** The multiplier that a rate shows with everything where it is now; null
+   *  when it is too short. */
+  const multiplierBy = (total: Total): number | null => {
+    const sum = lensSum(research.account()).value;
+    return total !== "short" && sum > 0 && total > 0 ? total / sum : null;
+  };
+
+  /** The same for a rate that is right: the page and the alerts have it from
+   *  then on. */
   const takeRate = (total: Total): number | null => {
-    memories.shapes.looks(character, now(), total === "short");
-    if (total === "short") {
-      return null;
+    if (total !== "short") {
+      memories.lenses.readRate(character, research.account(), total, now());
     }
-    const account = research.account();
-    memories.lenses.readRate(character, account, total, now());
-    const sum = lensSum(account).value;
-    return sum > 0 && total > 0 ? total / sum : null;
+    return multiplierBy(total);
   };
 
   /** With the total too short to use, the multiplier by the highest rate of
@@ -210,7 +179,12 @@ export const createResearchCheck = (
       .filter(({ sum }) => sum > 0)
       .sort((a, b) => b.sum - a.sum);
     for (const { observation, sum } of panels) {
-      const { value } = await readRate(deps, "research", observation, null);
+      const { value } = await readRate(
+        deps,
+        { line: "research", observation },
+        null,
+        lying()
+      );
       if (value !== null && value > 0) {
         return value / sum;
       }
@@ -223,28 +197,41 @@ export const createResearchCheck = (
     newerSave,
     takeRate,
     multiplierOfPanel,
-    /** Makes sure where everything is: the total rate, and whether it took a
-     *  newer Save. Throws when none came. */
+    /**
+     * Makes sure where everything is, by a Save from after the Run began: no
+     * earlier Run's rate says whether something moved since the last one. The
+     * total rate then; null when there is nothing to do, which `isDone` may say
+     * by the last Save. Throws when no newer one came.
+     */
     makeSure: async ({
-      withPanels,
+      withLenses,
+      isDone,
     }: {
-      /** Read the panel of every Optical Monocle too. */
-      withPanels: boolean;
-    }): Promise<{ total: Total; waited: boolean }> => {
-      // The game itself knows where every Lens is: no panel has to tell.
+      /** Also that a Save shows every Lens the account has earned. */
+      withLenses: boolean;
+      isDone: (multiplier: number | null) => Promise<boolean>;
+    }): Promise<{ total: Total } | null> => {
+      // The game itself knows where everything is.
       const isLive = await research.sync();
-      const readsPanels = withPanels && !isLive;
-      const seen = await isAsKnown(readsPanels);
-      const isWaiting = withPanels && research.lensesWaiting() > 0;
+      const seen = await look();
+      const isWaiting = withLenses && research.lensesWaiting() > 0;
       const isSure = research.isSure();
       if (!isSure) {
-        log("info", "the last Run ended in the middle of a move");
+        log("info", "the last Save is older than what an earlier Run did");
       }
       if (isWaiting) {
         log("info", "the account has earned a Lens the Save does not show");
       }
-      if (seen.allAgree && isSure && !isWaiting) {
-        return { total: seen.total, waited: false };
+      if (
+        isSure &&
+        !isWaiting &&
+        research.builtAt() > 0 &&
+        seen.levelAgrees &&
+        seen.pointsAgree &&
+        // Not taken: a Lens moved by hand since the Save makes it a wrong one.
+        (await isDone(multiplierBy(seen.total)))
+      ) {
+        return null;
       }
       log(
         "info",
@@ -258,19 +245,13 @@ export const createResearchCheck = (
       if (!(await newerSave(after))) {
         throw new Error(`no newer Save came in 5 minutes, so ${nothingDone}`);
       }
-      const again = await isAsKnown(readsPanels);
-      if (!again.levelAgrees) {
+      const { total, levelAgrees } = await look();
+      if (!levelAgrees) {
         throw new Error(
           "the Research level on screen is not the newer Save's either"
         );
       }
-      if (!again.allAgree && again.total !== "short") {
-        log(
-          "info",
-          `the ${isLive ? "game itself" : "newer Save"} shows where everything is: take the rate on screen`
-        );
-      }
-      return { total: again.total, waited: true };
+      return { total };
     },
   };
 };

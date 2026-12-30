@@ -1,7 +1,9 @@
 /**
- * Where the Lenses should go (#410, ADR 0056): the most Research EXP per hour
- * now plus what the Insight gained per hour is worth over the next 30 days.
- * Pure and on plain data, for a worker (ADR 0014): a forecast plans 30 times.
+ * The search for the best Lens layout by one score: the Research EXP per hour
+ * now plus what the Insight gained per hour is worth over the days ahead
+ * (#410). The best layout over 7 days starts from it (ADR 0113), and the Buy
+ * order scores a grid with it over 30 days (ADR 0056). Pure and on plain data,
+ * for a worker (ADR 0014).
  */
 import type { LensKind } from "@/types/research";
 import {
@@ -14,25 +16,31 @@ import {
   neighbours,
   openObservations,
   type OutsideMultiplier,
-  playForward,
   type PlacedLens,
   type ResearchAccount,
   type ResearchBonus,
 } from "./rules";
 import { OBSERVATIONS } from "./tables";
 
-/** How far ahead a plan looks. */
-export const HORIZON_DAYS = 30;
-const HORIZON_HOURS = HORIZON_DAYS * 24;
-/** Paid hours until the Lenses are planned again. */
-export const PLAN_EVERY_HOURS = 24;
+/** The multiplier that every plan goes by: the parts a plan can compute, and
+ *  nothing else in it. A Run knows it without a rate and without an earlier
+ *  Run, so the alert, the page and the job plan the same (ADR 0113). It leaves
+ *  out the Additive part from outside the Research grid. */
+export const PLAN_MULTIPLIER: OutsideMultiplier = {
+  otherAdditive: 0,
+  otherFactors: 1,
+};
+/** How far ahead the score of a buy looks. */
+const BUY_DAYS = 30;
+/** The least hours that a Monocle is counted to lie on its Observation. */
+const MONOCLE_HOURS = 24;
 /** The least gain worth a new layout, as a share. */
 export const LEAST_GAIN = 0.001;
 /** Kaleidoscope layouts one search tries before it settles for the best so
  *  far. A count, not a time: the same input gives the same plan anywhere.
  *  Made-up accounts at levels 70 to 140 with every Observation found needed
  *  at most 143; the limit would take about 2 s. */
-export const LAYOUT_LIMIT = 20_000;
+const LAYOUT_LIMIT = 20_000;
 /** The same for each of the many searches that value an Insight level, which
  *  needed at most 65. */
 const WORTH_LAYOUT_LIMIT = 500;
@@ -364,10 +372,11 @@ const byPlace = (
  * Kaleidoscopes placed again for it: with today's, an Observation without a
  * Glass would never get a Monocle and so never earn a Glass.
  */
-export const insightWorth = ({
-  account,
-  multiplier,
-}: LensPlanInput): { worth: number[]; proven: boolean } => {
+export const insightWorth = (
+  { account, multiplier }: LensPlanInput,
+  days: number
+): { worth: number[]; proven: boolean } => {
+  const horizon = days * 24;
   const worth = OBSERVATIONS.map(() => 0);
   let proven = true;
   const places = placesOf(account);
@@ -416,7 +425,7 @@ export const insightWorth = ({
     for (let levels = 1; levels <= LEVELS_AHEAD; levels++) {
       cost += insightToNextLevel(o, insightLevel + levels - 1);
       const hours = Math.max(0, cost) / pace;
-      if (hours >= HORIZON_HOURS) {
+      if (hours >= horizon) {
         break;
       }
       const then = bestRate(
@@ -431,12 +440,11 @@ export const insightWorth = ({
         first
       );
       ({ first } = then);
-      // A level that comes sooner than the next plan still takes its Monocle
-      // until then.
-      const spent = Math.max(cost, pace * PLAN_EVERY_HOURS);
+      // A level that comes sooner still takes its Monocle that long.
+      const spent = Math.max(cost, pace * MONOCLE_HOURS);
       worth[o] = Math.max(
         worth[o] as number,
-        ((then.value - now.value) * (HORIZON_HOURS - hours)) / spent
+        ((then.value - now.value) * (horizon - hours)) / spent
       );
     }
   }
@@ -459,17 +467,16 @@ export type LensPlan = {
 };
 
 export type LensPlans = {
-  /** Research Auto's: the most Research EXP over 30 days. */
+  /** The best by the score: Insight counts for what it is worth later. */
   invest: LensPlan;
-  /** The one-use `lenses` mode's: the most Research EXP per hour today, and
-   *  only the Monocles are placed for later. */
+  /** The most Research EXP per hour today, and only the Monocles are placed
+   *  for later. */
   once: LensPlan;
-  /** Bonuses counted as 0 that the gain at once rests on. A forecast names
-   *  those that count over time. */
+  /** Bonuses counted as 0 that the gain at once rests on. */
   missing: ResearchBonus[];
 };
 
-/** So much more a Glass counts than a Monocle in the one-use rule. */
+/** So much more a Glass counts than a Monocle in `once`. */
 const TODAY_FIRST = 1e6;
 
 /** How many Lenses of `after` do not lie where one of their kind lay. */
@@ -488,7 +495,8 @@ export const lensMoves = (
 };
 
 /** The layout found, with the Lenses it had no use for where they lie, or
- *  where there is room when their place is taken. */
+ *  where there is room when they lie on no Observation or their place is
+ *  taken. */
 const layoutOf = (
   account: ResearchAccount,
   places: readonly Place[],
@@ -520,12 +528,8 @@ const layoutOf = (
         add(i);
       }
     });
-    // One that lies on no Observation and is of no use stays there.
-    const onNone = account.lenses.filter(
-      (lens) => lens.kind === kind && lens.observation === null
-    ).length;
-    for (let i = 0; i < places.length && left > onNone; i++) {
-      while (left > onNone && free(i) > 0) {
+    for (let i = 0; i < places.length && left > 0; i++) {
+      while (left > 0 && free(i) > 0) {
         add(i);
       }
     }
@@ -547,6 +551,42 @@ const layoutOf = (
   ];
 };
 
+/** The Lenses where they lie, and each that lies on no Observation where
+ *  `score` is highest; one without a free place stays (#757). */
+export const withLoosePlaced = (
+  account: ResearchAccount,
+  score: (lenses: readonly PlacedLens[]) => number
+): PlacedLens[] => {
+  const placed: PlacedLens[] = account.lenses.map(({ kind, observation }) => ({
+    kind,
+    observation,
+  }));
+  for (const [slot, { kind, observation }] of account.lenses.entries()) {
+    if (kind === null || observation !== null) {
+      continue;
+    }
+    let best = -Infinity;
+    let at: number | null = null;
+    for (const place of placesOf({ ...account, lenses: placed })) {
+      const lying = KINDS.reduce((sum, one) => sum + place.now[one], 0);
+      if (lying >= place.room) {
+        continue;
+      }
+      const value = score(
+        placed.map((lens, i) =>
+          i === slot ? { kind, observation: place.observation } : lens
+        )
+      );
+      if (value > best) {
+        best = value;
+        at = place.observation;
+      }
+    }
+    placed[slot] = { kind, observation: at };
+  }
+  return placed;
+};
+
 const gain = (after: number, before: number): number | null =>
   before > 0 ? after / before - 1 : null;
 
@@ -564,7 +604,7 @@ export const bestLensScore = ({
 }: LensPlanInput): { value: number; proven: boolean } => {
   const places = placesOf(account);
   const values = lensValues(account, multiplier).value;
-  const { worth, proven } = insightWorth({ account, multiplier });
+  const { worth, proven } = insightWorth({ account, multiplier }, BUY_DAYS);
   const found = search({
     places,
     glass: byPlace(places, values.glass),
@@ -580,9 +620,10 @@ export const bestLensScore = ({
   return { value: found.value, proven: proven && found.proven };
 };
 
-/** Both Lens plans of an account. */
+/** Both Lens plans of an account, by the score over `days`. */
 export const planLenses = (
   { account: given, multiplier }: LensPlanInput,
+  days: number,
   limit = LAYOUT_LIMIT
 ): LensPlans => {
   // The Research screen is open while Lenses move, so its totals are counted
@@ -591,7 +632,7 @@ export const planLenses = (
   const places = placesOf(account);
   const lenses = countKinds(account);
   const values = lensValues(account, multiplier).value;
-  const { worth, proven } = insightWorth({ account, multiplier });
+  const { worth, proven } = insightWorth({ account, multiplier }, days);
 
   const measure = (layout: readonly PlacedLens[]) => {
     const placed = { ...account, lenses: layout };
@@ -634,15 +675,25 @@ export const planLenses = (
       },
     };
   };
-  const orStay = (plan: LensPlan, move: boolean): LensPlan =>
-    move && plan.moves > 0
-      ? plan
-      : {
-          lenses: [...account.lenses],
-          moves: 0,
-          atOnce: gain(now.rate, now.rate),
-          proven: plan.proven,
-        };
+  // A Lens on no Observation earns nothing, so it is placed however little it
+  // gives.
+  const isLoose = account.lenses.some(
+    ({ kind, observation }) => kind !== null && observation === null
+  );
+  const orStay = (plan: LensPlan, move: boolean): LensPlan => {
+    if (move && plan.moves > 0) {
+      return plan;
+    }
+    const layout = isLoose
+      ? withLoosePlaced(account, (list) => measure(list).score)
+      : [...account.lenses];
+    return {
+      lenses: layout,
+      moves: lensMoves(account.lenses, layout),
+      atOnce: gain(isLoose ? measure(layout).rate : now.rate, now.rate),
+      proven: plan.proven,
+    };
+  };
 
   const invest = best(1);
   const once = best(TODAY_FIRST);
@@ -653,110 +704,20 @@ export const planLenses = (
   };
 };
 
-// ── Playing a plan forward ──────────────────────────────────────────────────
-
-/** One day played with the Lenses planned at its start. */
-export type PlannedDay = {
-  /** Research EXP. */
-  earned: number;
-  /** False when the search for its plan stopped at its limit. */
-  proven: boolean;
-  /** Bonuses counted as 0. */
-  missing: ResearchBonus[];
-};
-
-/** An Observation found on the way: before the plan of `day`, 0 for the first. */
-export type Find = { observation: number; day: number };
-
-/** The account at the start of a day, with what is found by then. */
-export const withFinds = (
-  account: ResearchAccount,
-  finds: readonly Find[],
-  day: number
-): ResearchAccount => {
-  const found = new Set(
-    finds.filter((find) => find.day <= day).map((find) => find.observation)
-  );
-  return found.size === 0
-    ? account
-    : {
-        ...account,
-        observations: account.observations.map((observation, o) =>
-          found.has(o) ? { ...observation, found: true } : observation
-        ),
-      };
-};
-
-/** Each of the next `days` with the Lenses planned again every day: by
- *  Research Auto's plan, or by that of the one-use mode. */
-export const playPlannedDays = (
-  { account, multiplier }: LensPlanInput,
-  days: number,
-  {
-    finds = [],
-    by = "invest",
-  }: { finds?: readonly Find[]; by?: "invest" | "once" } = {}
-): PlannedDay[] => {
-  // The Research screen opens every day, so its totals keep up.
-  let { counted: _, ...now }: ResearchAccount = account;
-  return Array.from({ length: days }, (_day, day) => {
-    now = withFinds(now, finds, day);
-    const { lenses, proven } = planLenses({ account: now, multiplier })[by];
-    const { value, missing } = playForward(
-      { ...now, lenses },
-      multiplier,
-      PLAN_EVERY_HOURS
-    );
-    now = value.account;
-    return { earned: value.earned, proven, missing };
-  });
-};
-
-/** Research EXP earned in `days` with the Lenses planned again every day. */
-export const playPlanned = (input: LensPlanInput, days: number): number =>
-  playPlannedDays(input, days).reduce((total, { earned }) => total + earned, 0);
-
-/** What each plan changes of the Research EXP earned in 30 days, as a share;
- *  null when nothing is earned without it. */
-export type LensForecast = {
-  /** With the Lenses planned again every day. */
-  invest: number | null;
-  /** With the one-use layout placed today and then left alone. */
-  once: number | null;
-  /** Bonuses counted as 0 on the way. */
-  missing: ResearchBonus[];
-};
-
-export const forecastLenses = (
-  input: LensPlanInput,
-  { once }: LensPlans
-): LensForecast => {
-  const leftAlone = (lenses: readonly PlacedLens[]) =>
-    playForward({ ...input.account, lenses }, input.multiplier, HORIZON_HOURS);
-  const asNow = leftAlone(input.account.lenses);
-  return {
-    invest: gain(playPlanned(input, HORIZON_DAYS), asNow.value.earned),
-    once: gain(leftAlone(once.lenses).value.earned, asNow.value.earned),
-    missing: asNow.missing,
-  };
-};
-
 /**
- * The multiplier to plan with until the Additive part is measured: the parts
- * a plan can compute and nothing else in it (#370). `measured` is the
- * Research multiplier when two Saves gave it. Any gain over time that rests
- * on this is an estimate.
+ * The multiplier to predict a rate with until the Additive part is measured:
+ * what the app can compute, scaled to the Research multiplier `measured`.
  */
 export const assumedMultiplier = (
   account: ResearchAccount,
   measured: number | null
 ): OutsideMultiplier => {
-  const alone = { otherAdditive: 0, otherFactors: 1 };
   const lenses = lensSum(account).value;
   return measured === null || lenses <= 0
-    ? alone
+    ? PLAN_MULTIPLIER
     : {
-        ...alone,
-        otherFactors: (measured * lenses) / expPerHour(account, alone).value,
+        ...PLAN_MULTIPLIER,
+        otherFactors:
+          (measured * lenses) / expPerHour(account, PLAN_MULTIPLIER).value,
       };
 };

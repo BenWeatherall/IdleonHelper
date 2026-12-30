@@ -7,7 +7,7 @@
  */
 import type { AtLeast, ConstructionSave } from "@/types/construction-save";
 import { JEWEL_COG_NEEDS_WAITING, jewelCogsLeft } from "../daily-allowance";
-import { CLOUD_WRITE_INTERVAL_MS } from "../save-lag";
+import { CLOUD_WRITE_INTERVAL_MS, newestCount } from "../save-lag";
 import {
   COST_CRUNCHER,
   JELLYFISH_SLOT,
@@ -17,6 +17,7 @@ import {
 } from "./buildings";
 import { hoursToOpen, lockedCogSlots, openingHours } from "./cog-slots";
 import { LEAST_GAIN } from "./goal";
+import { HUNT_ROOM } from "./hunt";
 import {
   type ConstructionCogs,
   constructionCogs,
@@ -30,11 +31,9 @@ import { surplusCogs } from "./surplus";
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
-/** This many free Spare places above those kept free make collecting due. */
-const HUNT_ROOM = 10;
 /** How far past a Save its rates are trusted: the game writes a newer one well
  *  before. Else it is closed, and what comes in then is not known. */
-const TRUSTED_MS = 2 * CLOUD_WRITE_INTERVAL_MS;
+export const TRUSTED_MS = 2 * CLOUD_WRITE_INTERVAL_MS;
 
 /** From one Construction Cycle to the next. */
 const REGULAR_MS = 4 * HOUR_MS;
@@ -163,6 +162,8 @@ export type NotDueReason =
       kind:
         /** The player's: its switch is off. */
         | "off"
+        /** The Cog hunt's, while one is on. */
+        | "hunting"
         /** Construction itself, for the character played last. */
         | "locked"
         | "allHighest"
@@ -369,6 +370,22 @@ export const dueSave = (
     },
   };
 };
+
+/** With the Jewel Cogs left as the game showed them, while a Save may not show
+ *  them yet. */
+export const withJewelCogsSeen = (
+  save: DueSave,
+  seen: { left: number; seenAt: number } | null
+): DueSave => ({
+  ...save,
+  collect: {
+    ...save.collect,
+    jewelCogsLeft: newestCount(seen, {
+      left: save.collect.jewelCogsLeft,
+      at: save.receivedAt,
+    }),
+  },
+});
 
 /** `hours` from the Save on; null when there is no telling. */
 const timeOf = (
@@ -621,6 +638,10 @@ export type DueInput = {
   now: number;
   /** All on when left out. */
   switches?: ConstructionSwitches;
+  /** Of the collecting only the day's Jewel Cogs count, not the hunt. */
+  jewelCogsOnly?: boolean;
+  /** A Cog hunt is on: trash, board and collect are its (ADR 0083). */
+  isHunting?: boolean;
   holds?: { trash?: Hold | null; board?: Hold | null };
 };
 
@@ -630,6 +651,8 @@ export const decideDue = ({
   plan,
   now,
   switches = ALL_JOBS,
+  jewelCogsOnly = false,
+  isHunting = false,
   holds = {},
 }: DueInput): Verdicts => {
   const unlessHeld = (hold: Hold | null | undefined, verdict: Verdict) =>
@@ -643,7 +666,9 @@ export const decideDue = ({
         ? { due: false, why: [{ kind: "locked" }] }
         : save.open === null
           ? { due: null, why: [{ kind: "openUnknown" }] }
-          : decide();
+          : isHunting && job !== "buildings" && job !== "flags"
+            ? { due: false, why: [{ kind: "hunting" }] }
+            : decide();
   return {
     buildings: unlessOff("buildings", () => buildingsDue(save, now)),
     flags: unlessOff("flags", () => flagsDue(save, now)),
@@ -651,7 +676,9 @@ export const decideDue = ({
       unlessHeld(holds.trash, trashDue(save, plan))
     ),
     board: unlessOff("board", () => unlessHeld(holds.board, boardDue(plan))),
-    collect: unlessOff("collect", () => collectDue(save)),
+    collect: unlessOff("collect", () =>
+      jewelCogsOnly ? jewelCogsDue(save) : collectDue(save)
+    ),
   };
 };
 

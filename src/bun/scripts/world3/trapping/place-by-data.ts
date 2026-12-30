@@ -1,4 +1,4 @@
-// Places the traps of every character by the game's own state (ADR 0080).
+// Places the traps of every character by the game's own state (ADR 0123).
 
 import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";

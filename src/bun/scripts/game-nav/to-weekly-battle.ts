@@ -1,5 +1,5 @@
 // The way to the Weekly Battle from any map, planned by what the game says of
-// itself (ADR 0080): close what is open, teleport to the World 2 town, get the
+// itself (ADR 0123): close what is open, teleport to the World 2 town, get the
 // boss in the window, and click it. It opens at once, wherever the character
 // stands.
 //

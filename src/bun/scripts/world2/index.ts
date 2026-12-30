@@ -1,8 +1,4 @@
-import { alchemyUpgrade } from "./alchemy-upgrade/index";
+import { alchemy } from "./alchemy/index";
 import { weeklyBattlePlan, weeklyBattleRun } from "./weekly-battle";
 
-export const world2Scripts = [
-  weeklyBattlePlan,
-  weeklyBattleRun,
-  alchemyUpgrade,
-];
+export const world2Scripts = [weeklyBattlePlan, weeklyBattleRun, alchemy];

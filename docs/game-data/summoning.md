@@ -1,6 +1,6 @@
 # Summoning
 
-Summoning's matches by the game's own state (ADR 0080), read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/summoning.ts`; used by `match-by-data.ts` in `src/bun/scripts/world6/summoning`. The table that opens it is in [whereabouts.md](whereabouts.md).
+Summoning's matches by the game's own state (ADR 0123), read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/summoning.ts`; used by `match-by-data.ts` in `src/bun/scripts/world6/summoning`. The table that opens it is in [whereabouts.md](whereabouts.md).
 
 ## Sources
 

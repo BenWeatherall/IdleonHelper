@@ -1,6 +1,7 @@
 import type { Game, HsvMatcher, Point } from "../../game/game";
 import { logger } from "../../utils/logger";
 import type { Teleporter } from "./teleport";
+import { GAME_MENU, GameMenuOpen, keepMenuFrame } from "./world-map";
 
 const AUTO_MATCHER: HsvMatcher = {
   kind: "hsv",
@@ -19,7 +20,7 @@ const AUTO_CLICKS = 3;
 const AUTO_SHOWS_MS = 2000;
 const AUTO_POLL_MS = 150;
 /** When a map has loaded, the button is seen later than the game tells of
- *  AUTO: seen live in a boss room (ADR 0080). */
+ *  AUTO: seen live in a boss room (ADR 0123). */
 const AUTO_APPEARS_MS = 5000;
 
 class AutoNotSeen extends Error {}
@@ -38,8 +39,16 @@ const seeAuto = async (game: Pick<Game, "look">): Promise<AutoSeen> => {
       matcher: AUTO_MATCHER,
       threshold: AUTO_THRESHOLD,
     },
+    menu: GAME_MENU,
   });
 
+  // Whether the menu covers or dims the button is unknown (docs/game-input.md)
+  if (visible.menu.length > 0) {
+    await keepMenuFrame(game, "over-auto", visible.menu, (level, msg) =>
+      logger[level](msg)
+    );
+    throw new GameMenuOpen("AUTO cannot be told: the game menu is open");
+  }
   const [on] = visible.on;
   const [off] = visible.off;
   if (on) {
@@ -53,8 +62,9 @@ const seeAuto = async (game: Pick<Game, "look">): Promise<AutoSeen> => {
   );
 };
 
-/** Whether AUTO is on, by the game's own state (ADR 0079), else by its button;
- *  throws when that is not visible. */
+/** Whether AUTO is on, by the game's own state (ADR 0079), which holds under the
+ *  game menu too; else by its button. Throws then when that is not visible, and
+ *  while the game menu is open. */
 export const readAuto = async (
   game: Pick<Game, "look"> & Partial<Pick<Game, "whereabouts">>
 ): Promise<"on" | "off"> =>
@@ -97,7 +107,8 @@ export const setAuto = async (
  *  button may show it late: another click too soon would undo the first. */
 export const keepAuto = async (
   { game, wait, now }: Pick<Teleporter, "game" | "wait" | "now">,
-  state: "on" | "off"
+  state: "on" | "off",
+  maxClicks = AUTO_CLICKS
 ): Promise<void> => {
   const onceSeen = async <T>(run: () => Promise<T>): Promise<T> => {
     for (const end = now() + AUTO_APPEARS_MS; ;) {
@@ -115,7 +126,7 @@ export const keepAuto = async (
   if ((await onceSeen(() => readAuto(game))) === state) {
     return;
   }
-  for (let clicks = 0; clicks < AUTO_CLICKS; clicks++) {
+  for (let clicks = 0; clicks < maxClicks; clicks++) {
     await onceSeen(() => setAuto(state, game));
     const end = now() + AUTO_SHOWS_MS;
     do {
@@ -126,6 +137,6 @@ export const keepAuto = async (
     } while (now() < end);
   }
   throw new Error(
-    `AUTO could not be turned ${state}: ${AUTO_CLICKS} clicks did not show`
+    `AUTO could not be turned ${state}: ${maxClicks} ${maxClicks === 1 ? "click" : "clicks"} did not show`
   );
 };

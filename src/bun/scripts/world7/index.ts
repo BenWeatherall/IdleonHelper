@@ -1,4 +1,17 @@
+import { minehead } from "./minehead";
 import { research } from "./research";
-import { sushiStation } from "./sushi-station";
+import {
+  sushiCook,
+  sushiOrganize,
+  sushiSpice,
+  sushiUpgrade,
+} from "./sushi-station";
 
-export const world7Scripts = [sushiStation, research];
+export const world7Scripts = [
+  sushiCook,
+  sushiOrganize,
+  sushiUpgrade,
+  sushiSpice,
+  research,
+  minehead,
+];

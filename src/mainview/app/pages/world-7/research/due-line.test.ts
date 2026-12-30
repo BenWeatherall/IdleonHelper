@@ -2,7 +2,6 @@
 import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { dueWords } from "@/shared/research/due-words";
 import type { PlanAnswer } from "@/shared/research/plan";
 import type { ResearchTripState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
@@ -15,7 +14,7 @@ import type { LensPlanState } from "./use-lens-plan";
 const MAIN = {
   seen: null,
   tripButton: null,
-  buyButton: () => null,
+  buyButton: null,
   lensesButton: null,
   shapesButton: null,
   read: null,
@@ -28,11 +27,16 @@ type Research = (number | number[])[][];
 const saveText = (change: (key: Research) => void = () => {}, level = 68) => {
   const key = JSON.parse(sampleSave.data.Research) as Research;
   change(key);
-  const levels = [...sampleSave.data.Lv0_2];
-  levels[20] = level;
+  const levels = Object.fromEntries(
+    Array.from({ length: 11 }, (_, c) => {
+      const own = [...sampleSave.data[`Lv0_${c}` as "Lv0_2"]];
+      own[20] = level;
+      return [`Lv0_${c}`, own];
+    })
+  );
   return JSON.stringify({
     ...sampleSave,
-    data: { ...sampleSave.data, Research: JSON.stringify(key), Lv0_2: levels },
+    data: { ...sampleSave.data, Research: JSON.stringify(key), ...levels },
   });
 };
 
@@ -40,7 +44,8 @@ const saveText = (change: (key: Research) => void = () => {}, level = 68) => {
 const rows = (
   rawJson = saveText(),
   plan: LensPlanState = PLANNING,
-  seen: ResearchTripState | null = null
+  seen: ResearchTripState | null = null,
+  isKept = false
 ) => {
   const html = renderToStaticMarkup(
     createElement(ResearchView, {
@@ -48,6 +53,7 @@ const rows = (
         kind: "ready",
         glance: readGlance(rawJson)!,
         newer: false,
+        isKept,
         rate: NO_RATE,
       },
       plan,
@@ -73,19 +79,16 @@ const PLANNING: LensPlanState = { kind: "planning" };
 /** A plan with as many moves and buys as named; the rows' boards are shut or
  *  show no more than these. */
 const planned = (lensMoves: number, shapeMoves: number): LensPlanState => {
-  const plan = {
-    lenses: readGlance(saveText())!.saved!.account.lenses,
-    moves: lensMoves,
-    atOnce: 0,
-    proven: true,
-  };
   return {
     kind: "ready",
     answer: {
-      invest: plan,
-      once: plan,
-      missing: [],
-      in30Days: { invest: 0, once: 0, missing: [] },
+      lenses: {
+        lenses: readGlance(saveText())!.saved!.account.lenses,
+        moves: lensMoves,
+        atOnce: 0,
+        in7Days: 0,
+        missing: [],
+      },
       shapes: {
         moves: Array.from({ length: shapeMoves }, () => ({
           shape: 0,
@@ -93,7 +96,7 @@ const planned = (lensMoves: number, shapeMoves: number): LensPlanState => {
           to: { x: 0, y: 0 },
         })),
         atOnce: 0,
-        in30Days: 0,
+        in7Days: 0,
         missing: [],
       },
       buys: { points: null, buys: [], passedOver: [], unknown: [] },
@@ -114,8 +117,7 @@ describe("each row says whether its job is due, and why", () => {
 
   it("the layout, once the plan has a move or none", () => {
     expect(rows(saveText(), planned(12, 0))).toMatchObject({
-      lenses:
-        "due: Research Auto has not planned yet, and the plan has a move worth making",
+      lenses: "due: the plan has a move worth making",
       shapes: "not due: no move is worth making now",
     });
   });
@@ -143,6 +145,48 @@ describe("each row says whether its job is due, and why", () => {
     );
   });
 
+  // As the Dashboard alert has it: it goes by all that the trip gave up.
+  it("a trip that could not get anywhere today, though the Save lacks the way", () => {
+    const { data } = JSON.parse(saveText());
+    const lost = JSON.stringify({
+      ...sampleSave,
+      data: { ...data, KLA_2: undefined },
+    });
+    const until = Date.now() + 60_000;
+    const notSeen = [26, 27, 28].map((observation) => ({
+      character: 2,
+      observation,
+      until,
+    }));
+    const seen = { rolls: null, found: [], notSeen };
+    expect(rows(lost, PLANNING, seen).observations).toContain(
+      "not due: a trip today could not get to"
+    );
+  });
+
+  it("no rolls by a Save kept from before, whatever it says of them", () => {
+    const kept = (rolls: number, seen: ResearchTripState | null = null) =>
+      rows(
+        saveText((key) => (key[7]![2] = rolls)),
+        planned(12, 0),
+        seen,
+        true
+      );
+    for (const rolls of [0, 8]) {
+      expect(kept(rolls)).toMatchObject({
+        observations:
+          "not known: the Save is one kept from before, so how many Observation rolls are left today is not known until a new one comes",
+        lenses: "due: the plan has a move worth making",
+      });
+    }
+    // What a trip of today read in the game is known.
+    const now = Date.now();
+    const read = { left: 0, seenAt: now, until: now + 60_000 };
+    expect(kept(8, { rolls: read, notSeen: [], found: [] }).observations).toBe(
+      "not due: no Observation roll is left before the daily reset"
+    );
+  });
+
   it("a trip after what the last one saw, though the Save is older", () => {
     const trip = (seen: Partial<ResearchTripState>) =>
       rows(saveText(), PLANNING, {
@@ -158,15 +202,21 @@ describe("each row says whether its job is due, and why", () => {
     expect(trip({ found: [26, 27, 28] })).toBe(
       "not due: every open Observation is found"
     );
-    expect(trip({ notSeen: [{ observation: 27, until }] })).toBe(
+    expect(trip({ notSeen: [{ character: 2, observation: 27, until }] })).toBe(
       "due: 8 Observation rolls left, and the way is open to Coralcave Coral, Monster Decoy"
     );
-    const hidden = [26, 27, 28].map((observation) => ({ observation, until }));
-    expect(trip({ notSeen: hidden })).toContain("did not come into view");
+    const hidden = [26, 27, 28].map((observation) => ({
+      character: 2,
+      observation,
+      until,
+    }));
+    expect(trip({ notSeen: hidden })).toContain(
+      "a trip today could not get to"
+    );
   });
 
   it("level 0", () => {
-    const zero = "not due: the active character is at Research level 0";
+    const zero = "not due: the Research level is 0";
     expect(rows(saveText(undefined, 0))).toEqual({
       observations: zero,
       buy: zero,
@@ -189,41 +239,5 @@ describe("each row says whether its job is due, and why", () => {
       shapes:
         "not due: there is no Grid shape yet: the first normally comes at level 20",
     });
-  });
-});
-
-describe("the words for what a Run leaves", () => {
-  const at = new Date(2026, 11, 23, 9, 5).getTime();
-  const until = new Date(2026, 11, 24, 9, 5).getTime();
-
-  it("name what is new since the last plan", () => {
-    const since = ["level", "lens"] as const;
-    expect(
-      dueWords({
-        due: true,
-        why: { kind: "moves", moves: 1, since: [...since] },
-      }).why
-    ).toBe(
-      "the Save shows a new Research level, a new Lens, and the plan has a move worth making"
-    );
-  });
-
-  it("say when it plans again", () => {
-    expect(
-      dueWords({ due: false, why: { kind: "planned", at, until } }).why
-    ).toBe(
-      "planned Wed 09:05, and again Thu 09:05 or when the Save shows something new"
-    );
-  });
-
-  it("say what a job waits for that ran for nothing", () => {
-    expect(
-      dueWords({
-        due: false,
-        why: { kind: "settled", found: "contradicted", until },
-      }).why
-    ).toBe(
-      "the screen did not agree with the Save: it waits for a change in the Save, until Thu 09:05 at the latest"
-    );
   });
 });

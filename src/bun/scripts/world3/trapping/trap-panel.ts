@@ -1,5 +1,5 @@
 // Steps on the panels of the traps, each led by the game's own state (ADR
-// 0080): the game says what is open and where a button is, the button's image
+// 0123): the game says what is open and where a button is, the button's image
 // must be seen on it before a click, and the state read afterwards says whether
 // the click landed. Only what did not land is done again (docs/game-input.md).
 

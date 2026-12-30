@@ -22,14 +22,26 @@ describe("save holder", () => {
     const time = clock(5000);
     const holder = createSaveHolder({ now: time.now });
 
+    expect(holder.text()).toBeNull();
     holder.put(envelope(4000), { fromCache: true });
 
+    expect(holder.text()).toBe(envelope(4000));
     expect(holder.latest()).toEqual({
       save: { data: { Sushi: "[[1]]" }, companion: null, lastUpdated: 4000 },
       lastUpdated: 4000,
       receivedAt: 5000,
       fromCache: true,
     });
+  });
+
+  test("tells of every new Save, and not of a cleared one", () => {
+    const holder = createSaveHolder();
+    const seen: (number | null)[] = [];
+    holder.onSave(({ lastUpdated }) => seen.push(lastUpdated));
+    holder.put(envelope(1), { fromCache: true });
+    holder.put(null, { fromCache: false });
+    holder.put(envelope(2), { fromCache: false });
+    expect(seen).toEqual([1, 2]);
   });
 
   test("a cleared Save empties the holder", () => {

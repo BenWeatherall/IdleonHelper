@@ -33,13 +33,30 @@ export const RESEARCH = parseResearch(sampleSave)!;
 
 /** The account of the known Save, whose rates were read on screen. */
 export const KNOWN: ResearchAccount = {
-  level: RESEARCH.activeCharacter!.level!,
-  exp: RESEARCH.activeCharacter!.exp!,
+  level: RESEARCH.accountLevel!.level,
+  exp: RESEARCH.accountLevel!.exp!,
   squares: RESEARCH.squares,
   observations: RESEARCH.observations,
   lenses: RESEARCH.lenses,
   bonuses: KNOWN_BONUSES,
 };
+
+/** By slot: good for the EXP of today, so a plan's investment lowers it. */
+const LENSES_FOR_TODAY = [10, 10, 9, 8, 9, 5, 8, 5, 4, 4, 2, 7, 1, 2];
+
+/** `account` with 11 Observations found and all the Lenses on them: planned as
+ *  the full account is, in a fraction of the time (#653). */
+export const withFewFound = (account: ResearchAccount): ResearchAccount => ({
+  ...account,
+  observations: account.observations.map((one, o) => ({
+    ...one,
+    found: o < 11,
+  })),
+  lenses: account.lenses.map((lens, slot) => ({
+    ...lens,
+    observation: LENSES_FOR_TODAY[slot]!,
+  })),
+});
 
 /** `account` with some Grid squares changed. */
 export const withSquares = (
@@ -72,3 +89,33 @@ export const MULTIPLIER: OutsideMultiplier = splitMultiplier(KNOWN, {
 
 export const rate = (account: ResearchAccount): number =>
   expPerHour(account, MULTIPLIER).value;
+
+/** The known Research grid with no shape on it, 3 to 7 Observations and 1 to 5
+ *  Lenses, the same for the same seed. For 9 and 13 one Run for the Lenses and
+ *  then one for the Grid shapes do not place the best layout. */
+export const ofFewLenses = (seed = 13): ResearchAccount => {
+  const few = withFewFound(KNOWN);
+  let state = seed * 7919;
+  const next = (below: number) => {
+    state = (state * 1_103_515_245 + 12_345) % 2 ** 31;
+    return Math.floor((state / 2 ** 31) * below);
+  };
+  const count = 3 + next(5);
+  const observations = few.observations.map((one, o) => ({
+    ...one,
+    found: o < count,
+    insightLevel: next(12),
+    insightExp: 0,
+  }));
+  const most = 1 + next(5);
+  return {
+    ...few,
+    observations,
+    lenses: few.lenses
+      .filter((_, i) => i % 3 === seed % 3)
+      .slice(0, most)
+      .map(({ kind }, i) => ({ kind, observation: i % count })),
+    level: 60 + next(50),
+    squares: few.squares.map((square) => ({ ...square, shape: null })),
+  };
+};

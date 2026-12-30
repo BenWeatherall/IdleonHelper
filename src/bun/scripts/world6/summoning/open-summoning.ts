@@ -1,5 +1,5 @@
 // Opens Summoning from wherever the character is: the way planned by the game's
-// own state first (ADR 0080), and the images when that cannot tell or did not
+// own state first (ADR 0123), and the images when that cannot tell or did not
 // get there.
 
 import type { Game } from "../../../game/game";

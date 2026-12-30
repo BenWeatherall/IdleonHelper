@@ -1,6 +1,6 @@
 # Trapping
 
-The traps of every character, and the three panels they are placed, deleted and collected on, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/traps.ts`; used by `src/bun/scripts/world3/trapping`.
+The traps of every character, and the three panels they are placed, deleted and collected on, by the game's own state (ADR 0123). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/traps.ts`; used by `src/bun/scripts/world3/trapping`.
 
 ## Sources
 

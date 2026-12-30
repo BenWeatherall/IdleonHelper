@@ -1,36 +1,26 @@
 // What an Observation trip would do now: the glance at the Save, with what the
 // last trips saw in the game since.
+import { type SeenNow, seenNow } from "@/shared/research/due-now";
 import { type NoTrip, noTripReason } from "@/shared/research/trip";
-import { newestCount } from "@/shared/save-lag";
 import type { ResearchTripState } from "@/types/scripts";
 import type { MissingObservation, ResearchGlance } from "./glance";
 
-export type TripNow = {
-  rollsLeft: number | null;
+export type TripNow = SeenNow & {
   missing: MissingObservation[];
   noTrip: NoTrip | null;
-  /** Found since the Save was written. */
-  found: readonly number[];
 };
 
-/** `now` is null when the Save's age is not known. */
+/** `now` is null when the Save's age is not known; `isKept` as for
+ *  `seenNow`. */
 export const tripNow = (
   glance: ResearchGlance,
   seen: ResearchTripState | null,
-  now: number | null
+  now: number | null,
+  isKept = false
 ): TripNow => {
-  const isToday = ({ until }: { until: number }) => now === null || now < until;
-  const { rolls = null, notSeen = [], found = [] } = seen ?? {};
-  const rollsLeft = newestCount(
-    rolls !== null && isToday(rolls) ? rolls : null,
-    {
-      left: glance.rollsLeft,
-      at: glance.receivedAt,
-    }
-  );
-  const hidden = new Set(
-    notSeen.filter(isToday).map(({ observation }) => observation)
-  );
+  const today = seenNow(glance, seen, now, isKept);
+  const { rollsLeft, notSeen, found } = today;
+  const hidden = new Set(notSeen);
   const missing = glance.missing
     .filter(({ observation }) => !found.includes(observation))
     .map((one) =>
@@ -39,9 +29,8 @@ export const tripNow = (
         : one
     );
   return {
-    rollsLeft,
+    ...today,
     missing,
-    found,
     noTrip: noTripReason(glance.character, missing, rollsLeft),
   };
 };

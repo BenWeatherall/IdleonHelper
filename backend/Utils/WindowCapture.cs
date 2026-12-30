@@ -34,7 +34,7 @@ public static class WindowCapture
     /// <summary>
     /// One Frame, BGR, and the process it is of. Where the
     /// title bar is higher, the picture is cut out below it; at a size that does
-    /// not show it pixel for pixel, its pixels are won back (ADR 0081).
+    /// not show it pixel for pixel, its pixels are won back (ADR 0124).
     /// </summary>
     internal static (Mat Image, int ProcessId) Capture(GameWindow window, CancellationToken ct)
     {

@@ -1,21 +1,24 @@
 import { BrowserView } from "electrobun/bun";
 import { errorMessage } from "../shared/error-message";
 import type { AppRPC } from "../shared/rpc-schema";
-import { cancelSignIn, signIn } from "./auth/auth-rpc";
+import { appAlerts } from "./alerts/index";
+import { cancelSignIn, restoreSignIn, signIn, signOut } from "./auth/auth-rpc";
 import { isDevBuild } from "./build-info";
 import { getMainWindow } from "./main-window";
 import {
+  autoSettingsCame,
+  dailyAutoAsks,
   freezeBoard,
   gameRestart,
   queueBlock,
   queueEngine,
 } from "./queue/index";
+import { clearQueue, endWithLastRun, updateItemArgs } from "./queue/last-run";
 import { saveHolder } from "./save/save-holder";
 import { constructionCycles } from "./scripts/world3/construction/app-cycles";
 import { pastSessions } from "./scripts/world3/construction/past-cycles";
-import { researchCycles } from "./scripts/world7/research/app-cycles";
-import { pastCycles } from "./scripts/world7/research/past-cycles";
-import { sushiSessions } from "./scripts/world7/sushi-station/app-sessions";
+import { mineheadCycles } from "./scripts/world7/minehead/app-cycles";
+import { pastMineheadCycles } from "./scripts/world7/minehead/past-cycles";
 import { getState, setState } from "./state-hub";
 import { getLogs, logger } from "./utils/index";
 
@@ -39,11 +42,23 @@ export const createAppRpc = () =>
         },
         queueUpdateArgs: ({ itemId, args }) => {
           logger.log(`RPC: queueUpdateArgs ${itemId}`);
-          return queueEngine.updateArgs(itemId, args);
+          return updateItemArgs(queueEngine, itemId, args);
+        },
+        queueLastRun: ({ itemId, args }) => {
+          logger.log(`RPC: queueLastRun ${itemId}`);
+          return endWithLastRun(queueEngine, itemId, args);
         },
         queueClear: () => {
           logger.log("RPC: queueClear");
-          queueEngine.clear();
+          clearQueue(queueEngine);
+        },
+        queuePause: () => {
+          logger.log("RPC: queuePause");
+          queueEngine.pause();
+        },
+        queueResume: () => {
+          logger.log("RPC: queueResume");
+          queueEngine.resume();
         },
         freezeNoticeClose: ({ id }) => freezeBoard.closeNotice(id),
         freezeLookNow: () => {
@@ -64,12 +79,32 @@ export const createAppRpc = () =>
           const current = getState("scriptConfigs");
           setState("scriptConfigs", { ...current, [scriptId]: args });
         },
+        autoSettingsPublish: ({ scriptId, settings }) =>
+          autoSettingsCame(scriptId, settings),
+        sushiSettingsPublish: ({ settings }) =>
+          appAlerts.sushiSettingsCame(settings),
+        dailyAutoSwitch: ({ on }) => {
+          logger.log(`RPC: dailyAutoSwitch ${on}`);
+          dailyAutoAsks.setOn(on);
+        },
+        dailyEntrySwitch: ({ entryId, on }) => {
+          logger.log(`RPC: dailyEntrySwitch ${entryId} ${on}`);
+          dailyAutoAsks.setSwitch(entryId, on);
+        },
+        dailyGapSet: ({ minutes }) => {
+          logger.log(`RPC: dailyGapSet ${minutes}`);
+          dailyAutoAsks.setGap(minutes);
+        },
+        dailyRunNow: () => {
+          logger.log("RPC: dailyRunNow");
+          dailyAutoAsks.runNow();
+        },
         appIsDev: () => isDevBuild(),
         authSignIn: () => signIn(),
         authCancel: () => cancelSignIn(),
-        sushiSessionsList: () => sushiSessions().list(),
-        sushiSessionRead: ({ sessionId }) => sushiSessions().read(sessionId),
-        researchCyclesList: () => pastCycles(researchCycles()),
+        authRestore: () => restoreSignIn(),
+        authSignOut: () => signOut(),
+        mineheadCyclesList: () => pastMineheadCycles(mineheadCycles()),
         constructionCyclesList: () => pastSessions(constructionCycles()),
       },
       messages: {

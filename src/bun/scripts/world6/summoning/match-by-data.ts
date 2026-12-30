@@ -1,4 +1,4 @@
-// Summoning matches by the game's own state (ADR 0080): it tells when a match
+// Summoning matches by the game's own state (ADR 0123): it tells when a match
 // can be begun, when it is won or lost, and when the chest takes a click. A
 // match takes a try, which only a win gives back, so none is begun again after
 // a loss. What the game does with each click: docs/game-data/summoning.md.
@@ -83,7 +83,7 @@ const readUntil = async (
 const readNow = (deps: MatchDeps): Promise<LiveSummoning> =>
   readUntil(deps, () => true, 0);
 
-/** The second source (ADR 0080): the button is seen where the game takes its
+/** The second source (ADR 0123): the button is seen where the game takes its
  *  click. It also brings the Game window to its size, which the points are
  *  for. */
 const mustBeSeen = async (

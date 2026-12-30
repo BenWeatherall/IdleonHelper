@@ -1,23 +1,27 @@
 /**
- * The one Research plan (#410, #412, #414, #420): the buys, the Lenses and the
- * Grid shapes for an account, on plain data. The page's worker and Research
- * Auto's ask the same, so the page shows what Research Auto will do.
+ * The plans the Research page shows (#410, #412, #414): the buys, and what the
+ * `lenses` and `shapes` jobs do for the Save, on plain data. The jobs plan with
+ * the same functions and the same numbers (ADR 0113).
  */
 import { type BuyPlan, planBuys, pointsToSpend } from "./buy-plan";
-import { forecastLenses, type LensForecast, type LensPlans } from "./lens-plan";
+import { PLAN_MULTIPLIER } from "./lens-plan";
+import type { ResearchBonus } from "./rules";
+import type { ShapePlanInput } from "./shape-plan";
 import {
-  type LayoutPlans,
-  planLayout,
-  type ShapePlanInput,
-} from "./shape-plan";
+  planWeekLenses,
+  planWeekShapes,
+  type WeekLenses,
+  type WeekShapes,
+} from "./week-plan";
 
-export type LensAnswer = LensPlans & {
-  /** The change of the Research EXP earned in 30 days, by plan. */
-  in30Days: LensForecast;
-  /** The Grid shapes for the Lenses of `invest`. */
-  shapes: LayoutPlans["shapes"];
-  /** Whether the Additive part is measured (#415). */
-  additiveMeasured: boolean;
+export type LayoutAnswer = {
+  /** For the Grid shapes as they lie. */
+  lenses: WeekLenses & {
+    /** Bonuses counted as 0. */
+    missing: ResearchBonus[];
+  };
+  /** For the Lenses as they lie. */
+  shapes: WeekShapes;
 };
 
 export type BuyAnswer = BuyPlan & {
@@ -26,30 +30,24 @@ export type BuyAnswer = BuyPlan & {
   points: number | null;
 };
 
-export type PlanJobInput = ShapePlanInput & {
-  /** Whether `multiplier` rests on a measured Additive part. */
-  additiveMeasured: boolean;
-  /** The jobs that are left to the player: what they would move is fixed input
-   *  for the others, and their own plan is only a suggestion. */
-  leftToPlayer?: { lenses: boolean; shapes: boolean };
+export type PlanJobInput = Pick<ShapePlanInput, "account" | "shapes"> & {
   /** The Research Points that missing bonuses give, as the screen showed
    *  them; null before it did. */
   hiddenPoints?: number | null;
 };
 
-export type PlanAnswer = LensAnswer & { buys: BuyAnswer };
+export type PlanAnswer = LayoutAnswer & { buys: BuyAnswer };
 
 /** How many levels to show while the Research Points are not known. */
 const LEVELS_AHEAD = 10;
 
-export const planJob = (input: PlanJobInput): PlanAnswer => {
-  const { lenses, shapes } = planLayout(input, input.leftToPlayer);
+export const planJob = (given: PlanJobInput): PlanAnswer => {
+  const input = { ...given, multiplier: PLAN_MULTIPLIER };
+  const shapes = planWeekShapes(input);
   const points = pointsToSpend(input.account, input.hiddenPoints);
   return {
-    ...lenses,
-    in30Days: forecastLenses(input, lenses),
+    lenses: { ...planWeekLenses(input), missing: shapes.missing },
     shapes,
-    additiveMeasured: input.additiveMeasured,
     buys: {
       points,
       ...planBuys({

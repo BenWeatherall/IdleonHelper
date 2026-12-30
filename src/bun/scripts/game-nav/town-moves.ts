@@ -1,7 +1,7 @@
-// The moves that every way to a place in a town shares (ADR 0080): the teleport
+// The moves that every way to a place in a town shares (ADR 0123): the teleport
 // to the town, and the walk until the place is in the window.
 
-import { WORLDS } from "../../../shared/research/world-map";
+import { WORLDS } from "../../../shared/world-map/maps";
 import type { LiveWhereabouts, Point } from "../../game/game";
 import type { Move } from "../_shared/route/route";
 import { Key } from "../keys";
@@ -93,8 +93,9 @@ export const townTeleport = (
     now,
     worlds: WORLDS,
     clearScreen: async () => {
-      await closePanels();
+      const isClear = (await closePanels()) !== false;
       await closeMessage();
+      return isClear;
     },
   };
   return {

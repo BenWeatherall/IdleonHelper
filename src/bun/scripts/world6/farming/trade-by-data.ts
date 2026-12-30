@@ -1,4 +1,4 @@
-// Trading crops with Legumulyte by the game's own state (ADR 0080). A trade
+// Trading crops with Legumulyte by the game's own state (ADR 0123). A trade
 // takes all crops in stock for one ticket and gives beans by the root of what
 // they are worth, so each plot is harvested and traded on its own. A ticket
 // is only dropped when it is seen, crops are in stock and the character stands
@@ -170,7 +170,7 @@ const showTicket = async (deps: TradeDeps): Promise<number> => {
   ) {
     throw new Error(`Page ${page + 1} of the bag did not open`);
   }
-  // The second source (ADR 0080). It also brings the Game window to its size.
+  // The second source (ADR 0123). It also brings the Game window to its size.
   const at = bagSlotAt(slot);
   const seen = await game.waitFor(TICKET_IMAGE);
   if (

@@ -3,11 +3,25 @@ import type { AppState } from "../types/scripts";
 import { getViewRpc } from "./main-window";
 
 const state: AppState = {
+  dueList: { kind: "noSave" },
+  dashboardAlerts: { kind: "noSave" },
+  dailyAuto: {
+    isOn: false,
+    problem: null,
+    plan: "off",
+    isDayKnown: false,
+    canRunNow: false,
+    steps: [],
+    shorts: [],
+    gapMinutes: 15,
+    nextVisit: null,
+  },
   queue: {
     engineState: "idle",
     runningItem: null,
     queue: [],
   },
+  queueNote: null,
   freeze: { activity: null, isRestartOn: false, notices: [] },
   backendStatus: {
     status: "connecting",
@@ -40,16 +54,25 @@ const state: AppState = {
   scriptConfigs: {},
   cardDropRate: null,
   emperorFight: null,
-  sushiAuto: null,
+  alchemyParticleUpgrades: null,
+  alchemyPricesOff: [],
   constructionJewelCogs: null,
   constructionTrimmedSlots: null,
   constructionBoard: null,
   constructionAuto: null,
+  constructionHunt: null,
   researchTrip: { rolls: null, notSeen: [], found: [] },
   researchRate: null,
-  researchAdditive: null,
   researchHiddenPoints: null,
-  researchAuto: null,
+  minehead: {
+    unfinished: null,
+    buyingStoppedAt: null,
+    measured: null,
+    triesSeen: null,
+    unread: null,
+    boughtOn: null,
+  },
+  mineheadAuto: null,
 };
 
 export function setState<K extends keyof AppState>(
@@ -62,4 +85,9 @@ export function setState<K extends keyof AppState>(
 
 export function getState<K extends keyof AppState>(key: K): AppState[K] {
   return state[key];
+}
+
+/** All of it, for a worker: it is copied on the way there. */
+export function getAppState(): AppState {
+  return state;
 }

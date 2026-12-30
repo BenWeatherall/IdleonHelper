@@ -11,14 +11,13 @@
 
 import type { RPCSchema } from "electrobun/rpc";
 import type { LogEntry } from "../types/logs";
-import type { AppState, ScriptMap } from "../types/scripts";
+import type { AppState, ScriptMap, SushiSettings } from "../types/scripts";
 import type {
   ConstructionCycleSummary,
   ConstructionSession,
 } from "./construction/cycle-summary";
-import type { ResearchCycleLine } from "./research/cycle-summary";
-import type { SessionInfo, SummaryAdded } from "./sessions";
-import type { CycleSummary, CycleSummaryAdded } from "./sushi/cycle-summary";
+import type { MineheadCycleLine } from "./minehead/cycle-summary";
+import type { SummaryAdded } from "./sessions";
 
 /** One queue enqueue, with the args correlated to the script id. */
 export type EnqueueParams = {
@@ -31,8 +30,21 @@ export type StateChanged = {
 }[keyof AppState];
 
 export type SignInResult =
-  | { ok: true; idToken: string }
+  /** `kept`: every build finds this sign-in at its start (ADR 0122). */
+  | { ok: true; idToken: string; kept: boolean }
   | { ok: false; code: string; message: string };
+
+/** The sign-in all builds share. `signed-out`: the player signed out.
+ *  `never-shared`: no build kept one on this PC. `lost`: it is of no use any
+ *  more, with no sign-out. `unknown`: it could not be asked for now. */
+export type RestoreResult =
+  | { state: "signed-in"; idToken: string }
+  | { state: "signed-out" }
+  | { state: "never-shared" }
+  | { state: "lost" }
+  | { state: "unknown"; message: string };
+
+export type SignOutResult = { ok: true } | { ok: false; message: string };
 
 export type AwaitingConsent = {
   userCode: string;
@@ -55,12 +67,22 @@ export type AppRPC = {
       };
       queueEnqueue: { params: EnqueueParams; response: { itemId: string } };
       queueRemove: { params: { itemId: string }; response: void };
-      /** New args for a Queue item (Auto's settings, ADR 0012); false when it is gone. */
+      /** New args for a Queue item (Auto's settings, ADR 0012); false when it is
+       *  gone, or has only its last Run to come (#753). */
       queueUpdateArgs: {
         params: { itemId: string; args: unknown[] };
         response: boolean;
       };
+      /** Ends an Auto without cutting its Run off: one last Run with these args
+       *  comes right after it (#753); false when the item is gone. */
+      queueLastRun: {
+        params: { itemId: string; args: unknown[] };
+        response: boolean;
+      };
       queueClear: { params: void; response: void };
+      /** Stops the Run in progress and starts none until the resume (#722). */
+      queuePause: { params: void; response: void };
+      queueResume: { params: void; response: void };
       /** The player closed a notice about a frozen game (#480). */
       freezeNoticeClose: { params: { id: string }; response: void };
       /** A Blocked Queue's look at the game, now instead of later (#480). */
@@ -76,18 +98,36 @@ export type AppRPC = {
         params: { scriptId: string; args: unknown[] };
         response: void;
       };
+      /** What the player set for an Auto, on or off (#674). */
+      autoSettingsPublish: {
+        params: { scriptId: string; settings: Record<string, unknown> };
+        response: void;
+      };
+      /** What the player set on the Sushi Station's page (#822). */
+      sushiSettingsPublish: {
+        params: { settings: SushiSettings };
+        response: void;
+      };
+      /** The player turned the Daily Auto on or off (#675). */
+      dailyAutoSwitch: { params: { on: boolean }; response: void };
+      /** The switch of one entry of the Due list (#675). */
+      dailyEntrySwitch: {
+        params: { entryId: string; on: boolean };
+        response: void;
+      };
+      /** The shortest gap between two visits for short entries (#676). */
+      dailyGapSet: { params: { minutes: number }; response: void };
+      /** What is left of today's Daily plan, now (#675). */
+      dailyRunNow: { params: void; response: void };
       appIsDev: { params: void; response: boolean };
       authSignIn: { params: void; response: SignInResult };
       authCancel: { params: void; response: { ok: true } };
-      /** Auto sessions kept on disk, newest first (#250). */
-      sushiSessionsList: { params: void; response: SessionInfo[] };
-      /** One Auto session's Cycle summaries in order; empty when unknown. */
-      sushiSessionRead: {
-        params: { sessionId: string };
-        response: CycleSummary[];
-      };
-      /** The last Research Cycles kept on disk, newest first (#420). */
-      researchCyclesList: { params: void; response: ResearchCycleLine[] };
+      /** Signs in from what any build kept, with no consent step (#825). */
+      authRestore: { params: void; response: RestoreResult };
+      /** Removes the kept sign-in, for every build (#825). */
+      authSignOut: { params: void; response: SignOutResult };
+      /** The last Minehead Cycles kept on disk, newest first (#572). */
+      mineheadCyclesList: { params: void; response: MineheadCycleLine[] };
       /** The last Construction Cycles kept on disk, by session (#522). */
       constructionCyclesList: {
         params: void;
@@ -107,10 +147,8 @@ export type AppRPC = {
       stateChanged: StateChanged;
       logAppended: LogEntry;
       authAwaitingConsent: AwaitingConsent;
-      /** A Cycle summary as Auto's Cycle ends (#250). */
-      sushiCycleSummary: CycleSummaryAdded;
-      /** A Research Cycle as it ends (#420). */
-      researchCycleAdded: ResearchCycleLine;
+      /** A Minehead Cycle as it ends (#572). */
+      mineheadCycleAdded: MineheadCycleLine;
       /** A Construction Cycle as it ends (#522). */
       constructionCycleAdded: SummaryAdded<ConstructionCycleSummary>;
     };

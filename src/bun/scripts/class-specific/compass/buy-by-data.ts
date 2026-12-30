@@ -1,4 +1,4 @@
-// Buys Compass upgrades by the game's own state (ADR 0080): the game says where
+// Buys Compass upgrades by the game's own state (ADR 0123): the game says where
 // each upgrade lies, which one is chosen and at what level it is. Only what a
 // read shows did not land is sent again (docs/game-input.md).
 

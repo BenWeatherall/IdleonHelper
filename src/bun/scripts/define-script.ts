@@ -27,6 +27,19 @@ export type ScriptContext<TArgs extends unknown[] = []> = {
    */
   save: RunSave;
   args: TArgs;
+  /**
+   * The jobs this one Run was asked for (#671), as the Script names them; all
+   * of them when it is not set. They are not a part of the item's `args`. A
+   * Script that does not read this does all of its jobs.
+   */
+  jobs?: readonly string[];
+  /**
+   * What the Queue has before this item's own next Run, were that to come at
+   * `at` (epoch ms): another item's turn, or the Daily plan (#758, ADR 0116).
+   * Null when that Run is the next. Not set for an ad-hoc Run, which has none.
+   * It is what the Queue knows now: an item can still be put in before then.
+   */
+  beforeNextRun?: ((at: number) => string | null) | undefined;
   onExit: OnExit;
 };
 
@@ -40,6 +53,42 @@ export type ScriptRecurringConfig<TArgs extends unknown[]> = {
  * that returns anything else runs once (or on its `recurring` interval).
  */
 export type NextRun = { nextRunAt: number };
+
+/**
+ * How the work of an Auto's Run really ended (ADR 0093). "Completed" does not
+ * say it: an Auto catches its own failures and comes back.
+ */
+export type WorkEnd =
+  | {
+      kind: "done";
+      /** One line on what was done or left, for the player to read. Display
+       *  only: nothing may read it to decide anything. */
+      text?: string;
+    }
+  /** Nothing was due by a Save that tells. */
+  | { kind: "nothingDue"; why: string }
+  /** Something went wrong, or could not be told for want of a Save. */
+  | {
+      kind: "failed";
+      why: string;
+      /** Whether another try today is safe, and can do more than this one. */
+      mayTryAgain: boolean;
+    }
+  /** Another Auto has the character off its map, so this work was not begun,
+   *  and nothing went wrong: the next Run looks again (ADR 0116). Minehead can
+   *  have finished a game that stood before it found that out; the next Save
+   *  shows it. */
+  | { kind: "away"; why: string }
+  /** This Run is over and the work is not: the next Run goes on with it. */
+  | { kind: "moreToday"; why: string };
+
+/** What each Run of an Auto returns, unless it was stopped. */
+export type AutoResult = NextRun & {
+  work: WorkEnd;
+  /** The only jobs that `work` is about: when the Auto itself came back for
+   *  some alone, or left the others to another Queue item. */
+  jobs?: readonly string[];
+};
 
 /** The next-run time a Run's result carries, if any. */
 export const nextRunAtOf = (result: unknown): number | undefined => {
@@ -99,10 +148,17 @@ type CutOffRules<TArgs extends unknown[], TResult> = {
 /** `startsOver` of a Script that is safe to repeat with any args. */
 export const always = (): boolean => true;
 
+/** `isAuto` of a Script whose first arg is its mode, one of them `auto`. */
+export const isAutoMode = ([mode]: readonly unknown[]): boolean =>
+  mode === "auto";
+
 export type ScriptConfig<TArgs extends unknown[] = [], TResult = void> = {
   id: string;
   name: string;
   recurring?: ScriptRecurringConfig<TArgs>;
+  /** Whether a Queue item with these args is the Script's Auto: an app start
+   *  brings it back (#673, ADR 0091). Without it no item is. */
+  isAuto?: (args: TArgs) => boolean;
   run: (context: ScriptContext<TArgs>) => Promise<TResult>;
 } & CutOffRules<TArgs, TResult>;
 
@@ -111,6 +167,7 @@ export type ScriptDescriptor = {
   name: string;
   recurring: boolean;
   intervalFromArgs?: (args: unknown[]) => number;
+  isAuto?: (args: unknown[]) => boolean;
   run: (context: ScriptContext<unknown[]>) => Promise<unknown>;
 } & CutOffRules<unknown[], unknown>;
 
@@ -126,6 +183,7 @@ export const defineScript = <TArgs extends unknown[] = [], TResult = void>(
   onGameRestarted: config.onGameRestarted,
   onCharacterBack: config.onCharacterBack,
   recurring: Boolean(config.recurring),
+  isAuto: (args) => config.isAuto?.(args as TArgs) ?? false,
   intervalFromArgs: config.recurring
     ? (args) => config.recurring!.intervalFromArgs(args as TArgs)
     : undefined,
@@ -135,6 +193,8 @@ export const defineScript = <TArgs extends unknown[] = [], TResult = void>(
       game: context.game,
       save: context.save,
       args: context.args as TArgs,
+      jobs: context.jobs,
+      beforeNextRun: context.beforeNextRun,
       onExit: context.onExit,
     }),
 });

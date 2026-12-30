@@ -1,5 +1,5 @@
 // Where the character is and what it could do next, asked of the game itself
-// (ADR 0080). Read over the debug port, and only read: see debug-port.ts. What
+// (ADR 0123). Read over the debug port, and only read: see debug-port.ts. What
 // each field is: docs/game-data/whereabouts.md.
 
 import type { BarButton, LiveWhereabouts, OpenScreen, Point } from "./game";

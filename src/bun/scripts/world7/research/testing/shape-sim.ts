@@ -50,13 +50,15 @@ export type ShapeSimOptions = {
   outside: OutsideMultiplier;
   save: (grid: ShapeGrid, map: number) => RawJson;
   drags?: DragOutcome[];
-  /** The game itself tells how Research is (ADR 0080). */
+  /** The game itself tells how Research is (ADR 0123). */
   tells?: boolean;
   /** Presses that end before the game has gone over the squares, the first
    *  ones; it does not in the drag before one either. */
   weakPresses?: number;
-  /** Presses without a drag that the game does not take, the first ones. */
-  lostPresses?: number;
+  /** Drags before the one that is the first weak press. */
+  weakAfter?: number;
+  /** The Grid shape whose first press without a drag the game does not take. */
+  lostPress?: number;
   /** Whether the game draws a frame between a press and its drag. */
   passesBefore?: boolean;
   /** Clicks on ADJUST SHAPES the game does not take, the first ones. */
@@ -93,8 +95,9 @@ export const createShapeSim = (options: ShapeSimOptions) => {
     squaresPressed: 0,
   };
   const drags = [...(options.drags ?? [])];
-  let { weakPresses = 0, lostPresses = 0, lostAdjusts = 0 } = options;
-  let { stepsToDesk = 0 } = options;
+  let { weakPresses = 0, lostAdjusts = 0 } = options;
+  let lostPress = options.lostPress ?? null;
+  let { stepsToDesk = 0, weakAfter = 0 } = options;
   let selected: number | null = null;
   let frame = 0;
   let counted = options.account.counted;
@@ -191,7 +194,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
     },
     clearScreen: async () => {
       state.open = false;
-      await base.deps.clearScreen();
+      return base.deps.clearScreen();
     },
     game: {
       ...inner,
@@ -247,12 +250,20 @@ export const createShapeSim = (options: ShapeSimOptions) => {
           selected = null;
           return;
         }
-        if (state.open && isOnGrid(point) && lostPresses > 0) {
-          lostPresses--;
+        if (
+          state.shapesMode &&
+          lostPress !== null &&
+          isOnGrid(point) &&
+          shapeAt(state.grid.shapes, {
+            x: point.x,
+            y: point.y - TITLE_BAR,
+          }) === lostPress
+        ) {
+          lostPress = null;
           return;
         }
         const shape = press(point);
-        if (shape !== null && weakPresses > 0) {
+        if (shape !== null && weakPresses > 0 && weakAfter < 0) {
           weakPresses--;
         } else if (shape !== null) {
           play(shape, 3);
@@ -273,6 +284,8 @@ export const createShapeSim = (options: ShapeSimOptions) => {
         options.onCall?.("drag", state);
         await inner.drag(from, to, o);
         const outcome = drags.shift() ?? "works";
+        const isPressWeak = weakPresses > 0 && weakAfter <= 0;
+        weakAfter--;
         const shape = outcome === "lost" ? null : press(from);
         if (shape === null) {
           return;
@@ -283,7 +296,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
         const by = outcome === "short" ? 0.5 : 1;
         const at = state.grid.shapes[shape]!;
         isFrozen ||= outcome === "frozen";
-        play(shape, weakPresses > 0 ? 0 : 1, {
+        play(shape, isPressWeak ? 0 : 1, {
           x: at.x + Math.round(by * (to.x - from.x)),
           y: at.y + Math.round(by * (to.y - from.y)),
         });
@@ -308,6 +321,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
   return {
     deps,
     state,
+    published: base.published,
     logs: base.logs,
     saves: base.saves,
     memory,

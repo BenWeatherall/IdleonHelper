@@ -1,15 +1,22 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
+import {
+  ALCHEMY_DEFAULTS,
+  type AlchemySettings,
+  settingsOf as alchemySettingsOf,
+} from "@/shared/alchemy/settings";
 import type { CardGoalId } from "@/shared/cards/pick-cards";
 import {
   CONSTRUCTION_DEFAULTS,
   settingsOf,
   type ConstructionSettings,
 } from "@/shared/construction/settings";
-import { ALL_JOBS, type ResearchSwitches } from "@/shared/research/due";
+import {
+  ALL_JOBS as MINEHEAD_JOBS,
+  type MineheadSwitches,
+} from "@/shared/minehead/due";
 import { COOK_RATE_BUDGET } from "@/shared/sushi/optimizer";
-import type { Selections } from "@/types/alchemy";
 import type { CompassCategory, CompassRphRates } from "@/types/compass";
 import type { GrimoireCategory, GrimoireRphRates } from "@/types/grimoire";
 import type { SushiSettings } from "@/types/scripts";
@@ -23,8 +30,9 @@ type CardsPrefs = {
   /** What a preset slot is filled for; a slot that is not here has its own. */
   goals?: Record<string, CardGoalId | "fixed">;
 };
-type AlchemyPrefs = { selections: Selections; intervalMinutes: number };
-type PrismaticPrefs = { showDone: boolean };
+/** What an older version kept of its Bubble picker, which the Bubble goals
+ *  replaced (#700). */
+type OldBubblePicks = { selections?: Record<string, unknown> };
 type TrappingPlacePrefs = { critter: string; trap: string; timer: string };
 type TrappingCollectPrefs = { trap: string; timer: string };
 type TrappingPrefs = {
@@ -32,21 +40,20 @@ type TrappingPrefs = {
   collect: TrappingCollectPrefs;
 };
 type FarmingPrefs = { overgrowth: string };
-/** Auto's settings, owned by the Sushi Station Advisor (#240). */
-type SushiAutoPrefs = Required<SushiSettings>;
+/** The settings of Cook and Upgrade, owned by the Sushi Station's page (#240).
+ *  They stay under the name they were kept by (ADR 0119). */
+type SushiPrefs = Required<SushiSettings>;
 
 /**
- * Auto's settings as a new player gets them: every switch on, Priority Auto,
+ * Those settings as a new player gets them: every switch on, Priority Auto,
  * no reserve, and the limited mode off (#267: no Cook rate budget; 120 Cooks
  * an hour when it is turned on).
  */
-export const SUSHI_AUTO_DEFAULTS: SushiAutoPrefs = {
+export const SUSHI_DEFAULTS: SushiPrefs = {
   letScriptPickCookTier: true,
   priority: "auto",
-  letAutoBuyUpgrades: true,
   reserveHours: 0,
   letAutoSetFires: true,
-  letAutoUseShakers: true,
   limitGameWindow: false,
   cookRateBudget: COOK_RATE_BUDGET,
 };
@@ -89,16 +96,17 @@ type UiPrefsState = {
   bossFarmer: BossFarmerPrefs;
   w6Emperor: W6EmperorPrefs;
   cards: CardsPrefs;
-  alchemy: AlchemyPrefs;
-  prismatic: PrismaticPrefs;
+  /** Only there until the player has read that it is gone. */
+  alchemy?: OldBubblePicks;
+  /** The Alchemy page's settings (#645). */
+  alchemyAuto: AlchemySettings;
   trapping: TrappingPrefs;
   farming: FarmingPrefs;
-  sushiAuto: SushiAutoPrefs;
+  sushiAuto: SushiPrefs;
   /** The Construction Script's settings (#518). */
   constructionAuto: ConstructionSettings;
-  /** Which jobs Research Auto does (#420). */
-  researchAuto: ResearchSwitches;
-  sushiUpgraderRun: UpgraderRunState;
+  /** Which jobs Minehead Auto does (#572). */
+  mineheadAuto: MineheadSwitches;
   compassOptimizer: CompassOptimizerPrefs;
   compassUpgraderRun: UpgraderRunState;
   tesseractOptimizer: TesseractOptimizerPrefs;
@@ -110,15 +118,14 @@ type UiPrefsState = {
   setBossFarmer: (patch: Partial<BossFarmerPrefs>) => void;
   setW6Emperor: (patch: Partial<W6EmperorPrefs>) => void;
   setCards: (patch: Partial<CardsPrefs>) => void;
-  setAlchemy: (patch: Partial<AlchemyPrefs>) => void;
-  setPrismatic: (patch: Partial<PrismaticPrefs>) => void;
+  forgetOldBubblePicks: () => void;
+  setAlchemyAuto: (patch: Partial<AlchemySettings>) => void;
   setTrappingPlace: (patch: Partial<TrappingPlacePrefs>) => void;
   setTrappingCollect: (patch: Partial<TrappingCollectPrefs>) => void;
   setFarming: (patch: Partial<FarmingPrefs>) => void;
-  setSushiAuto: (patch: Partial<SushiAutoPrefs>) => void;
+  setSushiAuto: (patch: Partial<SushiPrefs>) => void;
   setConstructionAuto: (patch: Partial<ConstructionSettings>) => void;
-  setResearchAuto: (patch: Partial<ResearchSwitches>) => void;
-  setSushiUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
+  setMineheadAuto: (patch: Partial<MineheadSwitches>) => void;
   setCompassOptimizer: (patch: Partial<CompassOptimizerPrefs>) => void;
   setCompassUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setTesseractOptimizer: (patch: Partial<TesseractOptimizerPrefs>) => void;
@@ -127,12 +134,12 @@ type UiPrefsState = {
   setGrimoireUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
 };
 
-const INITIAL_ALCHEMY_SELECTIONS: Selections = {
-  power: [],
-  quicc: [],
-  highIq: [],
-  kazam: [],
-};
+/** Whether an older version kept Bubbles that the player had picked. */
+export const hasOldBubblePicks = (kept: OldBubblePicks | undefined): boolean =>
+  Object.values(kept?.selections ?? {}).some(
+    (picked) =>
+      (Array.isArray(picked) || typeof picked === "string") && picked.length > 0
+  );
 
 export const useUiPrefsStore = create<UiPrefsState>()(
   persist(
@@ -141,20 +148,15 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       bossFarmer: { iterations: "150" },
       w6Emperor: { presetSlot: 4, skipReset: false },
       cards: { slot: "1" },
-      alchemy: {
-        selections: INITIAL_ALCHEMY_SELECTIONS,
-        intervalMinutes: 5,
-      },
-      prismatic: { showDone: false },
+      alchemyAuto: ALCHEMY_DEFAULTS,
       trapping: {
         place: { critter: "", trap: "", timer: "" },
         collect: { trap: "", timer: "" },
       },
       farming: { overgrowth: "0" },
-      sushiAuto: SUSHI_AUTO_DEFAULTS,
+      sushiAuto: SUSHI_DEFAULTS,
       constructionAuto: CONSTRUCTION_DEFAULTS,
-      researchAuto: ALL_JOBS,
-      sushiUpgraderRun: { lastRunAt: null },
+      mineheadAuto: MINEHEAD_JOBS,
       compassOptimizer: {
         category: "all",
         rph: { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1 },
@@ -192,10 +194,11 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setW6Emperor: (patch) =>
         set((s) => ({ w6Emperor: { ...s.w6Emperor, ...patch } })),
       setCards: (patch) => set((s) => ({ cards: { ...s.cards, ...patch } })),
-      setAlchemy: (patch) =>
-        set((s) => ({ alchemy: { ...s.alchemy, ...patch } })),
-      setPrismatic: (patch) =>
-        set((s) => ({ prismatic: { ...s.prismatic, ...patch } })),
+      forgetOldBubblePicks: () => set({ alchemy: undefined }),
+      setAlchemyAuto: (patch) =>
+        set((s) => ({
+          alchemyAuto: { ...alchemySettingsOf(s.alchemyAuto), ...patch },
+        })),
       setTrappingPlace: (patch) =>
         set((s) => ({
           trapping: {
@@ -214,7 +217,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         set((s) => ({ farming: { ...s.farming, ...patch } })),
       setSushiAuto: (patch) =>
         set((s) => ({
-          sushiAuto: { ...SUSHI_AUTO_DEFAULTS, ...s.sushiAuto, ...patch },
+          sushiAuto: { ...SUSHI_DEFAULTS, ...s.sushiAuto, ...patch },
         })),
       setConstructionAuto: (patch) =>
         set((s) => ({
@@ -223,13 +226,9 @@ export const useUiPrefsStore = create<UiPrefsState>()(
             ...patch,
           },
         })),
-      setResearchAuto: (patch) =>
+      setMineheadAuto: (patch) =>
         set((s) => ({
-          researchAuto: { ...ALL_JOBS, ...s.researchAuto, ...patch },
-        })),
-      setSushiUpgraderRun: (patch) =>
-        set((s) => ({
-          sushiUpgraderRun: { ...s.sushiUpgraderRun, ...patch },
+          mineheadAuto: { ...MINEHEAD_JOBS, ...s.mineheadAuto, ...patch },
         })),
       setCompassOptimizer: (patch) =>
         set((s) => ({

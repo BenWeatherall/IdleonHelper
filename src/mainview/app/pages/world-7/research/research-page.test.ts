@@ -5,7 +5,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as parserModule from "@/parsers/research";
 import * as buyModule from "@/shared/research/buy-plan";
-import * as planModule from "@/shared/research/lens-plan";
 import { assumedMultiplier } from "@/shared/research/lens-plan";
 import {
   type BuyAnswer,
@@ -13,8 +12,9 @@ import {
   planJob,
 } from "@/shared/research/plan";
 import { lensSum } from "@/shared/research/rules";
-import { SQUARES } from "@/shared/research/tables";
-import type { ResearchBuy, ResearchTripState } from "@/types/scripts";
+import { OBSERVATIONS, SQUARES } from "@/shared/research/tables";
+import * as planModule from "@/shared/research/week-plan";
+import type { ResearchTripState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { BUY_LABEL } from "./buy-action";
 import { readGlance } from "./glance";
@@ -48,24 +48,25 @@ const research = (change: (key: number[][]) => void) => {
   return { Research: JSON.stringify(key) };
 };
 
-/** `Lv0_<character>` at another Research level. */
-const atLevel = (level: number, character = 2) => {
+/** One character at another Research level. */
+const oneAtLevel = (level: number, character: number) => {
   const key = `Lv0_${character}` as "Lv0_2";
   const levels = [...sampleSave.data[key]];
   levels[20] = level;
   return { [key]: levels };
 };
+/** All of them. */
+const atLevel = (level: number) =>
+  Object.assign(
+    {},
+    ...Array.from({ length: 11 }, (_, c) => oneAtLevel(level, c))
+  ) as Record<string, number[]>;
 
 /** What the page gets from the main process: nothing seen yet. */
 const MAIN = {
   seen: null,
   tripButton: createElement("button", null, TRIP_LABEL),
-  buyButton: (list: readonly ResearchBuy[]) =>
-    createElement(
-      "button",
-      { "data-list": list.map((buy) => `${buy.square}:${buy.level}`).join() },
-      BUY_LABEL
-    ),
+  buyButton: createElement("button", null, BUY_LABEL),
   lensesButton: createElement("button", null, LENSES_LABEL),
   shapesButton: null,
   read: null,
@@ -80,11 +81,13 @@ const render = (
     rate = NO_RATE,
     screen = null,
     viewed,
+    isKept = false,
   }: {
     plan?: LensPlanState;
     rate?: RateWatch;
     screen?: ScreenRate | null;
     viewed?: LayoutView;
+    isKept?: boolean;
   } = {}
 ): string => {
   const glance = readGlance(rawJson);
@@ -93,7 +96,7 @@ const render = (
       state:
         glance === null
           ? { kind: "no-research" }
-          : { kind: "ready", glance, newer: false, rate },
+          : { kind: "ready", glance, newer: false, isKept, rate },
       plan,
       opened,
       ...MAIN,
@@ -125,13 +128,13 @@ describe("the four rows", () => {
     ]);
   });
 
-  it("are the page's only buttons, with the trip's, the buys', the Lenses' and the open board's three layouts, and each has its switch", () => {
+  it("are the page's only buttons, with the trip's, the buys', the Lenses' and the open board's three layouts", () => {
     expect(render().match(/<button/g)).toHaveLength(4 + 3 + 3);
     expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 3 + 3);
     expect(render(saveText(), "shapes").match(/<button/g)).toHaveLength(
       4 + 3 + 3
     );
-    expect(render().match(/<input/g)).toHaveLength(4);
+    expect(render()).not.toContain("<input");
   });
 });
 
@@ -220,7 +223,7 @@ describe("what the Save says", () => {
       saveText({ ...research((key) => (key[2]![20] = 0)), ...atLevel(20) })
     );
     expect(html).toContain(
-      "Stalagtite: not found; not open to the active character"
+      "Stalagtite: not found; not open at this Research level"
     );
   });
 
@@ -247,7 +250,11 @@ describe("the Observation trip", () => {
   const NOW = 1_800_000_000_000;
   /** Received a minute before NOW; the game's own clock is hours behind. */
   const glance = readGlance(saveText({}, { lastUpdated: NOW - 60_000 }))!;
-  const seen: ResearchTripState = { rolls: null, notSeen: [], found: [] };
+  const seen: ResearchTripState = {
+    rolls: null,
+    notSeen: [],
+    found: [],
+  };
 
   it("has a button that says a roll cannot be taken back", () => {
     const page = text(render());
@@ -258,6 +265,18 @@ describe("the Observation trip", () => {
   it("says why there is none", () => {
     const save = saveText(research((key) => (key[7]![2] = 0)));
     expect(text(render(save))).toContain("nothing to do now: no roll left");
+  });
+
+  it("says nothing of today by a Save kept from before", () => {
+    const save = saveText(research((key) => (key[7]![2] = 0)));
+    const page = text(render(save, undefined, { isKept: true }));
+    expect(page).toContain("by the game's clock, and kept from before");
+    expect(page).toContain(
+      "Observation rolls left today: not known until a new Save comes"
+    );
+    expect(page).not.toContain("no roll left");
+    expect(page).not.toContain("new rolls");
+    expect(text(render(save))).not.toContain("kept from before");
   });
 
   it("names what is left out and why", () => {
@@ -285,13 +304,13 @@ describe("the Observation trip", () => {
   });
 
   it("names the map whose sparkles were not seen, until the reset", () => {
-    const notSeen = [{ observation: 26, until: NOW + 1000 }];
+    const notSeen = [{ character: 2, observation: 26, until: NOW + 1000 }];
     const trip = tripNow(glance, { ...seen, notSeen }, NOW);
     const html = renderToStaticMarkup(
       createElement(TripAction, { trip, button: null })
     );
     expect(text(html)).toContain(
-      "sparkles not seen today on Coralcave Outskirts"
+      "a trip today got no roll on Coralcave Outskirts"
     );
     const after = tripNow(glance, { ...seen, notSeen }, NOW + 2000);
     expect(after.missing.every(({ notOnTrip }) => notOnTrip === null)).toBe(
@@ -306,17 +325,16 @@ describe("the Observation trip", () => {
 });
 
 describe("what shows only when it applies", () => {
-  it("another character with a higher Research level", () => {
-    expect(text(render())).not.toContain("has a higher Research level");
-    expect(text(render(saveText(atLevel(70, 5))))).toContain(
-      "Character 6 has a higher Research level: 70, the active one 68"
-    );
+  it("nothing on a character that is behind: the level is the account's", () => {
+    const page = text(render(saveText(oneAtLevel(70, 5))));
+    expect(page).toContain("Research level 70");
+    expect(page).not.toContain("higher Research level");
   });
 
   it("Research level 0, with nothing open", () => {
     expect(text(render())).not.toContain("Research level 0");
     const page = text(render(saveText(atLevel(0))));
-    expect(page).toContain("The active character is at Research level 0");
+    expect(page).toContain("The Research level is 0");
     expect(page).toContain("No Observation is known to be open");
   });
 
@@ -339,6 +357,7 @@ describe("what shows only when it applies", () => {
           kind: "ready",
           glance: { ...glance, countedAsZero: [], pointsLeft: 11 },
           newer: false,
+          isKept: false,
           rate: NO_RATE,
         },
         ...MAIN,
@@ -416,7 +435,7 @@ describe("the Lens plan", () => {
       ["changes", true, true],
       ["after", false, true],
     ]);
-    const { moves } = ANSWER.invest;
+    const { moves } = ANSWER.lenses;
     expect(moves).toBeGreaterThan(0);
     expect(chips(html, "arrives")).toBe(moves);
     expect(chips(html, "leaves")).toBe(moves);
@@ -430,56 +449,69 @@ describe("the Lens plan", () => {
         .split("data-observation=")
         .find((tile) => tile.includes(`title="${name}:`))!
         .match(/title="Optical Monocle"/g)?.length ?? 0;
-    expect(on("today", "Shopping Oyseter")).toBe(0);
-    expect(on("after", "Shopping Oyseter")).toBe(2);
-    expect(on("today", "Ominous Signage")).toBe(2);
-    expect(on("after", "Ominous Signage")).toBe(0);
+    const monocles = (
+      lenses: readonly { kind: unknown; observation: number | null }[]
+    ) =>
+      OBSERVATIONS.map(
+        (_, o) =>
+          lenses.filter(
+            ({ kind, observation }) =>
+              kind === "opticalMonocle" && observation === o
+          ).length
+      );
+    const [today, after] = [
+      monocles(inputOf().account.lenses),
+      monocles(ANSWER.lenses.lenses),
+    ];
+    const [from, to] = [-1, 1].map((change) =>
+      today.findIndex((n, o) => Math.sign(after[o]! - n) === change)
+    );
+    for (const o of [from!, to!]) {
+      const { name } = OBSERVATIONS[o]!;
+      expect(on("today", name)).toBe(today[o]!);
+      expect(on("after", name)).toBe(after[o]!);
+    }
   });
 
-  it("gives its gains at once and in 30 days, why, and how one press differs", () => {
+  it("gives its gains at once and over 7 days, and why", () => {
     const page = text(
       render(saveText(), "lenses", {
         plan: planned({
-          missing: [],
-          in30Days: { invest: 0.2971, once: 0.048, missing: ["jelly7"] },
+          lenses: {
+            ...ANSWER.lenses,
+            atOnce: -0.01,
+            in7Days: 0.048,
+            missing: ["jelly7"],
+          },
         }),
       })
     );
-    expect(page).toContain("Move 12 of 14 Lenses");
-    expect(page).toMatch(
-      /at once −4\d(\.\d)?% EXP · in 30 days \+29\.7% EXP \(estimate\)/
-    );
-    expect(page).toContain("lower at first on purpose");
+    expect(page).toContain(`Move ${ANSWER.lenses.moves} of 14 Lenses`);
     expect(page).toContain(
-      "Placed only once, 4 Lenses move instead: today's EXP per hour never drops"
+      "at once −1% EXP (estimate) · over 7 days +4.8% EXP (estimate), if left alone"
     );
-    expect(page).toContain("at once +0% EXP · in 30 days +4.8% EXP (estimate)");
+    expect(page).toContain(
+      "the layout that earns the most over the next 7 days"
+    );
     expect(page).toContain("1 bonus counts as 0: Jelly 7");
-    expect(page).not.toContain("Not proven best");
+    expect(page).toContain("lower at first on purpose");
   });
 
   it("marks today's gain as an estimate too while a bonus it needs is missing", () => {
     const page = text(render(saveText(), "lenses", { plan: planned() }));
-    expect(ANSWER.missing).toContain("emporium46");
-    expect(page).toMatch(/at once −[\d.]+% EXP \(estimate\)/);
-  });
-
-  it("says that it is not proven best when the search stopped", () => {
-    const invest = { ...ANSWER.invest, proven: false };
-    expect(
-      text(render(saveText(), "lenses", { plan: planned({ invest }) }))
-    ).toContain("Not proven best");
+    expect(ANSWER.lenses.missing).toContain("emporium46");
+    expect(page).toMatch(/at once \+[\d.]+% EXP \(estimate\)/);
   });
 
   it("says that every Lens stays when nothing is worth a move", () => {
     const stay = {
-      ...ANSWER.invest,
+      ...ANSWER.lenses,
       lenses: inputOf().account.lenses,
       moves: 0,
     };
     const page = text(
       render(saveText(), "lenses", {
-        plan: planned({ invest: { ...stay, lenses: [...stay.lenses] } }),
+        plan: planned({ lenses: { ...stay, lenses: [...stay.lenses] } }),
       })
     );
     expect(page).toContain("Every Lens stays");
@@ -535,27 +567,19 @@ describe("the buys", () => {
     ]);
   });
 
-  it("go to the button as they are listed, level by level", () => {
-    const html = withPoints(4);
-    expect(html).toContain('data-list="48:1,71:2,129:2,129:3"');
-    expect(text(html)).toContain("a point cannot be taken back");
-    expect(text(html)).toContain(
-      "buys the 4 levels of this row in their order, and nothing else"
+  it("are what the button would buy by this Save, and planned again by the Script", () => {
+    const page = text(withPoints(4));
+    expect(page).toContain("a point cannot be taken back");
+    expect(page).toContain(
+      "by this Save it would buy the 4 levels of this row in their order. The Script plans the list again, from the Research Points on screen"
     );
   });
 
-  it("give the button nothing while they are planned, or with no point", () => {
-    for (const html of [render(saveText(), "buy"), withPoints(0)]) {
-      expect(html).toContain('data-list=""');
-      expect(text(html)).toContain("nothing to buy");
-    }
-  });
-
-  it("say that the points on screen decide when the Save does not say them", () => {
-    const html = render(saveText(), "buy", { plan: planned() });
-    expect(text(html)).toContain(
-      "buys the 10 levels of this row in their order, as far as the Research Points on screen go, and nothing else"
+  it("say so while they are planned, or with no point", () => {
+    expect(text(render(saveText(), "buy"))).toContain(
+      "The Script plans the list itself"
     );
+    expect(text(withPoints(0))).toContain("nothing to buy by this Save");
   });
 
   it("give each reason a line of its own", () => {
@@ -674,7 +698,7 @@ describe("planning off the page's thread", () => {
   afterAll(() => planner.dispose());
 
   it("plans nothing in the render", () => {
-    const plan = spyOn(planModule, "planLenses");
+    const plan = spyOn(planModule, "planWeekLenses");
     const buy = spyOn(buyModule, "planBuys");
     try {
       render(saveText(), "lenses", { plan: planned() });
@@ -707,9 +731,9 @@ describe("planning off the page's thread", () => {
       },
     };
     const here = planJob(small);
-    expect(here.invest.moves).toBe(3);
+    expect(here.lenses.moves).toBe(3);
     await planner.ask(small); // the worker is up
-    const plan = spyOn(planModule, "planLenses");
+    const plan = spyOn(planModule, "planWeekLenses");
     const buy = spyOn(buyModule, "planBuys");
     try {
       expect(await planner.ask(small)).toEqual(here);
@@ -802,20 +826,18 @@ describe("reading the Save off the page's thread", () => {
 });
 
 describe("the lenses mode's button", () => {
-  it("says how its rule differs from Research Auto's", () => {
+  it("says what it places", () => {
     const row = text(render()).replace(/\s+/g, " ");
     expect(row).toContain(LENSES_LABEL);
-    expect(row).toContain("its rule is not Research Auto's");
-    expect(row).toContain("today's EXP per hour never drops");
-    expect(row).toContain("pressing this ends that until its next plan");
+    expect(row).toContain("the Lenses that earn the most over the next 7 days");
   });
 
   it("says when it would do nothing", () => {
-    const stays = planned({ once: { ...ANSWER.once, moves: 0 } });
+    const stays = planned({ lenses: { ...ANSWER.lenses, moves: 0 } });
     const page = (plan: LensPlanState) =>
       text(render(saveText(), "lenses", { plan }));
-    expect(page(stays)).toContain("by its rule every Lens stays");
-    expect(page(planned())).not.toContain("by its rule every Lens stays");
+    expect(page(stays)).toContain("every Lens is in its place");
+    expect(page(planned())).not.toContain("every Lens is in its place");
   });
 });
 

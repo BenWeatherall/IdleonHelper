@@ -1,4 +1,4 @@
-// Farms a boss by the game's own state (ADR 0080): the game says whether the
+// Farms a boss by the game's own state (ADR 0123): the game says whether the
 // boss is dead, whether Repeat takes a click and how many keys are left. In a
 // boss room every click on the strip of Repeat uses up gem kills of the day,
 // also one that starts no fight, so none is sent before it can start one.

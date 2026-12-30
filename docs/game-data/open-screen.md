@@ -29,7 +29,7 @@ Which screen the game has open, by its own state. It is read from the running ga
 
 ## Drawn pictures
 
-Where the game's scripts keep the pictures of its controls (ADR 0080), recorded live on 2026-12-28 by `scripts/map-pictures.ts`. Boxes are on a 960x572 **Frame**: left, top, width x height. **Visits** is how often the control was seen there after another screen was open; under three it is not yet to be relied on. `Agreed` means that our image was found on the picture, `point` that the point our Scripts click lies on it.
+Where the game's scripts keep the pictures of its controls (ADR 0123), recorded live on 2026-12-28 by `scripts/map-pictures.ts`. Boxes are on a 960x572 **Frame**: left, top, width x height. **Visits** is how often the control was seen there after another screen was open; under three it is not yet to be relied on. `Agreed` means that our image was found on the picture, `point` that the point our Scripts click lies on it.
 
 | Screen        | Control                        | Name                                             | Box                         | Known by | Visits |
 | ------------- | ------------------------------ | ------------------------------------------------ | --------------------------- | -------- | ------ |

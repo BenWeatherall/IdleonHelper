@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 export type ConnectionStatus =
   | "idle"
+  /** Signed out, and asking for the sign-in all builds share (ADR 0122). */
+  | "restoring"
   | "connecting"
   | "awaiting-consent"
   | "connected"
@@ -18,6 +20,9 @@ type ConnectionState = {
   lastUpdated: number | null;
   lastError: string | null;
   isStale: boolean;
+  /** The server's Save is being stored in the place of a kept one: until
+   *  `setStale` ends it, the Save and the mark in the stores may not belong together. */
+  isSwappingSave: boolean;
   consecutiveErrors: number;
 
   setStatus: (s: ConnectionStatus) => void;
@@ -33,6 +38,7 @@ type ConnectionState = {
   clearConsent: () => void;
   setLastUpdated: (ms: number | null) => void;
   setStale: (s: boolean) => void;
+  beginSaveSwap: () => void;
   setError: (msg: string | null) => void;
   bumpError: () => void;
   resetErrors: () => void;
@@ -49,6 +55,7 @@ const initialState = {
   lastUpdated: null,
   lastError: null,
   isStale: false,
+  isSwappingSave: false,
   consecutiveErrors: 0,
 };
 
@@ -61,12 +68,22 @@ export const useConnectionStore = create<ConnectionState>((set) => ({
   clearConsent: () =>
     set({ userCode: null, verificationUrl: null, expiresAt: null }),
   setLastUpdated: (lastUpdated) => set({ lastUpdated }),
-  setStale: (isStale) => set({ isStale }),
+  setStale: (isStale) => set({ isStale, isSwappingSave: false }),
+  beginSaveSwap: () => set({ isSwappingSave: true }),
   setError: (lastError) => set({ lastError }),
   bumpError: () => set((s) => ({ consecutiveErrors: s.consecutiveErrors + 1 })),
   resetErrors: () => set({ consecutiveErrors: 0 }),
   reset: () => set(initialState),
 }));
+
+/** Whether the Save in the raw-json store is one kept from before: the copy of
+ *  the last app start, or Firestore's own while the server has not answered. It
+ *  can be from before the daily reset. */
+export const isSaveKept = ({
+  isStale,
+  lastUpdated,
+}: Pick<ConnectionState, "isStale" | "lastUpdated">): boolean =>
+  isStale || lastUpdated === null;
 
 // ─── Selector hooks ──────────────────────────────────────────────
 export const useIsSignedIn = () =>

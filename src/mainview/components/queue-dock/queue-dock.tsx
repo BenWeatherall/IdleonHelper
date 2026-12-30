@@ -1,20 +1,29 @@
 import { useMainState } from "@/hooks/use-main-state";
 import { useNow } from "@/hooks/use-now";
 import { rpc } from "@/lib/rpc";
+import { standsText } from "@/lib/unfinished-game";
 import type { BlockButton } from "@/shared/freeze";
-import type { QueueItem } from "@/types/scripts";
+import type { QueueItem, ScriptMap } from "@/types/scripts";
 import { elapsed } from "./clock";
 import { activityLine, BUTTON_TEXT, SWITCH_TEXT } from "./freeze-text";
 import { noticeText } from "./notice-text";
+import { PauseButton, pausedLine } from "./pause";
+import { QUEUE_NOTE_TEXT } from "./queue-note-text";
 import { QueueChip, WaitingItems } from "./waiting-items";
+
+/** While it runs, it plays the game: nothing is blocked then. */
+const MINEHEAD: keyof ScriptMap = "world7.minehead.minehead";
 
 export const QueueDock = () => {
   const queue = useMainState("queue");
   const freeze = useMainState("freeze");
   const activity = freeze?.activity ?? null;
+  const queueNote = useMainState("queueNote");
   const notices = freeze?.notices ?? [];
+  const unfinished = useMainState("minehead")?.unfinished ?? null;
   const running = queue?.runningItem ?? null;
   const queued = (queue?.queue ?? []).filter((i) => i.status === "queued");
+  const isPaused = queue?.engineState === "paused";
   const total = (running ? 1 : 0) + queued.length;
 
   const now = useNow(running !== null || activity?.kind === "restarting");
@@ -30,6 +39,18 @@ export const QueueDock = () => {
 
   const handleClearAll = () => {
     rpc.request.queueClear().catch(() => {
+      // same — queue state subscription reconciles next tick.
+    });
+  };
+
+  const handlePause = () => {
+    rpc.request.queuePause().catch(() => {
+      // same — queue state subscription reconciles next tick.
+    });
+  };
+
+  const handleResume = () => {
+    rpc.request.queueResume().catch(() => {
       // same — queue state subscription reconciles next tick.
     });
   };
@@ -72,7 +93,14 @@ export const QueueDock = () => {
           <span className="text-text-muted">
             {running ? "1" : "0"} running · {queued.length} queued
           </span>
-          {total > 0 && (
+          {queue && (
+            <PauseButton
+              isPaused={isPaused}
+              onPause={handlePause}
+              onResume={handleResume}
+            />
+          )}
+          {(total > 0 || queueNote === "backend-gone") && (
             <button
               className="cursor-pointer border-none bg-transparent px-1 font-mono text-[10px] text-text-dim hover:text-foreground"
               onClick={handleClearAll}
@@ -94,6 +122,18 @@ export const QueueDock = () => {
         </label>
       </div>
 
+      {isPaused && (
+        <div className="border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">
+          {pausedLine(running?.scriptName ?? null)}
+        </div>
+      )}
+
+      {queueNote && (
+        <div className="border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">
+          {QUEUE_NOTE_TEXT[queueNote]}
+        </div>
+      )}
+
       {notices.map((notice) => (
         <div
           className="flex items-center gap-2 border-b border-border-soft px-2.5 py-1 text-[10px] text-amber"
@@ -110,6 +150,12 @@ export const QueueDock = () => {
           </button>
         </div>
       ))}
+
+      {unfinished && running?.scriptId !== MINEHEAD && (
+        <div className="border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">
+          {standsText(unfinished)}
+        </div>
+      )}
 
       {activity && (
         <div className="flex items-center gap-2 border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">

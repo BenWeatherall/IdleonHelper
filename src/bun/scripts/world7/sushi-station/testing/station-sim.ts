@@ -1,333 +1,256 @@
-// The open Sushi Station as the game plays it: clicks and drags change its own
-// state by the areas in the game's code (N.js), and the screen and the debug
-// port are answered from that state.
+// A small stand-in station for tests: it holds a Board, answers the looks a
+// Cook Run makes, and takes the Cooks and the drags as the game's rules have
+// them. For tests of what a Run does to the Board; a test of one read or one
+// lost click is a Recording (`sushi-recording.ts`).
 
 import {
   type Board,
-  COLUMNS,
-  contextFromSave,
-  parseBoard,
+  formatBoard,
+  type SushiContext,
 } from "@/shared/sushi/board";
-import { fuelCost } from "@/shared/sushi/optimizer";
-import { drag as dragOn, slotMove } from "@/shared/sushi/rules";
-import { idAt, SHOP_ROWS } from "@/shared/sushi/upgrades";
-import type { RawJson } from "@/types/raw-json";
+import { drag } from "@/shared/sushi/rules";
+import { SHAKER_KINDS } from "@/shared/sushi/shakers";
 import type {
+  ClickOptions,
   Game,
-  LiveSushi,
   Point,
   ReadSlotsRequest,
-  SlotsRead,
 } from "../../../../game/game";
 import type { RecordedLook } from "../../../../game/recording";
-import type { SaveSnapshot } from "../../../../save/save-holder";
-import { createFakeGame } from "../../../_shared/testing/fake-game";
-import { slotPositions } from "../board-reader";
-import { firesReadRequest } from "../fires";
+import { boardRequest } from "../board-reader";
+import { COOK_BUTTON } from "../cook";
 import { FUEL_BAR_REQUEST } from "../fuel-bar";
 import { FUEL_TEXT_REQUEST } from "../fuel-text";
-import { slotsOfLive } from "../live";
-import { shakerPanelRequest } from "../shakers";
-import { SCROLL_HANDLE, scrollPoint, SHOP_SCROLLBAR } from "../shop";
+import { SHAKER_BUTTON, shakerPanelRequest } from "../shakers";
+import { GLOVE, GLOVE_REQUEST } from "../station";
+import { SUSHI_CLICK_OPTIONS } from "../sushi-station-constants";
 import {
-  GLOVE_REQUEST,
-  STATION_TABS,
-  type StationTab,
-  TAB_POINTS,
-  TAB_REQUEST,
-  TIER_VISION,
-} from "../station";
-import {
-  bucksTextLook,
   firesLook,
-  fireColumnLook,
   fuelBarLook,
   fuelTextLook,
   gloveLook,
+  type PanelCounts,
   panelLook,
+  readyLooks,
+  slotPoint,
+  slotsOf,
   tabLook,
-  TIER_BUTTON,
 } from "./sushi-recording";
 
-const PANEL = { h: 64, s: 84, v: 70 };
-const TITLE_BAR = 32;
-const MAX_TOP_ROW = 40;
-const TABS: readonly StationTab[] = ["sushi", "upgrade", "bonus"];
-
-export type StationSimOptions = {
-  rows: readonly string[];
-  upgrades?: Record<number, number>;
-  highestTierEver?: number;
+export type StationSimSpec = {
+  board: Board;
+  /** The Tier on the fuel bar: each Cook comes out at it. */
+  cookTier: number;
+  /** The Tier a Cook comes out at when it is not the bar's as read; or that
+   *  of the n-th Cook (from 1). */
+  cooksAs?: number | ((n: number) => number);
+  /** What the fuel bar's label shows at its n-th read (from 1), null when it
+   *  does not read; `cookTier` when left out. */
+  barShows?: (n: number) => number | null;
+  context: SushiContext;
+  /** The Fires on screen (Save codes); all green when left out. */
   fires?: readonly number[];
-  fuel?: number;
-  bucks?: number;
-  /** The Cook tier the fuel bar shows. */
-  cookTier?: number;
-  shakers?: readonly [number, number, number];
-  research?: number;
-  /** False: the debug port is shut, or the game does not tell. */
-  tells?: boolean;
-  /** Inputs the game does not take, counted from 1. */
-  loses?: readonly number[];
-  /** What the screen shows in place of the Board the game has. */
-  shows?: (board: SlotsRead) => SlotsRead;
-  /** Changes the station right after input number `n` was sent. */
-  after?: (n: number, live: LiveSushi) => void;
+  /** Whether the game takes the n-th drag (from 1); every one when left out. */
+  takesDrag?: (n: number) => boolean;
+  /** Cooks a second while the Cook button is held, after the press's own;
+   *  15 when left out, 0 for a game that does not repeat it. */
+  cooksPerSecond?: number;
+  /** The Cooks the fuel pays for; no end of them when left out. */
+  fuelCooks?: number;
+  /** A Cook's fuel cost: the fuel line then shows what `fuelCooks` is worth.
+   *  The line does not read when left out. */
+  fuelCost?: number;
+  /** The Cooks' fuel that comes while the n-th hold (from 1) lasts. */
+  fuelGained?: (hold: number) => number;
+  /** How many of the n-th hold's (from 1) last Cooks the next Board read does
+   *  not show yet; none when left out. */
+  lateCooks?: (hold: number) => number;
+  /** Whether the game takes the n-th press of the Cook button (from 1); every
+   *  one when left out. */
+  takesCook?: (n: number) => boolean;
+  /** Salt, Pepper and Saffron uses on the panel; a click takes one. */
+  shakers?: PanelCounts;
+  /** MOVE is on until the glove is clicked. */
+  isMoveOn?: boolean;
 };
 
-const resultOf = (look: RecordedLook): SlotsRead => {
-  if (look.op !== "readSlots") {
-    throw new Error("not a readSlots");
-  }
-  return look.result;
+/** A request without its wait: what it reads. */
+const keyOf = (request: unknown): string => {
+  const { until: _, ...plain } = request as Record<string, unknown>;
+  return JSON.stringify(plain);
 };
 
-const at = (request: ReadSlotsRequest, of: ReadSlotsRequest): boolean =>
-  request.positions.length === of.positions.length &&
-  request.positions[0]!.x === of.positions[0]!.x &&
-  request.positions[0]!.y === of.positions[0]!.y;
-
-export const createStationSim = (options: StationSimOptions) => {
-  const start = parseBoard(options.rows);
-  const owned = start.positions.filter((p) => p.kind === "slot").length;
-  const live: LiveSushi = {
-    isOpen: true,
-    tab: "sushi",
-    isMoveOn: false,
-    isHolding: false,
-    isTierVisionOn: true,
-    isDoublerOn: false,
-    topRow: null,
-    research: options.research ?? 40,
-    sushi: [
-      [],
-      [],
-      Array.from({ length: 50 }, (_, id) =>
-        id === 0 ? owned - 10 : (options.upgrades?.[id] ?? 0)
-      ),
-      Array.from({ length: COLUMNS }, (_, c) => options.fires?.[c] ?? 1),
-      [
-        options.fuel ?? 0,
-        0,
-        0,
-        options.bucks ?? 0,
-        (options.cookTier ?? 1) - 1,
-        ...(options.shakers ?? [0, 0, 0]),
-        0,
-      ],
-      Array.from({ length: 100 }, (_, t) =>
-        t < (options.highestTierEver ?? 1) ? 0 : -1
-      ),
-      Array.from({ length: 100 }, () => 0),
-      Array.from({ length: 100 }, () => 0),
-    ],
+/** `base` answers whatever the station does not. */
+export const stationSim = (base: Game, spec: StationSimSpec) => {
+  let board = spec.board;
+  let drags = 0;
+  let isMoveOn = spec.isMoveOn === true;
+  const shakers = [...(spec.shakers ?? [0, 0, 0])] as [
+    number | null,
+    number | null,
+    number | null,
+  ];
+  /** `cook`, `merge 4>3`, `move 4>3`, `swap 4>3`, `click x,y`, as sent. */
+  const inputs: string[] = [];
+  /** How long each press of the Cook button was held, ms. */
+  const holds: number[] = [];
+  let fuelCooks = spec.fuelCooks ?? Infinity;
+  let cooked = 0;
+  let barReads = 0;
+  let longHolds = 0;
+  /** Slots whose sushi the next Board read does not show yet. */
+  let undrawn: readonly number[] = [];
+  const looks = [
+    ...readyLooks(),
+    tabLook("sushi"),
+    gloveLook("off"),
+    firesLook(spec.fires),
+  ];
+  const slotAt = (p: Point): number =>
+    board.positions.findIndex((_, at) => {
+      const s = slotPoint(at);
+      return s.x === p.x && s.y === p.y;
+    });
+  const lookFor = (match: (look: RecordedLook) => boolean): RecordedLook => {
+    const look = looks.find(match);
+    if (look === undefined) {
+      throw new Error("the station has no answer for this look");
+    }
+    return look;
   };
-  const { sushi } = live;
-  const board = (): Board => ({
-    positions: sushi[1]!.map((plate, i) =>
-      plate < 0
-        ? { kind: "locked" }
-        : {
-            kind: "slot",
-            plate,
-            sushi: sushi[0]![i]! < 0 ? null : sushi[0]![i]! + 1,
-          }
-    ),
-    fires: sushi[3]!,
-  });
-  const keep = ({ positions }: Board): void => {
-    sushi[0] = positions.map((p) =>
-      p.kind === "slot" && typeof p.sushi === "number" ? p.sushi - 1 : -1
-    );
-    sushi[1] = positions.map((p) => (p.kind === "slot" ? p.plate : -1));
-  };
-  keep(start);
-  const context = () =>
-    contextFromSave({ upgrades: sushi[2]!, discovery: sushi[5]! }, board());
-  /** The game's own scroll: the handle follows the mouse. */
-  let topRow = 0;
-  const stats = sushi[4]!;
-
-  const press = ({ x, y: frameY }: Point): void => {
-    const y = frameY - TITLE_BAR;
-    const isIn = (x0: number, x1: number, y0: number, y1: number) =>
-      x >= x0 && x <= x1 && y >= y0 && y <= y1;
-    const tab = TABS.findIndex((_, i) =>
-      isIn(750 + 69 * i, 819 + 69 * i, 0, 48)
-    );
-    if (tab >= 0) {
-      live.tab = TABS[tab]!;
-      if (live.tab === "bonus") {
-        // One level a pass; the passes here take no time.
-        sushi[6]!.fill(0);
-      }
-      return;
-    }
-    if (live.tab === "upgrade") {
-      if (isIn(81, 157, 5, 39)) {
-        live.isDoublerOn = !live.isDoublerOn;
-      } else if (isIn(708, 747, 22, 411)) {
-        const handle = Math.max(36, Math.min(379, y - SHOP_SCROLLBAR.grab));
-        topRow = Math.floor((MAX_TOP_ROW * (handle - 36)) / 343);
-      } else {
-        const row = [0, 1, 2, 3, 4, 5].findIndex((i) =>
-          isIn(606, 711, 38 + 61 * i, 91 + 61 * i)
-        );
-        if (row >= 0 && topRow + row < SHOP_ROWS && stats[3]! >= 1) {
-          sushi[2]![idAt(topRow + row)]! += 1;
-          stats[3]! -= 1;
-        }
-      }
-      return;
-    }
-    const column = Array.from({ length: COLUMNS }, (_, c) => c).find((c) =>
-      isIn(26 + 47 * c, 72 + 47 * c, 410, 462)
-    );
-    const shaker = [0, 1, 2].find((i) =>
-      isIn(810 + 48 * i, 857 + 48 * i, 87, 148)
-    );
-    if (isIn(171, 226, 0, 32)) {
-      live.isTierVisionOn = !live.isTierVisionOn;
-    } else if (isIn(749, 807, 87, 148)) {
-      live.isMoveOn = !live.isMoveOn;
-    } else if (isIn(752, 800, 149, 192)) {
-      stats[4] = (stats[4]! + 1) % highest();
-    } else if (isIn(909, 956, 152, 195)) {
-      const free = sushi[1]!.findIndex((p, i) => p >= 0 && sushi[0]![i]! < 0);
-      const cost = fuelCost(stats[4]! + 1);
-      if (free >= 0 && stats[0]! >= cost) {
-        stats[0]! -= cost;
-        sushi[0]![free] = stats[4]!;
-      }
-    } else if (shaker !== undefined && stats[5 + shaker]! >= 1) {
-      stats[5 + shaker]! -= 1;
-    } else if (column !== undefined && sushi[3]![column]! >= 0) {
-      sushi[3]![column] = (sushi[3]![column]! + 1) % (firesOwned() + 1);
-    }
-  };
-  const highest = () => sushi[5]!.filter((d) => d >= 0).length;
-  const firesOwned = () => [27].filter((id) => sushi[2]![id]! > 0).length;
-
-  const slotAt = (point: Point): number =>
-    slotPositions().findIndex((p) => p.x === point.x && p.y === point.y);
-  const pull = (from: number, to: number): void => {
-    if (live.tab !== "sushi") {
-      return;
-    }
-    const outcome = live.isMoveOn
-      ? slotMove(board(), from, to)
-      : dragOn(board(), context(), from, to);
-    if (outcome.kind !== "refused") {
-      keep(outcome.board);
-    }
-  };
-
-  const input: string[] = [];
-  const send = (what: string, act: () => void): void => {
-    input.push(what);
-    if (!options.loses?.includes(input.length)) {
-      act();
-    }
-    options.after?.(input.length, live);
-  };
-
-  const readSlots = (request: ReadSlotsRequest): SlotsRead => {
-    if (at(request, TAB_REQUEST)) {
-      return resultOf(tabLook(live.tab));
-    }
-    if (at(request, GLOVE_REQUEST)) {
-      return resultOf(
-        gloveLook(sushi[2]![42]! < 1 ? "absent" : live.isMoveOn ? "on" : "off")
+  const game = {
+    ...base,
+    look: async (targets: unknown) => {
+      const look = lookFor(
+        (l) =>
+          l.op === "look" &&
+          JSON.stringify("targets" in l ? l.targets : l.target) ===
+            JSON.stringify(targets)
       );
-    }
-    if (at(request, FUEL_BAR_REQUEST)) {
-      return resultOf(fuelBarLook(stats[4]! + 1));
-    }
-    if (at(request, firesReadRequest())) {
-      return resultOf(firesLook(sushi[3]!));
-    }
-    if (at(request, shakerPanelRequest())) {
-      return resultOf(panelLook([stats[5]!, stats[6]!, stats[7]!]));
-    }
-    if (request.positions.length === slotPositions().length) {
-      const shown = slotsOfLive(live, PANEL);
-      return options.shows?.(shown) ?? shown;
-    }
-    const column = sushi[3]!.findIndex((_, c) => at(request, firesColumn(c)));
-    return resultOf(fireColumnLook(column, sushi[3]![column]!));
-  };
-
-  const seen = (point: Point) => [{ point, score: 1 }];
-  const look = (target: unknown): object => {
-    if (target === STATION_TABS) {
-      return { sushiTab: seen(TAB_POINTS.sushi), upgradeTab: [] };
-    }
-    if (target === TIER_VISION) {
-      return live.isTierVisionOn
-        ? { tiersOn: seen(TIER_BUTTON), tiersOff: [] }
-        : { tiersOn: [], tiersOff: seen(TIER_BUTTON) };
-    }
-    return target === SCROLL_HANDLE ? seen(scrollPoint(topRow)) : [];
-  };
-
-  const { game: inner } = createFakeGame();
-  const game: Game = {
-    ...inner,
-    look: (async (target: unknown) => look(target)) as Game["look"],
-    waitFor: (async (target: unknown) => look(target)) as Game["waitFor"],
-    readSlots: async (request) => readSlots(request),
-    readText: async (request) => {
-      const text =
-        request === FUEL_TEXT_REQUEST
-          ? fuelTextLook(String(Math.floor(stats[0]!)))
-          : bucksTextLook(null);
-      if (text.op !== "readText") {
-        throw new Error("not a readText");
-      }
-      return text.result;
+      return "sightings" in look ? look.sightings : [];
     },
-    click: async (point, clickOptions) => {
-      for (let i = 0; i < (clickOptions?.times ?? 1); i++) {
-        send(`click ${point.x},${point.y}`, () => press(point));
+    readSlots: async (request: unknown) => {
+      if (keyOf(request) === keyOf(boardRequest())) {
+        const hidden = undrawn;
+        undrawn = [];
+        const read = slotsOf(
+          formatBoard({
+            ...board,
+            positions: board.positions.map((p, at) =>
+              hidden.includes(at) && p.kind === "slot"
+                ? { ...p, sushi: null }
+                : p
+            ),
+          })
+        );
+        // A wait that nothing on the watched Slots changed runs out.
+        const { until } = request as ReadSlotsRequest;
+        return {
+          ...read,
+          timedOut:
+            until !== undefined &&
+            until.watch.every(
+              (at) =>
+                JSON.stringify(read.slots[at]) ===
+                JSON.stringify(until.previous[at])
+            ),
+        };
+      }
+      if (keyOf(request) === keyOf(FUEL_BAR_REQUEST)) {
+        barReads++;
+        const bar = fuelBarLook(
+          spec.barShows === undefined ? spec.cookTier : spec.barShows(barReads)
+        );
+        return bar.op === "readSlots" ? bar.result : null;
+      }
+      if (keyOf(request) === keyOf(shakerPanelRequest())) {
+        const panel = panelLook(shakers);
+        return panel.op === "readSlots" ? panel.result : null;
+      }
+      if (isMoveOn && keyOf(request) === keyOf(GLOVE_REQUEST)) {
+        const glove = gloveLook("on");
+        return glove.op === "readSlots" ? glove.result : null;
+      }
+      const look = lookFor(
+        (l) => l.op === "readSlots" && keyOf(l.request) === keyOf(request)
+      );
+      return look.op === "readSlots" ? look.result : null;
+    },
+    readText: async (request: unknown) => {
+      const isFuel = keyOf(request) === keyOf(FUEL_TEXT_REQUEST);
+      const line = fuelTextLook(
+        isFuel && spec.fuelCost !== undefined
+          ? String(Math.floor(fuelCooks * spec.fuelCost))
+          : null
+      );
+      return line.op === "readText" ? line.result : null;
+    },
+    click: async (point: Point, options?: ClickOptions) => {
+      if (point !== COOK_BUTTON) {
+        inputs.push(`click ${point.x},${point.y}`);
+        const kind = SHAKER_KINDS.findIndex((k) => SHAKER_BUTTON[k] === point);
+        if (kind >= 0) {
+          shakers[kind] = (shakers[kind] ?? 0) - 1;
+        }
+        if (point === GLOVE) {
+          isMoveOn = false;
+        }
+        return;
+      }
+      const holdTime = options?.holdTime ?? 0;
+      holds.push(holdTime);
+      if (spec.takesCook?.(holds.length) === false) {
+        inputs.push("lost cook");
+        return;
+      }
+      const cooks = Math.max(
+        1,
+        Math.floor((holdTime / 1000) * (spec.cooksPerSecond ?? 15) + 1e-9)
+      );
+      const landed: number[] = [];
+      for (let n = 0; n < cooks && fuelCooks >= 1; n++) {
+        const at = board.positions.findIndex(
+          (p) => p.kind === "slot" && p.sushi === null
+        );
+        if (at < 0) {
+          break;
+        }
+        fuelCooks--;
+        cooked++;
+        landed.push(at);
+        inputs.push("cook");
+        const tier =
+          typeof spec.cooksAs === "function"
+            ? spec.cooksAs(cooked)
+            : (spec.cooksAs ?? spec.cookTier);
+        board = {
+          ...board,
+          positions: board.positions.map((p, i) =>
+            i === at && p.kind === "slot" ? { ...p, sushi: tier } : p
+          ),
+        };
+      }
+      if (holdTime > SUSHI_CLICK_OPTIONS.holdTime) {
+        longHolds++;
+        const late = spec.lateCooks?.(longHolds) ?? 0;
+        undrawn = landed.slice(Math.max(0, landed.length - late));
+        fuelCooks += spec.fuelGained?.(longHolds) ?? 0;
       }
     },
-    drag: async (from, to) =>
-      send(`drag ${slotAt(from)}>${slotAt(to)}`, () =>
-        pull(slotAt(from), slotAt(to))
-      ),
-    sushi: async () =>
-      options.tells === false
-        ? null
-        : structuredClone({
-            ...live,
-            topRow: live.tab === "upgrade" ? topRow : null,
-          }),
-  };
-
-  /** A Save written before anything here happened: other sushi, no fuel. */
-  const snapshot = (
-    over: Partial<Record<number, unknown>> = {}
-  ): SaveSnapshot => ({
-    save: {
-      data: {
-        Sushi: JSON.stringify(sushi.map((part, i) => over[i] ?? part)),
-        Lv0_0: JSON.stringify(
-          Array.from({ length: 25 }, (_, i) => (i === 20 ? live.research : 0))
-        ),
-      },
-    } as unknown as RawJson,
-    lastUpdated: null,
-    receivedAt: Date.now() - 60_000,
-    fromCache: false,
-  });
-
-  return { game, live, input, board, snapshot };
-};
-
-const firesColumn = (column: number): ReadSlotsRequest => {
-  const look = fireColumnLook(column, 0);
-  if (look.op !== "readSlots") {
-    throw new Error("not a readSlots");
-  }
-  return look.request;
+    drag: async (from: Point, to: Point) => {
+      const [a, b] = [slotAt(from), slotAt(to)];
+      const outcome = drag(board, spec.context, a, b);
+      if (outcome.kind === "refused") {
+        throw new Error(outcome.reason);
+      }
+      drags++;
+      if (spec.takesDrag?.(drags) === false) {
+        inputs.push(`lost ${a}>${b}`);
+        return;
+      }
+      inputs.push(`${outcome.kind} ${a}>${b}`);
+      board = outcome.board;
+    },
+  } as unknown as Game;
+  return { game, inputs, holds, board: () => board };
 };

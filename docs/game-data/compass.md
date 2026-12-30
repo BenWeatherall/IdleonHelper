@@ -1,6 +1,6 @@
 # Compass
 
-The Compass's map of upgrades, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/compass.ts`; used by `src/bun/scripts/class-specific/compass/buy-by-data.ts`.
+The Compass's map of upgrades, by the game's own state (ADR 0123). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/compass.ts`; used by `src/bun/scripts/class-specific/compass/buy-by-data.ts`.
 
 ## Sources
 

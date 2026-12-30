@@ -1,4 +1,4 @@
-// The Cards screen, asked of the game itself (ADR 0080). Read over the debug
+// The Cards screen, asked of the game itself (ADR 0123). Read over the debug
 // port, and only read: see debug-port.ts. What each field is, and where the
 // numbers come from: docs/game-data/cards.md.
 

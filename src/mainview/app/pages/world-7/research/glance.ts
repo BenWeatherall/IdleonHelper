@@ -3,12 +3,11 @@
 import { parseResearch } from "@/parsers/research";
 import { parseWhereabouts } from "@/parsers/whereabouts";
 import type { Reach } from "@/shared/research/due";
+import { savedResearch } from "@/shared/research/due-now";
 import { OBSERVATION_MAPS, type ObservationMap } from "@/shared/research/maps";
 import {
   canTurnShapes,
   expToNextLevel,
-  type HigherLevel,
-  higherLevel,
   insightToNextLevel,
   isSquareOpen,
   openObservations,
@@ -16,7 +15,6 @@ import {
   type ResearchBonus,
   type SavedAccount,
 } from "@/shared/research/rules";
-import { savedAccountOf } from "@/shared/research/saved-account";
 import {
   EXP_SQUARES,
   OBSERVATIONS,
@@ -28,7 +26,6 @@ import {
   type NotOnTrip,
   type TripCharacter,
   characterOf,
-  reachOf,
 } from "@/shared/research/trip";
 import type { RawJson } from "@/types/raw-json";
 import type { GridShape, LensKind, ResearchData } from "@/types/research";
@@ -38,7 +35,7 @@ export type ObservationGlance = {
   observation: number;
   name: string;
   found: boolean;
-  /** Open to the active character; null when its level is not known. */
+  /** null when the Research level is not known. */
   open: boolean | null;
   insightLevel: number;
   /** Share of the way to the next Insight level, 0 to 1. */
@@ -79,17 +76,16 @@ export type ShapeGlance = {
 
 export type ResearchGlance = {
   /** What the plans and the measuring start from; null when the active
-   *  character's Research level is not known. */
+   *  character or the Research level is not known. */
   saved: SavedAccount | null;
   /** When the game wrote the Save by its own clock, ms (the envelope's
    *  `lastUpdated` is only when the app got it, ADR 0011). */
   savedAt: number | null;
   /** When the app got the Save, by our clock. */
   receivedAt: number | null;
-  /** The active character's Research level. */
+  /** The account's Research level, whoever is active. */
   level: number | null;
   levelProgress: number | null;
-  higher: HigherLevel | null;
   rollsLeft: number | null;
   secondsToReset: number | null;
   observations: ObservationGlance[];
@@ -121,8 +117,7 @@ const observationsOf = (
   { observations, lenses }: ResearchData,
   open: number | null
 ): ObservationGlance[] => {
-  // A closed one is shown too when it is found or holds a Lens, which it is
-  // when a character with a higher level played before.
+  // A closed one is shown too when it is found or holds a Lens.
   const shown = Math.min(
     OBSERVATIONS.length,
     Math.max(
@@ -178,9 +173,9 @@ export const glanceOf = (
   whereabouts: Whereabouts | null,
   receivedAt: number | null
 ): ResearchGlance => {
-  const { activeCharacter, characters, observations } = research;
-  const level = activeCharacter?.level ?? null;
-  const exp = activeCharacter?.exp ?? null;
+  const { accountLevel, observations } = research;
+  const level = accountLevel?.level ?? null;
+  const exp = accountLevel?.exp ?? null;
   const open =
     level === null ? null : openObservations({ level, observations });
   const squares = [...SQUARES].map(([index, { name, maxLevel }]) => {
@@ -196,12 +191,12 @@ export const glanceOf = (
         square.level < maxLevel && isSquareOpen(research.squares, index),
     };
   });
-  const saved = savedAccountOf(research);
-  const account = saved === null ? null : owned(saved.account);
-  const shapesSeen = Math.max(
-    account?.value.shapes ?? 0,
-    ...squares.map(({ shape }) => (shape ?? -1) + 1)
+  const { saved, shapesOwned, shapePlaces, reach } = savedResearch(
+    research,
+    whereabouts,
+    receivedAt
   );
+  const account = saved === null ? null : owned(saved.account);
   const ownedLenses = Object.values(account?.value.lenses ?? {}).reduce(
     (sum, n) => sum + n,
     0
@@ -215,20 +210,19 @@ export const glanceOf = (
       level === null || level < 1 || exp === null
         ? null
         : share(exp, expToNextLevel(level)),
-    higher: higherLevel(characters, level),
     rollsLeft: research.rollsLeft,
     secondsToReset: research.secondsToReset,
     observations: observationsOf(research, open),
     missing: missingOf(research, whereabouts),
     character: characterOf(research, whereabouts),
-    reach: reachOf(research, whereabouts),
+    reach,
     lenses: countByKind(research.lenses.map(({ kind }) => kind)),
     lensesOnNone: research.lenses.filter(
       ({ observation }) => observation === null
     ).length,
     lensesWaiting: Math.max(0, ownedLenses - research.lenses.length),
     squares,
-    shapes: SHAPES.slice(0, shapesSeen).map(({ name, percent }, shape) => {
+    shapes: SHAPES.slice(0, shapesOwned).map(({ name, percent }, shape) => {
       const raised = squares.filter((square) => square.shape === shape);
       return {
         shape,
@@ -238,7 +232,7 @@ export const glanceOf = (
         expSquares: raised.filter(({ isExp }) => isExp).length,
       };
     }),
-    shapePlaces: research.shapes.slice(0, shapesSeen),
+    shapePlaces,
     pointsLeft: account?.value.pointsLeft ?? null,
     countedAsZero: account?.missing ?? [],
     canTurnShapes: level !== null && canTurnShapes(level),

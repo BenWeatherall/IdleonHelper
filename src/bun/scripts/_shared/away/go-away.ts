@@ -1,25 +1,36 @@
-// The one way off the character's map and back (ADR 0055, #420). The
-// active character ends on its own map with AUTO as it was, also when the work
-// fails; a stop leaves everything as it is.
+// The one way to the place of a Script's work (ADR 0111): the character is
+// taken there only when it is not there already, AUTO goes off, the work is
+// done, and the panels are closed. It stays there: nothing brings it back.
 
 import { errorMessage } from "../../../../shared/error-message";
-import { NO_TRIP_TEXT, openWorlds } from "../../../../shared/research/trip";
-import { GAME_MAPS, townOf } from "../../../../shared/research/world-map";
+import { townOf } from "../../../../shared/world-map/maps";
+import {
+  NO_TELEPORT_TEXT,
+  noTeleportReason,
+  openWorlds,
+} from "../../../../shared/world-map/reach";
 import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game } from "../../../game/game";
+import type { RunSave } from "../../../save/run-save";
+import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { keepAuto, readAuto } from "../../game-nav/auto";
-import { isOnMap, teleportTo, type Teleporter } from "../../game-nav/teleport";
-import { FrozenFrames } from "../back-off";
 import {
-  type AwayLog,
-  bringBack,
-  findHome,
-  type Home,
-  mapName,
-  NEWER_SAVE_MS,
-} from "./away";
-import type { BackFromBefore } from "./way-home";
+  isOnMap,
+  type OnMap,
+  teleportTo,
+  type Teleporter,
+  type Whereabout,
+} from "../../game-nav/teleport";
+import {
+  type Arrival,
+  createTravel,
+  toldWhereabouts,
+} from "../../game-nav/travel";
+import { GameMenuOpen, isCovered } from "../../game-nav/world-map";
+import { FrozenFrames } from "../back-off";
+import { UnfinishedGameStands } from "../unfinished-game";
+import { type AwayLog, mapName } from "./away";
 
 export type AwayDeps = {
   game: Game;
@@ -27,272 +38,277 @@ export type AwayDeps = {
   /** Waits; throws when the Run is cancelled. */
   wait: (ms: number) => Promise<void>;
   now: () => number;
-  /** Closes whatever panel or message is open. */
-  clearScreen: () => Promise<void>;
-} & BackFromBefore;
+  /** Also closes the Script's own screen. */
+  clearScreen: Teleporter["clearScreen"];
+};
 
-/** The town `goToTown` goes to. Work there needs no teleport when the character
- *  stands in it already. */
+/** The town `goToTown` goes to. */
 const TOWN = townOf(7);
 
-/** Whether the Run ends where it is: a stop, and Frames that show nothing. */
+/** Whether the Run ends where it is: a stop, Frames that show nothing, and an
+ *  unfinished Minehead game, which takes every click for its own. */
 export const endsHere = (error: unknown): boolean =>
-  error instanceof OperationCancelledError || error instanceof FrozenFrames;
+  error instanceof OperationCancelledError ||
+  error instanceof FrozenFrames ||
+  error instanceof UnfinishedGameStands;
 
-/** The character while it is off its map. */
+/** The character on its way to the work. */
 export type Away = {
-  /** The map it stands on. */
-  map: () => number;
-  /** Teleports it one step; null once it stands on `map`, AUTO off. */
-  go: (map: number) => Promise<"closed" | "stayed" | null>;
+  /** The map it stands on: by the Save until the game or the world map told. */
+  map: () => number | null;
+  /** Teleports it one step; null once it stands on `map`. Sends no TELEPORT when
+   *  it stood there already, when the map cannot be selected ("closed"), or
+   *  when the world map does not read ("unread"). */
+  go: (map: number) => Promise<"closed" | "unread" | "stayed" | null>;
+  /** Takes it to `map` by the travel helper (ADR 0118), which looks where a
+   *  TELEPORT ended. AUTO goes off once the character is there. */
+  travelTo: (map: number) => Promise<Arrival>;
+  /** The map it is on, by the world map. */
+  whereAmI: () => Promise<Whereabout>;
   /** Whether the game has it on `map`, by the world map. */
-  isOn: (map: number) => Promise<boolean>;
-  /** Takes it to the World 7 town, from whatever map it stands on; throws when
-   *  it does not get there. */
+  lookOn: (map: number) => Promise<OnMap>;
+  /** AUTO off, once a Run, for work that goes on though no arrival was seen. */
+  autoIsOff: () => Promise<void>;
+  /** A look had it elsewhere than `map` says: the next `go` teleports, or
+   *  sees by the world map that it is there. */
+  isLost: () => void;
+  /** Takes it to the World 7 town. When that cannot be told the work goes on:
+   *  its own screen, which opens only there, is the proof. */
   goToTown: () => Promise<void>;
 };
 
-/** A character left off its own map: where it is, and how it was there. */
-export type Stranded = {
-  character: number;
-  /** The maps it may stand on. */
-  on: number[];
-  /** Where it should be. */
-  home: number;
-  auto: "on" | "off";
-};
+/** When AUTO goes off: once the character is there, or before the first
+ *  TELEPORT. This one word changes it for every Script (ADR 0111). */
+const AUTO_OFF: "on-arrival" | "before-teleport" = "on-arrival";
 
 export type Journey = {
-  character: number;
+  /** For the tests of both orders; else `AUTO_OFF`. */
+  autoOff?: "on-arrival" | "before-teleport";
   /** By the newest Save. */
-  whereabouts: () => Whereabouts;
-  /** Waits for a Save newer than the last; false when none came. */
-  newerSave: (timeoutMs: number) => Promise<boolean>;
-  /** Why there is nothing to do, asked again once the map is certain: a newer
-   *  Save may have come. */
-  changed?: (map: number) => string | null;
+  whereabouts: Whereabouts;
   /** What a stop leaves undone, for the log; "" for nothing. */
   left?: () => string;
-  /** The character an earlier Run could not bring back: when it still stands
-   *  there, this one brings it home. */
-  stranded?: Stranded | null;
-  /** Told while the character is off its map or its AUTO is off for the work,
-   *  and null once both are as they were. */
-  onStranded?: (stranded: Stranded | null) => void;
+};
+
+/** Where the character is by the newest Save; throws why it is not known. */
+export const whereaboutsNow = ({
+  save,
+  savedOf,
+}: {
+  save: RunSave;
+  savedOf: (snapshot: SaveSnapshot) => { whereabouts: Whereabouts } | string;
+}): Whereabouts => {
+  const latest = save.latest();
+  const saved =
+    latest === null
+      ? "there is no Save yet, sign in to sync one"
+      : savedOf(latest);
+  if (typeof saved === "string") {
+    throw new Error(saved);
+  }
+  return saved.whereabouts;
+};
+
+/** The one place that sees to AUTO, once a Run: put off and read back as off.
+ *  Nothing turns it on again. */
+const putAutoOff = async (deps: AwayDeps): Promise<void> => {
+  const { log } = deps;
+  if ((await readAuto(deps.game)) === "off") {
+    log("info", "AUTO is off already");
+    return;
+  }
+  await keepAuto(deps, "off");
+  log("info", "AUTO was on: turned off");
 };
 
 /**
- * Takes the active character off its map for `work` and brings it back.
- * Returns why it goes nowhere, with no input that changes anything, or null
- * once it is back. A failure brings it back and is thrown again.
+ * Does `work`, which takes the character where it needs it, and closes the
+ * panels, also when the work fails. AUTO goes off by `AUTO_OFF`. The character
+ * stays where it is then. A stop, Frozen Frames and an unfinished Minehead game
+ * get no more input. Under a game menu that does not close nothing is done
+ * (#749).
  */
 export const goAway = async (
-  /** Its `clearScreen` also closes the Script's own screen. */
   deps: AwayDeps,
-  journey: Journey,
+  { whereabouts: saved, left, autoOff = AUTO_OFF }: Journey,
   work: (away: Away) => Promise<void>
-): Promise<string | null> => {
-  const { game, log, clearScreen } = deps;
-  const { whereabouts, newerSave, stranded = null } = journey;
+): Promise<void> => {
+  const { log, clearScreen } = deps;
+  // The game's own word goes over the Save's, which lags it (ADR 0123).
+  const told = await toldWhereabouts(deps.game, saved);
+  const whereabouts: Whereabouts =
+    told === null
+      ? saved
+      : {
+          ...saved,
+          currentMap: told.map,
+          carriesTeleportBane:
+            told.teleport.isDeadly ?? saved.carriesTeleportBane,
+        };
   const teleporter: Teleporter = {
     ...deps,
-    worlds: openWorlds(whereabouts()),
-  };
-
-  /** What the game itself says, while it plays the Save's character: of another
-   *  one the Save's worlds and kills would not hold. */
-  const told = async () => {
-    const live = await game.whereabouts();
-    return live?.character === journey.character && !live.isChangingMap
-      ? live
-      : null;
-  };
-
-  /** A stop before the character has left says where it is too. */
-  const beforeLeaving = async <T>(ask: () => Promise<T>): Promise<T> => {
-    try {
-      return await ask();
-    } catch (error) {
-      if (error instanceof OperationCancelledError) {
-        const map = whereabouts().currentMap;
-        log(
-          "warn",
-          `stopped before the character left: it is where it was, on ${map === null ? "a map the Save does not name" : mapName(map)} by the Save`
+    clearScreen: async () => {
+      if (!(await clearScreen())) {
+        throw new GameMenuOpen(
+          "the character does not leave its map: the game menu is still open"
         );
       }
-      throw error;
+      return true;
+    },
+    worlds: openWorlds(whereabouts),
+  };
+  const forbidden = noTeleportReason(whereabouts);
+  const noTrip = forbidden === null ? null : NO_TELEPORT_TEXT[forbidden];
+
+  let at = whereabouts.currentMap;
+  let isSure = told?.map != null;
+  const named = (): string =>
+    at === null
+      ? "a map that is not known"
+      : `${mapName(at)}${isSure ? "" : " by the Save"}`;
+  /** Where a TELEPORT goes that is not seen to have worked. */
+  let goesTo: number | null = null;
+  const place = (): string =>
+    goesTo === null ? named() : `${named()}, or on ${mapName(goesTo)}`;
+  const standsOn = (map: number): void => {
+    at = map;
+    isSure = true;
+    goesTo = null;
+  };
+
+  let isAutoOff = false;
+  const autoIsOff = async (): Promise<void> => {
+    if (!isAutoOff) {
+      await putAutoOff(deps);
+      isAutoOff = true;
     }
   };
 
-  /** Where an earlier Run left it: the Save may still have it at home, and no
-   *  newer one is needed to see that. */
-  const whereLeft = async (): Promise<Home | null> => {
-    if (stranded === null || stranded.character !== journey.character) {
+  const go: Away["go"] = async (map) => {
+    if (isSure && at === map) {
+      await autoIsOff();
       return null;
     }
-    for (const map of stranded.on) {
-      if (await isOnMap(teleporter, map)) {
-        return { map, hasPoint: Boolean(GAME_MAPS.get(map)?.point) };
-      }
+    if (noTrip !== null) {
+      throw new Error(noTrip);
     }
-    return null;
-  };
-  const found = await beforeLeaving(
-    async () =>
-      (await whereLeft()) ??
-      (await findHome({
-        teleporter,
-        log,
-        savedMap: () => whereabouts().currentMap,
-        toldMap: async () => (await told())?.map ?? null,
-        newerSave: async () => {
-          const came = await newerSave(NEWER_SAVE_MS);
-          teleporter.worlds = openWorlds(whereabouts());
-          return came;
-        },
-      }))
-  );
-  if (found === null) {
-    return "which map the character is on is not certain, so it could not be brought back";
-  }
-  const changed = journey.changed?.(found.map) ?? null;
-  if (changed !== null) {
-    return changed;
-  }
-  const isStranded =
-    stranded !== null &&
-    stranded.character === journey.character &&
-    stranded.on.includes(found.map);
-  if (stranded !== null && !isStranded) {
-    // It was moved since: where it stands now is its own map.
-    journey.onStranded?.(null);
-    deps.wayHome?.back();
-  }
-  if (isStranded) {
-    log(
-      "info",
-      `an earlier Run left the character on ${mapName(found.map)}: this one brings it back to ${mapName(stranded.home)}`
-    );
-  }
-  const { isInForm, ...saved } = whereabouts();
-  const carriesTeleportBane =
-    (await told())?.teleport.isDeadly ?? saved.carriesTeleportBane;
-  const stays =
-    carriesTeleportBane || isInForm
-      ? NO_TRIP_TEXT[carriesTeleportBane ? "teleport-bane" : "in-form"]
-      : null;
-  if (stays !== null && found.map !== TOWN) {
-    return stays;
-  }
-  const own = isStranded ? stranded.home : found.map;
-  /** Where the Run ends. */
-  const end = isStranded || found.hasPoint ? own : townOf(teleporter.worlds);
-  if (end !== own) {
-    log(
-      "warn",
-      `${mapName(own)} is not a map the world map can teleport to: this Run cannot bring the character back there and ends on ${mapName(end)}`
-    );
-  }
-
-  const autoNow = await beforeLeaving(() => readAuto(game));
-  const autoBefore = isStranded ? stranded.auto : autoNow;
-  let at = found.map;
-  /** The maps it may be on, for the log and a later Run. */
-  let on = [at];
-  /** From the first TELEPORT on, whether or not it was seen to work. */
-  let hasLeft = isStranded;
-  const nowOn = (maps: number[]): void => {
-    on = maps;
-    journey.onStranded?.({
-      character: journey.character,
-      on,
-      home: end,
-      auto: autoBefore,
-    });
-  };
-  const place = (): string => on.map(mapName).join(" or ");
-
-  const go = async (map: number): Promise<"closed" | "stayed" | null> => {
-    if (stays !== null) {
-      throw new Error(stays);
-    }
-    hasLeft = true;
-    nowOn([at, map]);
+    goesTo = map;
     const went = await teleportTo(teleporter, map);
-    if (went === "closed" || went === "stayed") {
+    if (went === "closed" || went === "unread" || went === "stayed") {
+      goesTo = null;
       return went;
     }
-    at = map;
-    nowOn([at]);
-    await keepAuto(deps, "off");
+    standsOn(map);
+    await autoIsOff();
     return null;
+  };
+
+  const isLost: Away["isLost"] = () => {
+    at = null;
+    isSure = false;
+  };
+
+  const travel = createTravel({ ...teleporter, log }, whereabouts);
+  const travelTo: Away["travelTo"] = async (map) => {
+    goesTo = map;
+    const went = await travel.goTo(map);
+    if (went === "here" || went === "arrived") {
+      standsOn(map);
+      await autoIsOff();
+      return went;
+    }
+    // TELEPORT is sent only from another map, whatever the Save says.
+    const isNotThere = went === "stayed" && at === map;
+    if (went === "elsewhere" || went === "unconfirmed" || isNotThere) {
+      isLost();
+    }
+    if (went !== "unconfirmed") {
+      goesTo = null;
+    }
+    return went;
+  };
+  const whereAmI: Away["whereAmI"] = async () => {
+    const seen = await travel.whereAmI();
+    if (typeof seen === "number") {
+      standsOn(seen);
+    }
+    return seen;
+  };
+
+  const lookOn: Away["lookOn"] = async (map) => {
+    const seen = await travel.isOn(map);
+    if (seen === "here") {
+      standsOn(map);
+    }
+    return seen;
   };
 
   const goToTown = async (): Promise<void> => {
-    if (at !== TOWN) {
-      log("info", `go to ${mapName(TOWN)}`);
-      if ((await go(TOWN)) !== null) {
-        throw new Error(
-          `TELEPORT did not take the character to ${mapName(TOWN)}`
-        );
-      }
+    const went = await go(TOWN);
+    if (went !== null) {
+      log(
+        "warn",
+        went !== "stayed"
+          ? `the world map does not tell whether the character is in ${mapName(TOWN)}: look for the way in there all the same`
+          : `TELEPORT did not take the character to ${mapName(TOWN)}: look for the way in all the same`
+      );
+      await autoIsOff();
     }
-  };
-
-  deps.wayHome?.leaves({
-    character: journey.character,
-    map: own,
-    end,
-    auto: autoBefore,
-    place,
-  });
-
-  const goHome = async (): Promise<void> => {
-    await clearScreen();
-    if (hasLeft) {
-      nowOn(at === end ? [at] : [at, end]);
-      await bringBack(teleporter, log, { to: end, from: at, auto: autoBefore });
-      at = end;
-      on = [at];
-    }
-    await keepAuto(deps, autoBefore);
-    journey.onStranded?.(null);
-    deps.wayHome?.back();
   };
 
   try {
     try {
-      // AUTO off is to be put right too, on its own map as well.
-      nowOn([at]);
-      await keepAuto(deps, "off");
+      if (noTrip !== null) {
+        // The look for the way in can teleport too, so this comes before all.
+        if (!(isSure ? at === TOWN : await isOnMap(teleporter, TOWN))) {
+          throw new Error(noTrip);
+        }
+        standsOn(TOWN);
+      }
+      await teleporter.clearScreen();
+      if (autoOff === "before-teleport") {
+        await autoIsOff();
+      }
       await work({
         map: () => at,
         go,
-        isOn: (map) => isOnMap(teleporter, map),
+        travelTo,
+        whereAmI,
+        lookOn,
+        autoIsOff,
+        isLost,
         goToTown,
       });
     } catch (error) {
       if (endsHere(error)) {
         throw error;
       }
-      log(
-        "error",
-        `${errorMessage(error)}. Bring the character back from ${place()}`
-      );
-      await goHome();
+      log("error", errorMessage(error));
+      if (isCovered(error)) {
+        throw error;
+      }
+      try {
+        await clearScreen();
+      } catch (closing) {
+        if (closing instanceof OperationCancelledError) {
+          throw closing;
+        }
+        // What went wrong first is the reason of the Run.
+        log("warn", `the panels were not closed: ${errorMessage(closing)}`);
+      }
       throw error;
     }
-    await goHome();
-    return null;
+    await clearScreen();
   } catch (error) {
-    // Neither sends more input: the log says how things were left.
-    if (endsHere(error)) {
-      const undone = journey.left?.() ?? "";
-      log(
-        "warn",
-        `stopped with the character on ${place()}: its own map is ${mapName(own)}, and AUTO was ${autoBefore}${undone === "" ? "" : `. ${undone}`}`
-      );
-    }
+    const undone = endsHere(error) ? (left?.() ?? "") : "";
+    log(
+      "warn",
+      `${endsHere(error) ? "stopped" : "the Run ends"} with the character on ${place()}${undone === "" ? "" : `. ${undone}`}`
+    );
     throw error;
   }
+  log(
+    "info",
+    `the character stays on ${place()}${isAutoOff ? ", with AUTO off" : ""}`
+  );
 };

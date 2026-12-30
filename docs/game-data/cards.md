@@ -20,7 +20,7 @@ Sources:
 
 ## The Cards screen, in the running game
 
-Read over the debug port, not from a **Save** (ADR 0080). Reader: `src/bun/game/cards.ts`; used by `cards-by-data.ts` in `src/bun/scripts/general/cards`. From N.js, read on 2026-12-29; the values are the owner's, read live that day with the screen closed. `G` is `_GenINFO` of `ActorEvents_312`, in `PixelHelperActor[6]`; it is no save key.
+Read over the debug port, not from a **Save** (ADR 0123). Reader: `src/bun/game/cards.ts`; used by `cards-by-data.ts` in `src/bun/scripts/general/cards`. From N.js, read on 2026-12-29; the values are the owner's, read live that day with the screen closed. `G` is `_GenINFO` of `ActorEvents_312`, in `PixelHelperActor[6]`; it is no save key.
 
 | Field                     | Meaning                                                                                                | Live           |
 | ------------------------- | ------------------------------------------------------------------------------------------------------ | -------------- |

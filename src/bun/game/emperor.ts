@@ -1,4 +1,4 @@
-// The Emperor of World 6, asked of the game itself (ADR 0080). Read over the
+// The Emperor of World 6, asked of the game itself (ADR 0123). Read over the
 // debug port, and only read: see debug-port.ts. What each field is:
 // docs/game-data/emperor.md.
 

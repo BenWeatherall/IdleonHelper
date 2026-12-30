@@ -59,7 +59,7 @@ const navigate = async (
 };
 
 /**
- * Opens a panel as the game's data leads (ADR 0080), and by the images when it
+ * Opens a panel as the game's data leads (ADR 0123), and by the images when it
  * cannot. The images keep the last word: a panel the game has open is waited
  * for and never clicked again, as a second click on its button would close it.
  */

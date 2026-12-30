@@ -1,4 +1,4 @@
-// A Frame is the same whatever the size of the Game window (ADR 0081): the
+// A Frame is the same whatever the size of the Game window (ADR 0124): the
 // backend finds the picture in the window and wins its own pixels back.
 
 import { describe, expect, test } from "bun:test";

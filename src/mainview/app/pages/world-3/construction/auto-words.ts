@@ -1,10 +1,10 @@
 // Construction Auto and its past Construction Cycles in words.
 import { hoursAndMinutes } from "@/lib/hours-and-minutes";
+import { whenText } from "@/lib/when-text";
 import type { ConstructionCycleSummary } from "@/shared/construction/cycle-summary";
 import type { ConstructionJob, NextRun } from "@/shared/construction/due";
 import type { Total } from "@/shared/construction/totals";
 import type { ConstructionAutoState } from "@/types/scripts";
-import { whenText } from "../../world-7/research/auto-words";
 import { type AutoView, isLayingStopped } from "./auto-view";
 import { buildingName } from "./jobs-words";
 import { amount, and, count } from "./words";
@@ -124,7 +124,7 @@ export const cycleWords = (cycle: ConstructionCycleSummary): string[] => {
     cogs.length > 0 ? `collected ${cogs.join(", ")}` : "",
   ].filter((part) => part !== "");
   return [
-    `${whenText(cycle.start)} · ${hoursAndMinutes((cycle.end - cycle.start) / 1000)} · ${ENDED[cycle.ended]}`,
+    `${whenText(cycle.start)} · ${hoursAndMinutes((cycle.end - cycle.start) / 1000)} · ${ENDED[cycle.ended]}${cycle.hunt === undefined ? "" : ` · Hunt round ${cycle.hunt.round}`}`,
     did.length === 0 ? "nothing changed" : did.join(" · "),
     ...(rates?.after == null
       ? []

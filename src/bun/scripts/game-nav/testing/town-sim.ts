@@ -4,11 +4,7 @@
 // the rope down to it, and the weekly boss in the World 2 town. It takes the input
 // as the game does, and can lose some of it.
 
-import {
-  GAME_MAPS,
-  WORLDS,
-  worldOf,
-} from "../../../../shared/research/world-map";
+import { GAME_MAPS, WORLDS, worldOf } from "../../../../shared/world-map/maps";
 import type {
   Game,
   OpenScreen,

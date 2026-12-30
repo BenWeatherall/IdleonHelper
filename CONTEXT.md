@@ -21,6 +21,38 @@ _Avoid_: Job
 One execution of a **Queue item**, from start to completion, failure or cancellation. Logs, cancellation and the transcript all belong to a **Run**.
 _Avoid_: Session, execution
 
+**Daily Auto**:
+What plays the **Due list** by itself: its short entries whenever they are due, and the **Daily plan** once each **Game day**. It asks the **Queue** for one **Run** after the other. It is not a **Script** and sends no input to the game.
+_Avoid_: Main Auto, Auto (alone), daily job, daily task (that is one of the game's own)
+
+**Due list**:
+What there is to do in the game now and what comes due next, by the **Save**. The dashboard shows it and the **Daily Auto** plays it.
+_Avoid_: To-do list, task list, backlog
+
+**Dashboard alert**:
+One line on the dashboard that something is worth a **Run**, with the **Runs** that clear it. Nothing plays it: the player starts them. What only the player can do is a note beside the alerts, with no **Run**.
+_Avoid_: **Due entry** (that is the **Daily Auto**'s), notification, warning
+
+**Due entry**:
+One thing on the **Due list**, done by one **Script**. It is short and due as often as the **Save** says, or it is a **Daily step**.
+_Avoid_: Task, job (that is a part of what one **Script** does)
+
+**Visit**:
+One turn of the **Daily Auto** for the short **Due entries** that are due: a **Run** for each **Script**, for their jobs alone. At least the shortest gap lies between two.
+_Avoid_: Round, look (that is an Auto's own)
+
+**Daily plan**:
+The **Daily steps** in the order in which the **Daily Auto** has them played.
+_Avoid_: Daily Queue, schedule, routine
+
+**Daily step**:
+A long **Due entry**, due once each **Game day** and played in its place in the **Daily plan**.
+_Avoid_: Step (alone), daily job, daily task
+
+**Game day**:
+The time from one daily reset to the next, by the game's clock. The app knows a new one only by a **Save** written after the reset.
+_Avoid_: Calendar day, day by the PC's clock
+
 ### The game
 
 **Game window**:
@@ -32,7 +64,7 @@ Everything a **Script** can do to the **Game window**: look for **Targets** on i
 _Avoid_: Backend, backend command
 
 **Frame**:
-One captured image of the **Game window**, always 960x572: a title bar of 32 pixels and the game's own 960x540. On a scaled display the title bar is higher, and the **Frame** is made from the window (ADR 0081).
+One captured image of the **Game window**, always 960x572: a title bar of 32 pixels and the game's own 960x540. On a scaled display the title bar is higher, and the **Frame** is made from the window (ADR 0124).
 _Avoid_: Screenshot
 
 **Kept Frame**:
@@ -119,6 +151,10 @@ _Avoid_: Daily job, daily task (that is one of the game's own), daily
 The game's own copy of the account on the PC it runs on (`mySave` in its LevelDB), written every few minutes. The app turns it into the **Save**'s shape with the game's own cloud-save builder, read from the installed game.
 _Avoid_: mySave, local file, LevelDB save
 
+**Shared sign-in**:
+The one Google sign-in of the player that every build of the app on this PC starts from. Signing out in one build ends it for all.
+_Avoid_: Session, login, account
+
 **Companion cache**:
 The last companion list the app fetched from Firebase, kept on disk until the player refetches it. Companions are in neither the **Local save** nor the cloud save.
 _Avoid_: Companion doc, comp data
@@ -161,22 +197,22 @@ Spending fuel to put a new sushi of the **Cook tier** into an empty **Slot**.
 _Avoid_: Fire, produce, spawn
 
 **Cook miss**:
-A **Cook** click after which no sushi shows within 1.5 s. Either a **short Cook**, where the fuel at the click was under the cost, or a **lost click**, where the cost was there but the game took no Cook. **Auto** tells them apart by the fuel at the click: the read the click went on, or the read after the miss less the generation since (ADR 0044). When that read cannot tell, because the game's pause may have taken some of the generation since, the miss is filed as neither and goes again on the screen's fuel (ADR 0049).
+A **Cook** click after which no sushi shows within 1.5 s. Either a **short Cook**, where the fuel at the click was under the cost, or a **lost click**, where the cost was there but the game took no Cook. The **Cook Script** tells them apart by the fuel at the click: the read the click went on, or the read after the miss less the generation since (ADR 0044). When that read cannot tell, because the game's pause may have taken some of the generation since, the miss is filed as neither and goes again on the screen's fuel (ADR 0049).
 _Avoid_: Clock miss, failed Cook
 
 **Cook tier**:
-The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords: the highest Tier whose fuel pays for a **Cook** every 1.25 s in the **Fill hold**'s fill, at the fill's fuel generation from the **Board** as read, with the Fires on screen, to the same **Board** cooked full (at most 6 Tiers; ADR 0040, 0045, 0050), or in the limited mode as far as the **Cook rate budget** allows. With the fuel there, **Auto** makes a **Cook** every 0.08 s, so a fill takes as long as its fuel does past the **Fuel bank**.
+The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, the **Cook Script** picks it below the highest Tier the fuel cap affords: the highest Tier whose fuel pays for a **Cook** every 1.25 s in the **Fill hold**'s fill, at the fill's fuel generation from the **Board** as read, with the Fires on screen, to the same **Board** cooked full (at most 6 Tiers; ADR 0040, 0045, 0050), or in the limited mode as far as the **Cook rate budget** allows. With the fuel there, the **Cook Script** makes a **Cook** every 0.08 s, so a fill takes as long as its fuel does past the **Fuel bank**.
 
 **Fuel bank**:
 The fuel on hand when a fill starts, at most the fuel cap. It pays the fill's first **Cooks** with no wait. The **Fill hold** banks no more than the cap while the **Burst** plays, and the fuel past it is lost (ADR 0052).
 _Avoid_: Stock, reserve, fuel tank
 
 **Limited mode**:
-The Advisor's setting "Limit Auto's time on the **Game window**", for a PC the player also uses: **Auto** cooks within the **Cook rate budget** and every **Cycle** gives the **Game window** back, with the 1-minute floor before the next (ADR 0012). Off by default: then there is no **Cook rate budget**, and under the **Fill hold** **Auto** stays in the station for the fuel of a **Cook** that comes inside the floor.
+The Advisor's setting for a PC the player also uses: the **Cook Script** cooks within the **Cook rate budget** and does not wait in the station for more fuel. Off by default: then there is no **Cook rate budget**, and it stays in the station for the fuel of a **Cook** that comes inside a minute (ADR 0119).
 _Avoid_: Background mode, shared-PC mode
 
 **Cook rate budget**:
-A setting of the **Limited mode**, for a PC the player also uses: the most **Cooks** per hour a lower **Cook tier** may take at the fuel generation now, which sets how many Tiers below the highest affordable one **Auto** cooks while the Wind is owned. 120 an hour when the limited mode is on; by default there is no budget.
+A setting of the **Limited mode**, for a PC the player also uses: the most **Cooks** per hour a lower **Cook tier** may take at the fuel generation now, which sets how many Tiers below the highest affordable one the **Cook Script** cooks while the Wind is owned. 120 an hour when the limited mode is on; by default there is no budget.
 _Avoid_: Cook speed, cook cap
 
 **Merge**:
@@ -202,7 +238,7 @@ Which positions of the **Board** are owned **Slots**, and which **Plate** each o
 _Avoid_: Plate layout, grid shape
 
 **Plate bands**:
-The **Slot layout** **Auto** keeps with Movement Mittens: the owned **Slots** one row-major block, and the **Plates** in bands down the columns from the left (Hot, then Cold, then Milktoast, then regular), the Hot band under the green **Fires**. Reached once, then left alone whatever the **Fires** do.
+The **Slot layout** the **Cook Script** keeps with Movement Mittens: the owned **Slots** one row-major block, and the **Plates** in bands down the columns from the left (Hot, then Cold, then Milktoast, then regular), the Hot band under the green **Fires**. Reached once, then left alone whatever the **Fires** do.
 _Avoid_: Tidy layout, plate sort
 
 **Wind chain**:
@@ -214,15 +250,19 @@ An empty **Slot** a **Wind chain** stops at while sushi it could lift sit right 
 _Avoid_: Gap, space, hole in the chain
 
 **Staircase**:
-Sushi in strictly descending **Tiers** along the **Wind chain**'s path. A **Burst** climbs one by Merging its sushi, lowest first, onto one **Slot** after it, the start; each of those **Merges** lifts the sushi behind the start, which become the next **Staircase**. Only sushi behind a start are in its chains' reach. Under **Priority** Auto a held **Burst**'s second **Staircase** starts where the whole **Burst** gains the most Progress (ADR 0060).
+Sushi in strictly descending **Tiers** along the **Wind chain**'s path. A **Burst** climbs one by Merging its sushi, lowest first, onto one **Slot** after it, the start (the pair of the highest **Tier** there is, ADR 0121); each of those **Merges** lifts the sushi behind the start, which become the next **Staircase**. Only sushi behind a start are in its chains' reach.
 _Avoid_: Ladder, chain (that is the **Wind chain**)
 
 **Cook band**:
-The **Tiers** a **Cook** comes out at: the **Cook tier**, and one **Tier** higher when the Cook bonus hits. **Auto**'s per-**Burst** log line counts the sushi a **Burst** left at or under it.
+The **Tiers** a **Cook** comes out at: the **Cook tier**, and higher when the Cook bonus hits: one **Tier**, or two when the bonus is over 100 %. The **Cook Script**'s per-**Burst** log line counts the sushi a **Burst** left at or under it.
 _Avoid_: Cook range, filler tier
 
+**Fodder**:
+The sushi on the **Board** at or under the **Cook band**: what a **Merge**'s sweep of the **Wind chain** is spent on. With Heat of the East Wind owned a **Burst** ends when there is none; on a full **Board** without any it makes one **Merge**, to free a **Slot** (ADR 0121). It is counted, not checked for reach: a sushi no **Wind chain** can get to is **Fodder** too.
+_Avoid_: Filler, food
+
 **Unreached sushi**:
-A sushi a held **Burst** left unlifted though the Wind could have lifted it: at or below the **Tier limit**, it was never the next sushi of a **Wind chain** that could take it. Its worth is one lift under the **Priority**'s objective at the station's realized Progress per hour; a **Burst**'s **Unreached sushi** are not waste while they add under 1 % of what the **Burst** gained (ADR 0038). What exactly counts, and the reasons **Auto** names for each, are being decided on #323. Those a held **Burst** leaves where its stop cut it (ADR 0048) are left on purpose, and **Auto** says so: "kept for the next Burst".
+A sushi a held **Burst** left unlifted though the Wind could have lifted it: at or below the **Tier limit**, it was never the next sushi of a **Wind chain** that could take it. Its worth is one lift under the **Priority**'s objective at the station's realized Progress per hour; a **Burst**'s **Unreached sushi** are not waste while they add under 1 % of what the **Burst** gained (ADR 0038). What exactly counts, and the reasons the **Cook Script** names for each, are being decided on #323. Those a held **Burst** leaves where its stop cut it (ADR 0048) are left on purpose, and the **Cook Script** says so: "kept for the next Burst".
 _Avoid_: Outside HOTEW range, missed lift, wasted sushi
 
 **Chain wait**:
@@ -238,11 +278,11 @@ A run of **Merges** with no **Cook** and no long pause between them; its score i
 _Avoid_: Streak
 
 **Record hold**:
-**Auto** holding its **Burst** while it Cooks the **Board** full, because a **Burst** on the full **Board** is planned to beat the best **Combo**. Only without Heat of the East Wind; with it, every Cycle is a **Fill hold**.
+The **Cook Script** Cooking the **Board** full before it **Merges**, because a **Burst** on the full **Board** is planned to beat the best **Combo**. Only without Heat of the East Wind; with it, every Cycle is a **Fill hold**. When the fuel leaves **Slots** empty, the **Merges** are made all the same.
 _Avoid_: Combo build, saving up
 
 **Fill hold**:
-**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays one held **Burst** once the **Board** is full: when the **Cooks** after it fill the **Board** again, the next Cycle starts at once and plays the next (ADR 0052). Under **Priority** Auto each held **Burst** is played Combo first: the **Combo** score first, then Auto's objective (ADR 0039), as the longest **Wind chains** come from it; where its second **Staircase** starts is picked by Progress alone (ADR 0060). It stops at the end of the plan where its own lifts plus the next **Burst**'s forecast lifts are highest, so that it leaves the next **Burst** a **Staircase** to climb (ADR 0048).
+The **Cook Script** Cooking the **Board** full before it **Merges**, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. When the fuel leaves **Slots** empty, the **Burst** starts only when it is worth 75 % of one on the full **Board**; else the pairs are kept for more **Cooks** (ADR 0121). With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays one held **Burst**: when the **Cooks** after it fill the **Board** again, the next Cycle plays the next. Each **Burst** Merges the pair of the highest **Tier** first, whatever the **Priority**, and ends when there is no **Fodder** (ADR 0121). A held one stops at the end of the plan where its own lifts plus the next **Burst**'s forecast lifts are highest, so that it leaves the next **Burst** a **Staircase** to climb (ADR 0048).
 _Avoid_: Full-board mode, staircase build
 
 **Creation**:
@@ -276,7 +316,7 @@ _Avoid_: Spark points, fireplace XP
 Where the sushi sit between **Bursts**, chosen so **Plates** and **Fires** earn the most.
 
 **Arrangement**:
-Where the sushi sit for the length of one **Burst**: under a **Fill hold**, **Auto** Swaps the full **Board** into the layout whose forecast **Burst** is best (as it is, descending along the **Wind chain**'s path, or sawtooth), plays the **Burst**, then parks.
+Where the sushi sit for the length of one **Burst**: under a **Fill hold**, the **Cook Script** Swaps the **Board** into **Tiers** going down along the **Wind chain**'s path, then plays the **Burst** (ADR 0119).
 _Avoid_: Pre-sort, burst layout
 
 **Stranded sushi**:
@@ -284,7 +324,7 @@ A sushi above the **Tier limit**: no **Wind chain** lifts it and a pair of it st
 _Avoid_: Dead sushi, plateau
 
 **Consolidation**:
-**Auto** Merging every pair of **Stranded sushi**, lowest **Tier** first, right after a held **Burst** and before it parks: it frees **Slots** for the next fill and, when it makes a new highest **Tier**, raises the **Tier limit**.
+The **Cook Script** Merging every pair of **Stranded sushi**, lowest **Tier** first, right after a held **Burst**, or before one where its sweeps would be wasted and under Push tier (ADR 0121): it frees **Slots** for the next fill and, when it makes a new highest **Tier**, raises the **Tier limit**.
 _Avoid_: Merge-up, cleanup
 
 **Bottleneck**:
@@ -304,15 +344,15 @@ What one **Knowledge** EXP on a **Tier** adds now: the gain of that **Tier**'s n
 _Avoid_: Knowledge value, XP value
 
 **Bonus horizon**:
-How many hours of **Progress** a permanent bonus (**Knowledge**, the best **Combo**) is counted for when **Auto** weighs it against **Progress**. Default 24 hours. The planner counts those hours at the fuel's Progress per hour; a measurement counts them at the station's realized Progress per hour (ADR 0038).
+How many hours of **Progress** a permanent bonus (**Knowledge**, the best **Combo**) is counted for when the **Cook Script** weighs it against **Progress**. Default 24 hours. The planner counts those hours at the fuel's Progress per hour; a measurement counts them at the station's realized Progress per hour (ADR 0038).
 _Avoid_: Payback time
 
 **Progress**:
-How many Tier-1 sushi the **Board** is worth (each sushi counts `2^t` for 0-based Tier `t`), with fuel counted at what the **Cook tier** turns it into. Auto plans to gain the most **Progress** per hour.
+How many Tier-1 sushi the **Board** is worth (each sushi counts `2^t` for 0-based Tier `t`), with fuel counted at what the **Cook tier** turns it into. The **Cook Script** plans to gain the most **Progress** per hour.
 _Avoid_: Score, value, worth
 
 **Priority**:
-The setting that picks what Auto plans for: Auto (**Progress**, plus **Knowledge** and the best **Combo** at the **Bonus horizon**), Push tier (the highest **Tier** first) or Combo record (beating the best **Combo** first).
+The setting that picks what the **Cook Script** plans for: Auto (**Progress**, plus **Knowledge** and the best **Combo** at the **Bonus horizon**), Push tier (the highest **Tier** first) or Combo record (beating the best **Combo** first). With Heat of the East Wind every **Burst** Merges the highest pair first whatever the **Priority** (ADR 0121).
 _Avoid_: Mode, goal
 
 **Upgrade**:
@@ -320,11 +360,11 @@ One row of the Sushi Station shop, bought a level at a time with bucks. A row un
 _Avoid_: Upg, shop item
 
 **Research gate**:
-The Research level the shop's **Upgrade** rows are gated by, read from the first "RESEARCH LV N REQUIRED" banner on screen (the **Save** lags a character switch, so its Research is only a fallback). **Auto** remembers the last one it read, and leaves the UPGRADE tab shut when nothing would be bought on it. After an hour it reads the gate again, but only when a row the gate locks would be bought were it open.
+The Research level the shop's **Upgrade** rows are gated by, read from the first "RESEARCH LV N REQUIRED" banner on screen (the **Save** lags a character switch, so its Research is only a fallback). The **Upgrade Script** remembers the last one it read, and leaves the UPGRADE tab shut when nothing would be bought on it. After an hour it reads the gate again, but only when a row the gate locks would be bought were it open.
 _Avoid_: Research lock, research level (alone)
 
 **Must-have upgrade**:
-An **Upgrade** that Auto buys before any other because a Script needs what it unlocks, not for what it adds to bucks or fuel: Sushi Tier Vision, Combo Meter, Movement Mittens, Barium Firelighter and Heat of the East Wind.
+An **Upgrade** that the **Upgrade Script** buys before any other because a Script needs what it unlocks, not for what it adds to bucks or fuel: Sushi Tier Vision, Combo Meter, Movement Mittens, Barium Firelighter and Heat of the East Wind.
 _Avoid_: Priority upgrade, key upgrade
 
 **Doubler**:
@@ -343,28 +383,36 @@ _Avoid_: Doubler list, tier list, best Doublers
 How many **Upgrade** levels an hour of the station's bucks buys, against another state of the station: more bucks per hour and cheaper **Upgrades** raise it alike.
 _Avoid_: Income, economy
 
-**Auto**:
-The Sushi Station **Script** mode that plays the whole minigame for the player, one **Cycle** per **Run**, until the player stops it.
-_Avoid_: Autopilot, bot
+**Cook Script**:
+The Sushi Station **Script** that works the **Board** in a loop: it **Cooks**, sorts the sushi by **Tier** going down, **Merges**, and again, until the player stops it or a **Cycle** finds nothing to **Cook** or **Merge**; pairs on a **Board** not yet full enough for a **Burst** are kept (ADR 0121). Then it **organizes** the **Board**. It buys nothing and uses no **Shaker** (ADR 0119).
+_Avoid_: Auto, Cook (alone, that is one sushi)
+
+**Upgrade Script**:
+The Sushi Station **Script** that buys **Upgrades**, once a **Run**: the best one again and again, until none is affordable above the reserve.
+_Avoid_: Auto, Upgrade (alone, that is one row of the shop)
+
+**Shaker**:
+One of Salt, Pepper and Saffron, bought once as an **Upgrade** and then used from the station's side panel. Uses stack from day to day, and a spent one cannot be taken back. Salt lifts sushi by one **Tier**, Pepper rolls for Perfectos, Saffron pays hours of bucks. The player calls them spices.
+_Avoid_: Spice (but for the **Spice Script**), ingredient, booster
+
+**Spice Script**:
+The Sushi Station **Script** that uses one **Shaker**, the one it is started with, once a **Run** and only if that gains something. For Salt and Pepper it first **Cooks** the **Board** full, as they gain on every sushi on it and **Cook** leaves few; it makes no **Merge** and buys nothing (ADR 0120).
+_Avoid_: Shaker Script, Auto
+
+**Organize**:
+The Moves and **Swaps** that put the sushi into the **Parked layout**, the highest **Tiers** on the best **Plates**. It is a **Script** of its own, and the end of a **Run** of the **Cook Script** that was not stopped.
+_Avoid_: Sort (that is the **Arrangement**), park
 
 **Cycle**:
-One **Run** of **Auto**: open the station, shop, **Cook**, **Merge**, park, and pick the time of the next **Cycle** from what will next be worth doing.
-_Avoid_: Loop, tick, session
+One round of the **Cook Script**'s loop: **Cook**, sort, **Merge**.
+_Avoid_: Tick, session
 
 **Cycle summary**:
-The record one **Cycle** leaves behind: what it did and why, the numbers before and after, and when the next **Cycle** comes. **Auto**'s summary log line and the session view are both made from it.
+What one **Cycle** did and why, with the numbers before and after. The **Cook Script**'s summary log line is made from it; it is not kept.
 _Avoid_: Cycle log, report
 
-**Auto session**:
-All the **Cycles** of one **Auto** **Queue item**, from its first **Run** until the player stops it, with their **Cycle summaries** kept on disk. The Sushi Station page shows the current or a past **Auto session**.
-_Avoid_: Run (that is one **Cycle**), stint
-
-**Live Cycle**:
-What **Auto** publishes of the **Cycle** it is playing, or the one that just ended: the steps it planned from the screen at the **Cycle**'s start, each done, now, next or skipped, its latest log line, its **Cook** and **Merge** counts, and, once the **Cycle** ends, the steps it ended with. Kept in memory only; while **Auto**'s **Queue item** is in the Queue the **Advisor** shows it in place of the plan from the **Save**.
-_Avoid_: Live plan, live state, progress
-
 **Advisor**:
-The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle and the **Auto session**.
+The page that tells the player what limits their Sushi Station now and what to do next, by the **Save**. Its body is the next steps in order, each with its reason, and under them the **Board** with a now / **Parked layout** toggle. Its buttons start the **Cook Script**, **Organize**, the **Upgrade Script** and, one for each **Shaker**, the **Spice Script**.
 _Avoid_: Dashboard, overview
 
 ### Minehead
@@ -430,20 +478,20 @@ The HP that one **Minehead game** beats with a chance of 30%, against the **Dept
 _Avoid_: Power, reach, damage (that is only a part of it)
 
 **Minehead Auto**:
-The mode of the Minehead **Script** that does all of its jobs in turn, one **Minehead Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
+The mode of the Minehead **Script** that does all of its jobs in turn, one **Minehead Cycle** per **Run**, until the player stops it.
 _Avoid_: Auto (alone), Minehead bot
 
 **Minehead Cycle**:
-One **Run** of **Minehead Auto** in which something was due: an **unfinished game**, the buying of **Minehead upgrades** and the **daily tries**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+One **Run** of **Minehead Auto** in which something was due: an **unfinished game**, the buying of **Minehead upgrades** and the **daily tries**. The character stays in the World 7 town after it (ADR 0111). A **Run** that finds nothing due is not one, and sends no input.
 _Avoid_: Cycle (alone), visit, daily run
 
 **Minehead session**:
-All the **Minehead Cycles** of one **Minehead Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
+All the **Minehead Cycles** of one **Minehead Auto** **Queue item**, each with the summary it left.
 _Avoid_: Session (alone), Auto session
 
 **Untouched upgrades**:
 The levels of the **Minehead upgrades** as they were before the Minehead **Script** first bought one, counted with today's bonuses from outside **Minehead**. What **Minehead Auto**'s buying gained is the **Strength** now against the **Strength** these would give at the same moment.
-_Avoid_: baseline, old levels, **Untouched layout** (that is Research's), **Untouched board** (that is Construction's)
+_Avoid_: baseline, old levels, **Untouched board** (that is Construction's)
 
 **Minehead page**:
 The page of **Minehead** in the app: the next **Opponent** with the chance to beat it, what **Minehead Auto** would buy and play and why, how much **Mine Currency** the next **Minehead upgrade** is short of, its switches and one-use buttons, how to play by hand, and what is left to the player. It clicks nothing in the game itself.
@@ -464,19 +512,23 @@ One click on an **Observation**'s sparkles on its map: a random number that find
 _Avoid_: Dice, attempt
 
 **Observation trip**:
-The Research **Script** taking the active character to the map of a missing **Observation**, spending the day's **Observation rolls** there, and bringing it back.
+The Research **Script** taking the active character to the map of a missing **Observation**, and spending the day's **Observation rolls** there. It stays on the last map.
 _Avoid_: Travel, expedition
 
 **Lens**:
 A piece the player places on an **Observation**: a Magnifying Glass earns Research EXP, an Optical Monocle earns **Insight**, a Kaleidoscope strengthens the Lenses on the **Observations** next to it.
 _Avoid_: Magnifier (for all three), tool
 
+**Loose Lens**:
+A **Lens** that lies on no **Observation**, and so earns nothing.
+_Avoid_: lost Lens, free Lens
+
 **Insight**:
 The level of one **Observation**, raised by the Optical Monocles on it.
 _Avoid_: Observation level, Knowledge
 
 **Lens plan**:
-Where every **Lens** should lie. **Research Auto**'s counts the Research EXP of the next 30 days; the one-use `lenses` mode's never lowers today's.
+Where every **Lens** should lie: together with the **Grid shapes**, the layout that earns the most Research EXP in the next 7 days when it is placed once and left alone.
 _Avoid_: Lens layout (that is where they lie now), optimizer
 
 **Research grid**:
@@ -504,40 +556,16 @@ What a **Grid square** level costs, earned mostly by levelling **Research**.
 _Avoid_: PTS, grid point
 
 **Buy order**:
-The fixed order in which **Research Auto** spends **Research Points** on **Grid squares** once the best **EXP squares** are bought. It is the same for every player.
+The fixed order in which the Research **Script** spends **Research Points** on **Grid squares** once the best **EXP squares** are bought. It is the same for every player.
 _Avoid_: tier list, wish list, route
 
 **Grid shape**:
 A shape the player drags over the **Research grid** to raise the bonus of every **Grid square** it touches. A square is raised by one shape at a time.
 _Avoid_: Plate, overlay
 
-**Research Auto**:
-The mode of the Research **Script** that does all of its jobs in turn, one **Research Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
-_Avoid_: Auto (alone), Research bot
-
-**Research Cycle**:
-One **Run** of **Research Auto** in which something was due: the **Observation trip**, the buys, the **Lenses** and the **Grid shapes**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
-_Avoid_: Cycle (alone), visit, daily run
-
-**Investment**:
-The days in which **Research Auto**'s **Lenses** earn less Research EXP per hour than before, on purpose, since they collect **Insight** first. It ends when the rate is back, or when the one-use `lenses` mode places the **Lenses** for today.
-_Avoid_: Loss, dip
-
-**Untouched layout**:
-The **Lenses**, **Grid shapes**, **Grid squares** and found **Observations** as they were when **Research Auto** began, played on as if nobody changed them. The gain of **Research Auto** is what was really earned against what this would have earned in the same time.
-_Avoid_: baseline, old layout, control
-
 **Research page**:
-The app's page for the Research **Script**: what is due and why, one row per job of **Research Auto** with its switch, its reason, its gains and the button that runs it once, and the past **Research Cycles**. It clicks nothing in the game itself.
+The app's page for the Research **Script**: one row per job with what there is to do, why, what it gains, and the button that starts it. It clicks nothing in the game itself, and starts nothing by itself.
 _Avoid_: Advisor (that is the Sushi Station's), Research screen (that is the game's)
-
-**Research forecast**:
-What the app reckons the next 30 days earn in Research EXP, planned again every day, against the layout as it is left alone. It is modelled and moves with each day's plan, so its days are only "about". The first one of a **Research session** is kept.
-_Avoid_: Forecast (alone, that is a **Burst**'s), prediction, projection
-
-**Research session**:
-All the **Research Cycles** of one **Research Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
-_Avoid_: Auto session, history
 
 ### Construction
 
@@ -595,7 +623,7 @@ How fast the **Cog board** fills the **Flags**.
 _Avoid_: Flag speed, flags
 
 **Cog board goal**:
-What the **Cog board** and its **Side columns** are laid for: Auto (**Flags** first while a **Cog slot** is locked, then build rate and Construction EXP alike), Flags first, build rate or EXP.
+What the **Cog board** and its **Side columns** are laid for: Auto (build rate first, then Construction EXP; the **Flaggy rate** counts as much as EXP while the next **Cog slot** can open within a year, next to nothing while it cannot, and nothing when none is locked), Flags first, build rate or EXP.
 _Avoid_: Priority (that is the Sushi Station's), target, balance
 
 **Building**:
@@ -623,21 +651,103 @@ The order in which **Buildings** get the **Build slots**, the **Trimmed slots** 
 _Avoid_: Buy order (that is Research's), priority
 
 **Construction Auto**:
-The mode of the Construction **Script** that does all of its jobs in turn, one **Construction Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
+The mode of the Construction **Script** that does all of its jobs in turn, one **Construction Cycle** per **Run**, until the player stops it.
 _Avoid_: Auto (alone), Construction bot
 
 **Construction Cycle**:
-One **Run** of **Construction Auto** in which something was due: the **Buildings**, the **Flags**, the trashing of **Surplus Cogs**, the **Cog board** and the collecting of new **Cogs**. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+One **Run** of **Construction Auto** in which something was due: the **Buildings**, the **Flags**, the trashing of **Surplus Cogs**, the **Cog board** and the collecting of new **Cogs**. A **Run** that finds nothing due sends no input and is not one, nor is a **Hunt round**, though it is kept beside them.
 _Avoid_: Cycle (alone), visit
 
+**Cog hunt**:
+The collecting of many Ulti Cogs in rounds, to find the few that make a better **Cog board**. It trashes the **Surplus Cogs** as it goes, and ends with free **Spare places**. Its switch is on by default. While one is on, **Construction Auto** leaves the **Cogs** to it.
+_Avoid_: Construction hunt, board loop
+
+**Hunt round**:
+One **Run** of the **Cog hunt** in which something was done.
+_Avoid_: Construction Cycle
+
 **Construction session**:
-All the **Construction Cycles** of one **Construction Auto** **Queue item**, each with the summary it left.
+All the **Construction Cycles** of one **Construction Auto** **Queue item**, or all the **Hunt rounds** of one **Cog hunt**, each with the summary it left.
 _Avoid_: Auto session, history
 
 **Untouched board**:
 The **Cog board** and the **Side columns** as they lay before the Construction **Script** first moved a **Cog**, counted with today's levels and bonuses. The gain of **Construction Auto** is what the rates are against what this would give at the same moment.
-_Avoid_: baseline, old board, **Untouched layout** (that is Research's)
+_Avoid_: baseline, old board
 
 **Construction page**:
-The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, with one row per job of **Construction Auto**: its switch, its reason, its gain and the button that runs it once. Below them is what comes later and the past **Construction Cycles**. It clicks nothing in the game itself.
+The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, with one row per job of **Construction Auto**: its switch, its reason, its gain and the button that runs it once. Below them are the **Cog hunt**, what comes later and the past **Construction Cycles**. It clicks nothing in the game itself.
 _Avoid_: Construction advisor (**Advisor** is the Sushi Station's), solver page
+
+### Alchemy
+
+**Alchemy**:
+The World 2 feature where **Bubbles**, **Vials** and **Sigils** are levelled with materials, liquids and the work of characters.
+_Avoid_: Brewing (one of its parts), W2
+
+**Cauldron**:
+One of the four colours of **Alchemy**, Power, Quicc, High-IQ and Kazam, each with its own **Bubbles**.
+_Avoid_: Column, colour
+
+**Bubble**:
+A bonus of one **Cauldron**, levelled one upgrade at a time with materials and a liquid.
+_Avoid_: Upgrade (alone), potion
+
+**Bubble order**:
+The order in which **Bubbles** get their upgrades: the **Bubble goals** first, and past those the **Bubble** whose value grows by the largest share with its next upgrade.
+_Avoid_: Buy order (that is Research's), Building order (that is Construction's), tier list, priority
+
+**Bubble goal**:
+A level one **Bubble** is brought to before the **Bubble order** goes by growth. The player sorts, adds and removes them; a **Bubble** whose value has no real limit is upgraded only by a goal.
+_Avoid_: Target, pin, cap
+
+**Particle upgrade**:
+An upgrade of a **Bubble** paid with particles in place of its materials; the liquid is still paid. It is a **Daily allowance**, open only to **Bubbles** whose materials cost enough. The game calls it "Alternate Particle Upgrade".
+_Avoid_: Atom upgrade (that raises an atom), particle bubble, daily bubble
+
+**Prisma bubble**:
+A **Bubble** made prismatic with prisma fragments, for good, which multiplies its bonus.
+_Avoid_: Super bubble, prismatic (alone)
+
+**Prisma order**:
+The player's own list of which **Bubbles** become **Prisma bubbles**, the most wanted first; the player sorts, adds and removes them, and a **Bubble** not on it is never made one. It is apart from the **Bubble order**, which cannot rank them.
+_Avoid_: Prismatic order, prisma tier list
+
+**Vial**:
+A bonus of **Alchemy** outside the **Cauldrons**, found once with an item and then levelled with it.
+_Avoid_: Bubble, bottle
+
+**Vial attempt**:
+A try to find a new **Vial**, made by dropping its item on the cauldron in the World 2 town. It is a **Daily allowance**.
+_Avoid_: Vial roll, vial upgrade (that levels a found one)
+
+**Boost**:
+One of the four upgrades of a **Cauldron** (Speed, Luck, Cost, Extra), paid with what its characters brewed.
+_Avoid_: Cauldron upgrade (**Pay 2 Win** has those too)
+
+**Pay 2 Win**:
+The game's name for the Alchemy upgrades paid with coins.
+_Avoid_: P2W, coin shop
+
+**Sigil**:
+A bonus of **Alchemy** that rises in steps, each reached by the time characters spend charging it.
+_Avoid_: Rune, seal
+
+**Alchemy post**:
+The one **Cauldron**, liquid or **Sigil** a character works at, next to whatever it does elsewhere in the game.
+_Avoid_: Job (that is a part of **Alchemy Auto**'s work), slot, station
+
+**Alchemy Auto**:
+The mode of the Alchemy **Script** that does all of its jobs in turn, one **Alchemy Cycle** per **Run**, until the player stops it.
+_Avoid_: Auto (alone), Alchemy bot
+
+**Alchemy Cycle**:
+One **Run** of **Alchemy Auto** in which something was due and **Alchemy** was opened for it. A **Run** that finds nothing due sends no input and is not one.
+_Avoid_: Cycle (alone), round, visit
+
+**Alchemy session**:
+All the **Alchemy Cycles** of one **Alchemy Auto** **Queue item**, each with the summary it left.
+_Avoid_: Session (alone), history
+
+**Alchemy page**:
+The page that shows the **Bubble order**, the **Bubble goals** and the state of **Vials**, **Cauldrons**, liquids and **Sigils** as the **Save** has them, with one row per job of **Alchemy Auto**, in the order it plays them: its switch, its reason, its gain and the button that runs it once. It also shows what is left to the player, what comes later and the past **Alchemy Cycles**. It clicks nothing in the game itself.
+_Avoid_: Alchemy advisor (**Advisor** is the Sushi Station's), upgrade tab, Prisma tab

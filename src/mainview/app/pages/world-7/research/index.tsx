@@ -1,47 +1,36 @@
 import { PageHead } from "@/components/terminal";
 import { RunBtn } from "@/components/terminal/run-btn";
 import { useMainState } from "@/hooks/use-main-state";
+import { isSaveKept, useConnectionStore } from "@/store/connection";
 import { useRawJsonStore } from "@/store/raw-json";
-import { AUTO_LABEL } from "./auto-panel";
 import { BUY_LABEL } from "./buy-action";
 import { LENSES_LABEL } from "./lenses-action";
 import { ResearchPage } from "./research-page";
 import { SHAPES_LABEL } from "./shapes-action";
 import { TRIP_LABEL } from "./trip-action";
-import { useAutoView } from "./use-auto-view";
 
 const Research = () => {
   const rawJson = useRawJsonStore((s) => s.rawJson);
+  const isKept = useConnectionStore(isSaveKept);
   const seen = useMainState("researchTrip");
   const read = useMainState("researchRate");
-  const additive = useMainState("researchAdditive");
-  const auto = useAutoView();
+  const hidden = useMainState("researchHiddenPoints");
   return (
     <>
       <PageHead path="world-7 / research" title="research" />
       <ResearchPage
-        additive={additive}
-        auto={auto}
-        autoButton={
-          <RunBtn
-            argsMatch={([mode]) => mode === "auto"}
-            getArgs={() => ["auto", auto.switches]}
-            isDevDefault={false}
-            label={AUTO_LABEL}
-            scriptId="world7.research.research"
-          />
-        }
-        buyButton={(list) => (
+        buyButton={
           <RunBtn
             argsMatch={([mode]) => mode === "buy"}
-            disabled={list.length === 0}
-            getArgs={() => ["buy", list]}
+            getArgs={() => ["buy"]}
             isDevDefault={false}
             label={BUY_LABEL}
             scriptId="world7.research.research"
             small
           />
-        )}
+        }
+        hidden={hidden}
+        isKept={isKept}
         lensesButton={
           <RunBtn
             argsMatch={([mode]) => mode === "lenses"}

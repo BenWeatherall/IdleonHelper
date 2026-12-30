@@ -209,7 +209,6 @@ describe("the navigation of the Scripts", () => {
     ["Players", openPlayers, "players"],
     ["Storage", navigation.quickRef.toStorage, "storage"],
     ["Cards", navigation.codex.toCards, "codex"],
-    ["Alchemy", navigation.alchemy.toAlchemy, "alchemy"],
   ] as const)("%s opens by the data", async (_, open, name) => {
     const sim = createGame();
     expect(await open(sim.game)).toBe(true);

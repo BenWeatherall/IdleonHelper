@@ -1,6 +1,6 @@
 # Weekly Battle
 
-The Weekly Battle of World 2 by the game's own state (ADR 0080), read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/weekly-battle.ts`; used by the Scripts in `src/bun/scripts/world2/weekly-battle`. The boss that opens it is in [whereabouts.md](whereabouts.md#the-weekly-boss).
+The Weekly Battle of World 2 by the game's own state (ADR 0123), read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/weekly-battle.ts`; used by the Scripts in `src/bun/scripts/world2/weekly-battle`. The boss that opens it is in [whereabouts.md](whereabouts.md#the-weekly-boss).
 
 ## Sources
 

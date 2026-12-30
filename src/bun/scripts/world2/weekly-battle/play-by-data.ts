@@ -1,4 +1,4 @@
-// The Weekly Battle by the game's own state (ADR 0080): whose turn it is, which
+// The Weekly Battle by the game's own state (ADR 0123): whose turn it is, which
 // choices are open, and what each click did. A pick cannot be taken back, so
 // each one is read back before the next. What the game does with each click:
 // docs/game-data/weekly-battle.md.
@@ -66,7 +66,7 @@ const isNear = (a: Point, b: Point): boolean =>
   Math.abs(a.x - b.x) <= BUTTON_REACH.x &&
   Math.abs(a.y - b.y) <= BUTTON_REACH.y;
 
-/** The second source (ADR 0080). It also brings the Game window to its size,
+/** The second source (ADR 0123). It also brings the Game window to its size,
  *  which the points are for. */
 const mustBeSeen = async (
   { game }: BattleDeps,

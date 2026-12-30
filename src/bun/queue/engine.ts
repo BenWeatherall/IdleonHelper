@@ -20,11 +20,13 @@ import { isCancellation } from "../game/protocol";
 import {
   type ExitCleanup,
   nextRunAtOf,
+  type ScriptContext,
   type ScriptDescriptor,
 } from "../scripts/define-script";
 import { OperationCancelledError } from "../utils/cancellation-token";
 import { logger } from "../utils/logger";
 import { type RunContextStore, runContext } from "../utils/run-context";
+import { createRunAsks, type RunAsk, type RunEnd } from "./run-asks";
 
 /** What the engine needs from the app: Games for Runs, the view, transcripts. */
 export type QueueEngineDeps = {
@@ -38,6 +40,12 @@ export type QueueEngineDeps = {
   addNotice: (notice: NewFreezeNotice) => void;
   /** Whether the Queue is blocked: no Run of it starts until `goOn`. */
   isBlocked: () => boolean;
+  /** Whether an item waits for whoever plans the day (ADR 0093): then it runs
+   *  only when it is asked for with `runNext`. Call `goOn` when that ends. */
+  isHeld?: (item: QueueItem) => boolean;
+  /** Whether whoever plans the day still has Runs to ask for: the next one can
+   *  come at any moment, also of an item that is not due. */
+  isDayPlaying?: () => boolean;
   /** The player resumed the Queue: on a Blocked Queue that means to go on with
    *  whoever is in play (#461). */
   onResume?: () => void;
@@ -46,6 +54,28 @@ export type QueueEngineDeps = {
   /** The player emptied the Queue, by ×, "clear all" or panic; not when its
    *  last item ended by itself. */
   onEmptied?: () => void;
+  /** The player pressed "clear all", whether an item still runs or not. */
+  onCleared?: () => void;
+  /** The player took an item out (×), not the app, or ends an Auto with a last
+   *  Run; the snapshot without it, or with its last args, is emitted after
+   *  this. */
+  onRemoved?: (item: QueueItem) => void;
+  /** Panic, before anything is stopped: what puts items into the Queue stops
+   *  doing it. */
+  onPanic?: () => void;
+  /** An item left the Queue because its Run failed; the snapshot without it
+   *  is emitted after this. */
+  onFailedOut?: (itemId: string) => void;
+  /** Told of the end of every Run of a Script, ad-hoc ones too, before
+   *  whoever asked for it; with the args that the Run started with. */
+  onRunEnded?: (run: {
+    scriptId: string;
+    args: readonly unknown[];
+    jobs?: readonly string[] | undefined;
+    /** By our clock: it can be of the Game day before its end's. */
+    startedAt: number;
+    end: RunEnd;
+  }) => void;
   /**
    * Puts the Run of a Queue item under the Freeze check (#459); called inside
    * the Run's context. An ad-hoc Run and a Probe never are. Without it no Run is.
@@ -59,6 +89,8 @@ export type QueueEngineDeps = {
       outcome: "completed" | "failed" | "cancelled",
       error?: string
     ) => void;
+    /** The folder of a Queue item's Kept Frames, beside its transcript. */
+    keptFrameDir?: (runId: string) => string;
   };
 };
 
@@ -112,6 +144,11 @@ const settle = async <T>(work: () => Promise<T>): Promise<Settled<T>> => {
   } catch (error) {
     return { ok: false, error };
   }
+};
+
+/** An Auto's Queue item from before the app start. */
+export type ReturnedItem = Pick<QueueItem, "itemId" | "args"> & {
+  scriptId: string;
 };
 
 const howEnded = (
@@ -200,6 +237,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
   const recordTo = new Map<string, string>();
   /** Queue items whose last Run asked to come back (ADR 0012). */
   const comingBack = new Set<string>();
+  /** Who asked for an item's next Run, and for which of its jobs (#671). */
+  const asks = createRunAsks();
   let scriptRegistry: Map<string, ScriptDescriptor> = new Map();
   let tickScheduled = false;
   let tickTimer: NodeJS.Timeout | null = null;
@@ -212,6 +251,61 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
 
   const emit = (): void => {
     deps.emit(buildSnapshot());
+  };
+
+  /** Whether a Queue item is an Auto's, which an app start brings back. */
+  const isAuto = ({
+    scriptId,
+    args,
+  }: {
+    scriptId: string;
+    args: unknown[];
+  }): boolean => scriptRegistry.get(scriptId)?.isAuto?.(args) === true;
+
+  /** Whether an item runs once its time has come. */
+  const canStart = (i: QueueItem): boolean =>
+    i.status === "queued" &&
+    i.waitsForSave !== true &&
+    (asks.isAsked(i.itemId) || deps.isHeld?.(i) !== true);
+
+  /**
+   * What comes between an item's Run in progress and its own next one at `at`;
+   * null when nothing does. The item goes behind the others when it comes back,
+   * so one that is due by then runs first. One that waits for a Save after an
+   * app start has no turn yet.
+   */
+  const beforeNextRun = (
+    item: QueueItem,
+    isAskedFor: boolean,
+    at: number
+  ): string | null => {
+    if (!queue.includes(item) || !isAuto(item)) {
+      return "it does not run again by itself";
+    }
+    if (
+      isAskedFor ||
+      asks.isAsked(item.itemId) ||
+      deps.isHeld?.(item) === true ||
+      deps.isDayPlaying?.() === true
+    ) {
+      return "the Daily plan is not over";
+    }
+    const by = Math.max(at, Date.now());
+    const other = queue.find(
+      (i) => i !== item && i.waitsForSave !== true && i.nextRunAt <= by
+    );
+    return other === undefined
+      ? null
+      : `${other.scriptName} has its turn before it`;
+  };
+
+  const tellRemoved = (): void =>
+    asks.tellRemoved((id) => queue.some((i) => i.itemId === id));
+
+  /** Moves an item of the Queue to that place in line. */
+  const moveTo = (item: QueueItem, place: number): void => {
+    queue.splice(queue.indexOf(item), 1);
+    queue.splice(place, 0, item);
   };
 
   const clearTickTimer = (): void => {
@@ -234,24 +328,33 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     });
   };
 
+  /** Tells the app of an end; what it throws is only logged. */
+  const tellEnded: NonNullable<QueueEngineDeps["onRunEnded"]> = (ended) => {
+    try {
+      deps.onRunEnded?.(ended);
+    } catch (error) {
+      logger.error(
+        `queue: a Run's end was not taken in - ${errorMessage(error)}`
+      );
+    }
+  };
+
   const tick = async (): Promise<void> => {
     clearTickTimer();
-    if (
-      engineState === "paused" ||
-      engineState === "running" ||
-      deps.isBlocked()
-    ) {
+    // Also a Run that a pause cancelled is in progress until it has ended: a
+    // second one beside it would play the game at the same time (#684).
+    if (engineState === "paused" || currentRun !== null || deps.isBlocked()) {
       return;
     }
 
     const now = Date.now();
     const readyIndex = queue.findIndex(
-      (i) => i.status === "queued" && i.nextRunAt <= now
+      (i) => canStart(i) && i.nextRunAt <= now
     );
 
     if (readyIndex === -1) {
       const future = queue
-        .filter((i) => i.status === "queued")
+        .filter(canStart)
         .map((i) => i.nextRunAt - now)
         .sort((a, b) => a - b)[0];
       if (future !== undefined && future > 0) {
@@ -270,6 +373,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       logger.error(`queue: no descriptor for ${item.scriptId}, dropping item`);
       queue.splice(readyIndex, 1);
       emit();
+      tellRemoved();
       scheduleTick();
       return;
     }
@@ -280,6 +384,11 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     // next Run of an item asked to record is recorded.
     const recordFolder = recordTo.get(item.itemId);
     recordTo.delete(item.itemId);
+    const ask = asks.take(item.itemId);
+    // New args given meanwhile are for the next Run.
+    const { args } = item;
+    const startedAt = Date.now();
+    let end: RunEnd | null = null;
     const run = deps.openRun(
       { runId: item.itemId },
       recordFolder === undefined ? {} : { recordTo: recordFolder }
@@ -288,15 +397,24 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     const ended = Promise.withResolvers<void>();
     currentRunEnded = ended.promise;
     emit();
-    logger.log(`queue: running ${item.scriptName}`);
+    logger.log(
+      `queue: running ${item.scriptName}${ask?.jobs ? `, only ${ask.jobs.join(", ")}` : ""}`
+    );
+    asks.tellStarted(ask);
 
     try {
       const outcome = await settle(() =>
-        executeRun(item, descriptor, run, deps.watchRun)
+        executeRun(item, descriptor, run, {
+          watchRun: deps.watchRun,
+          jobs: ask?.jobs,
+          beforeNextRun: (at) => beforeNextRun(item, ask !== null, at),
+        })
       );
       const cut = cutOffs.get(run);
+      const place = queue.indexOf(item);
       if (cut !== undefined) {
         finalizeCutOff(item, descriptor, cut);
+        end = { how: "cut-off", startsOver: queue.includes(item) };
       } else if (outcome.ok) {
         logger.log(`queue: completed ${item.scriptName}`);
         finalizeItem(item, {
@@ -304,13 +422,30 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
           errorMessage: null,
           nextRunAt: nextRunAtOf(outcome.value),
         });
+        end = { how: "completed", result: outcome.value };
       } else if (isCancellation(outcome.error)) {
         logger.log(`queue: cancelled ${item.scriptName}`);
         finalizeItem(item, { cancelled: true, errorMessage: null });
+        end = { how: "cancelled", runsAgain: queue.includes(item) };
       } else {
         const message = errorMessage(outcome.error);
         logger.error(`queue: failed ${item.scriptName} - ${message}`);
         finalizeItem(item, { cancelled: false, errorMessage: message });
+        end = { how: "failed", error: message };
+        if (!queue.includes(item)) {
+          deps.onFailedOut?.(item.itemId);
+        }
+      }
+      asks.keep(item.itemId, ask, end);
+      // It keeps the place it was given when it was asked for. After a freeze
+      // it stands in its place already.
+      if (
+        cut === undefined &&
+        queue.includes(item) &&
+        asks.isAsked(item.itemId)
+      ) {
+        item.nextRunAt = Date.now();
+        moveTo(item, place);
       }
     } finally {
       currentRun = null;
@@ -320,7 +455,20 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       if (engineState === "running") {
         engineState = "idle";
       }
+      if (end !== null) {
+        tellEnded({
+          scriptId: item.scriptId,
+          args,
+          jobs: ask?.jobs,
+          startedAt,
+          end,
+        });
+      }
       emit();
+      if (end !== null) {
+        asks.tell(ask, end);
+      }
+      tellRemoved();
       scheduleTick();
       ended.resolve();
     }
@@ -330,14 +478,21 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
    * Runs a script on its Game inside the Run's context, writing the Run's
    * transcript; returns what the script returned and rethrows what it threw.
    * A Run that was cut off ends as cancelled, whatever its script did.
-   * With `watchRun` it is under the Freeze check.
+   * With `watchRun` it is under the Freeze check; `jobs` are the only ones
+   * this Run was asked for, if it was.
    * A recorded Run's Recording is flushed before this returns.
    */
   const executeRun = async (
     item: Pick<QueueItem, "itemId" | "scriptId" | "scriptName" | "args">,
     descriptor: ScriptDescriptor,
     run: GameRun,
-    watchRun?: QueueEngineDeps["watchRun"]
+    {
+      watchRun,
+      jobs,
+      beforeNextRun,
+    }: Pick<QueueEngineDeps, "watchRun"> &
+      Pick<RunAsk, "jobs"> &
+      Pick<ScriptContext, "beforeNextRun"> = {}
   ): Promise<unknown> => {
     const cleanups = new Set<ExitCleanup>();
     try {
@@ -349,6 +504,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             game: watched?.game ?? run.game,
             save: run.save,
             args: item.args,
+            jobs,
+            beforeNextRun,
             onExit: (cleanup) => {
               cleanups.add(cleanup);
               return () => cleanups.delete(cleanup);
@@ -401,11 +558,13 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     },
     work: () => Promise<T>
   ): Promise<T> => {
+    const { keptFrameDir } = deps.transcript;
     const ctxStore: RunContextStore = {
       runId: item.itemId,
       scriptId: item.scriptId,
       scriptName: item.scriptName,
       startedAt: Date.now(),
+      ...(keptFrameDir && { keptFrameDir: () => keptFrameDir(item.itemId) }),
     };
     return runContext.run(ctxStore, async () => {
       deps.transcript.begin(ctxStore, item.args);
@@ -456,9 +615,12 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       item.lastError = undefined;
       queue.splice(index, 1);
       queue.push(item);
-    } else if (outcome.cancelled && comingBack.has(item.itemId)) {
-      // Cancelled by pause mid-Run, after an earlier Run asked to come back:
-      // run again once the Queue resumes.
+    } else if (
+      outcome.cancelled &&
+      (comingBack.has(item.itemId) || isAuto(item))
+    ) {
+      // Cancelled by pause mid-Run, an Auto or after an earlier Run asked to
+      // come back: run again once the Queue resumes.
       item.status = "queued";
       item.nextRunAt = Date.now();
     } else if (item.recurring && item.intervalMs !== undefined) {
@@ -575,11 +737,75 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       };
     },
 
-    /** `options.recordTo` records the item's next Run into that folder. */
+    isAuto,
+
+    /**
+     * An app start (#673, ADR 0091): puts the Autos that were on back into the
+     * Queue as the same items, and pauses it if it was paused. Each waits until
+     * `releaseReturned`, also when it is asked to run next. Returns the ids of
+     * those that this build has no Auto for.
+     */
+    restore: (
+      items: readonly ReturnedItem[],
+      { isPaused }: { isPaused: boolean }
+    ): string[] => {
+      const unknown: string[] = [];
+      if (isPaused) {
+        engineState = "paused";
+        logger.log("queue: paused, as it was before the app start");
+      }
+      for (const { itemId, scriptId, args } of items) {
+        const descriptor = scriptRegistry.get(scriptId);
+        if (
+          !descriptor ||
+          !isAuto({ scriptId, args }) ||
+          queue.some((i) => i.itemId === itemId)
+        ) {
+          logger.warn(`queue: ${scriptId} (${itemId}) cannot be brought back`);
+          unknown.push(itemId);
+          continue;
+        }
+        const now = Date.now();
+        queue.push({
+          itemId,
+          scriptId: descriptor.id as keyof ScriptMap,
+          scriptName: descriptor.name,
+          args,
+          enqueuedAt: now,
+          nextRunAt: now,
+          recurring: false,
+          status: "queued",
+          waitsForSave: true,
+        });
+        logger.log(
+          `queue: ${descriptor.name} is back (${itemId}); it waits for a new Save`
+        );
+      }
+      emit();
+      return unknown;
+    },
+
+    /** A Save that the game wrote after the app start is there: what `restore`
+     *  brought back may run. */
+    releaseReturned: (): void => {
+      const returned = queue.filter((i) => i.waitsForSave);
+      if (returned.length === 0) {
+        return;
+      }
+      for (const item of returned) {
+        delete item.waitsForSave;
+      }
+      logger.log("queue: a new Save is there, the returned Autos may run");
+      emit();
+      scheduleTick();
+    },
+
+    /** `options.recordTo` records the item's next Run into that folder;
+     *  `options.itemId` is a new id by the caller, who has to know it first. */
     enqueue: (
       scriptId: keyof ScriptMap,
       args: unknown[],
-      options: { recordTo?: string } = {}
+      options: { recordTo?: string; itemId?: string } = {}
     ): { itemId: string } => {
       if (!resolver) {
         throw new Error("Queue engine: script resolver not configured");
@@ -597,7 +823,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
           : undefined;
 
       const item: QueueItem = {
-        itemId: crypto.randomUUID(),
+        itemId: options.itemId ?? crypto.randomUUID(),
         scriptId,
         scriptName: meta.name,
         args,
@@ -652,13 +878,21 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         scriptName: descriptor.name,
         args,
       };
+      const startedAt = Date.now();
+      let end: RunEnd;
       executeRun(item, descriptor, run)
-        .then(() => logger.log(`queue: completed ad-hoc ${descriptor.name}`))
-        .catch((error: unknown) =>
+        .then((result) => {
+          end = { how: "completed", result };
+          logger.log(`queue: completed ad-hoc ${descriptor.name}`);
+        })
+        .catch((error: unknown) => {
+          end = isCancellation(error)
+            ? { how: "cancelled", runsAgain: false }
+            : { how: "failed", error: errorMessage(error) };
           logger.error(
             `queue: ad-hoc ${descriptor.name} ended - ${errorMessage(error)}`
-          )
-        )
+          );
+        })
         .finally(() => {
           if (cutOffs.has(run)) {
             tell(descriptor, "clear its state", () =>
@@ -669,6 +903,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             );
           }
           adhocRuns.delete(run.runId);
+          tellEnded({ scriptId, args, startedAt, end });
           ended.resolve();
         });
       return { itemId: run.runId };
@@ -760,7 +995,12 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
 
     isAdhocRunning: (itemId: string): boolean => adhocRuns.has(itemId),
 
-    remove: (itemId: string): void => {
+    remove: (
+      itemId: string,
+      /** The app takes out what it put in: a Queue that this empties was not
+       *  emptied by the player. */
+      { isByApp = false }: { isByApp?: boolean } = {}
+    ): void => {
       const adhoc = adhocRuns.get(itemId);
       if (adhoc) {
         adhoc.run.cancel();
@@ -784,8 +1024,14 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       } else {
         logger.log(`queue: removed ${item.scriptName} (${itemId})`);
       }
+      if (!isByApp) {
+        deps.onRemoved?.(item);
+      }
       emit();
-      tellIfEmptied();
+      if (!isByApp) {
+        tellIfEmptied();
+      }
+      tellRemoved();
       scheduleTick();
     },
 
@@ -803,6 +1049,67 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       item.args = args;
       logger.log(`queue: new args for ${item.scriptName} (${itemId})`);
       emit();
+      return true;
+    },
+
+    /**
+     * Runs a Queue item next (#671, ADR 0090): it becomes due and goes first
+     * in line. The Run in progress is not cut off, and a paused or Blocked
+     * Queue starts nothing but keeps the place. When the item itself is
+     * running, it runs once more after that, if it is still in the Queue
+     * then. Of two items asked for, the one asked for last goes first. The
+     * item's args do not change;
+     * `ask.jobs` counts for that Run only, and `ask.onEnded` hears how it
+     * ended. False when the item is not in the Queue: nobody is told then.
+     */
+    runNext: (itemId: string, ask: RunAsk = {}): boolean => {
+      const item = queue.find((i) => i.itemId === itemId);
+      if (item === undefined) {
+        return false;
+      }
+      asks.add(itemId, ask);
+      // First also before the items that only come due during a Run.
+      moveTo(item, 0);
+      if (item.status === "queued") {
+        item.nextRunAt = Date.now();
+      }
+      logger.log(`queue: ${item.scriptName} runs next (${itemId})`);
+      emit();
+      scheduleTick();
+      return true;
+    },
+
+    /**
+     * Takes back what `runNext` was asked for and that is not in progress. The
+     * item stays; `nextRunAt` gives it its own time again, null leaves it.
+     */
+    withdraw: (itemId: string, ask: RunAsk, nextRunAt: number | null): void => {
+      asks.drop(itemId, ask);
+      const item = queue.find((i) => i.itemId === itemId);
+      if (item?.status === "queued" && nextRunAt !== null) {
+        item.nextRunAt = nextRunAt;
+      }
+      emit();
+      scheduleTick();
+    },
+
+    /**
+     * The player ends an Auto, and its item stays for one more Run with `args`
+     * (#753, ADR 0117): told as if they took it out, also to who asked for a
+     * Run of it that has not started. False, with nothing done, for an item
+     * that is no Auto or not in the Queue.
+     */
+    endAuto: (itemId: string, args: unknown[]): boolean => {
+      const item = queue.find((i) => i.itemId === itemId);
+      if (item === undefined || !isAuto(item)) {
+        return false;
+      }
+      // While it still has the args of an Auto.
+      deps.onRemoved?.(item);
+      item.args = args;
+      logger.log(`queue: ${item.scriptName} ends with a last Run (${itemId})`);
+      emit();
+      asks.tellRemoved((id) => id !== itemId);
       return true;
     },
 
@@ -871,6 +1178,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     /** The Queue is no longer blocked: runs what is due, unless it is paused. */
     goOn: scheduleTick,
 
+    /** Cancels the Run in progress and starts none until `resume`. The Run may
+     *  still take a moment to end. */
     pause: (): void => {
       if (engineState === "paused") {
         return;
@@ -883,20 +1192,27 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       deps.onPause?.();
     },
 
+    /** Lets the Queue go on; a Run that the pause cancelled ends first. */
     resume: (): void => {
       if (engineState !== "paused") {
         return;
       }
-      engineState = "idle";
+      engineState = currentRun === null ? "idle" : "running";
       logger.log("queue: resumed");
       emit();
       deps.onResume?.();
       scheduleTick();
     },
 
+    /** Empties the Queue but for the Run in progress. One that a pause
+     *  cancelled goes too, or its item would come back when it ends. */
     clear: (): void => {
       const before = queue.length;
-      queue = queue.filter((i) => i.status === "running");
+      const isStopping =
+        currentRun !== null &&
+        currentRun.token.isCancelled() &&
+        !cutOffs.has(currentRun);
+      queue = queue.filter((i) => i.status === "running" && !isStopping);
       for (const id of comingBack) {
         if (!queue.some((i) => i.itemId === id)) {
           comingBack.delete(id);
@@ -904,7 +1220,10 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       }
       logger.log(`queue: cleared ${before - queue.length} item(s)`);
       emit();
+      deps.onCleared?.();
       tellIfEmptied();
+      // Also a Run that was asked for after the one in progress.
+      asks.tellRemoved(() => false);
       scheduleTick();
     },
 
@@ -913,6 +1232,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
      * Queue, so no item comes back, recurring or not. Returns the ids stopped.
      */
     stopAll: (): string[] => {
+      deps.onPanic?.();
       const ids = [...queue.map((i) => i.itemId), ...adhocRuns.keys()];
       for (const { run } of adhocRuns.values()) {
         run.cancel();
@@ -925,6 +1245,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       logger.log(`queue: stopped ${ids.length} item(s)`);
       emit();
       tellIfEmptied();
+      tellRemoved();
       return ids;
     },
 

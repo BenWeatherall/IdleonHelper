@@ -1,6 +1,6 @@
 # Class upgrades
 
-The upgrade lists of the Grimoire and the Tesseract, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/upgrades.ts`; used by `src/bun/scripts/_shared/upgrader/upgrade-by-data.ts`.
+The upgrade lists of the Grimoire and the Tesseract, by the game's own state (ADR 0123). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/upgrades.ts`; used by `src/bun/scripts/_shared/upgrader/upgrade-by-data.ts`.
 
 ## Sources
 

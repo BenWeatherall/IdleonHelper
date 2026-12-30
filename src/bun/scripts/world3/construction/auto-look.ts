@@ -19,10 +19,7 @@ import {
   type DueSave,
   dueSave,
 } from "../../../../shared/construction/due";
-import type {
-  CogBoardGoal,
-  GoalWeights,
-} from "../../../../shared/construction/goal";
+import type { CogBoardGoal } from "../../../../shared/construction/goal";
 import {
   type KeptBoard,
   layoutOfKept,
@@ -66,9 +63,8 @@ export type LookRequest = AsOf & {
 
 export type LookPlan = Pick<
   CogPlan,
-  "drags" | "gain" | "layout" | "planned" | "used"
+  "drags" | "gain" | "layout" | "measured" | "planned" | "used" | "weights"
 > & {
-  weights: GoalWeights;
   hours: Map<number, number>;
   /** Places of the Surplus Cogs that the plan does not use. */
   trashable: number[];
@@ -103,7 +99,7 @@ export type After = Pick<Look, "due" | "rates" | "fills">;
 
 const HOUR_MS = 60 * 60_000;
 
-const accountOf = ({ save, layout }: Pick<AsOf, "save" | "layout">) => {
+export const accountOf = ({ save, layout }: Pick<AsOf, "save" | "layout">) => {
   const account = constructionCogs(save);
   return layout === null ? account : { ...account, layout };
 };
@@ -262,6 +258,7 @@ export const lookJob = (request: LookRequest): Look => {
       layout: plan.layout,
       used: plan.used,
       weights: plan.weights,
+      measured: plan.measured,
       hours: openingHours(
         lockedCogSlots(then),
         layCogs(account, plan.layout).flagRate

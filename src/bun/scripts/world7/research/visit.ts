@@ -1,20 +1,28 @@
-// How Research leaves the character's map (#420): by the common way off it and
-// back, with the Research screen opened at its desk in the World 7 town.
+// How Research leaves the character's map (#420): by the common way to
+// the work, with the Research screen opened at its desk in the World 7 town.
+// Where the character is, the map helper says (ADR 0118).
 
+import { RESEARCH_WORLD } from "../../../../shared/research/trip";
+import { townOf } from "../../../../shared/world-map/maps";
 import type { Point } from "../../../game/game";
+import { goToTownOf, lookingAgain } from "../../_shared/away/arrive";
 import {
   type Away as AwayFromMap,
   type AwayDeps,
   goAway as leaveMap,
   type Journey,
 } from "../../_shared/away/go-away";
+import type { KeepFrame } from "../../_shared/frame-keeper";
+import { GameMenuOpen } from "../../game-nav/world-map";
 import { Key } from "../../keys";
 import { clearingResearch, findDesk, isResearchOpen } from "./research-screen";
 
-export type VisitDeps = AwayDeps;
+export type VisitDeps = AwayDeps & {
+  keepFrame: KeepFrame;
+};
 
-/** The world the Research screen is opened in. */
-export const RESEARCH_WORLD = 7;
+export { RESEARCH_WORLD };
+export const TOWN = townOf(RESEARCH_WORLD);
 const OPEN_TRIES = 3;
 const DESK_POLL_MS = 500;
 const DESK_POLLS = 10;
@@ -25,7 +33,9 @@ const WALK_STEP_MS = 1000;
 /** The camera goes on after the character stands. */
 const WALK_SETTLE_MS = 1500;
 
-/** Walks left until the desk is in view; null when it never is. */
+/** Walks left until the desk is in view; null when it never is, or once the
+ *  Research screen is open: a click on the desk can count late, and no key is
+ *  held over the screen (ADR 0112). */
 const walkToDesk = async ({
   game,
   log,
@@ -33,6 +43,9 @@ const walkToDesk = async ({
 }: VisitDeps): Promise<Point | null> => {
   log("info", "walk left: the desk is not in view");
   for (let steps = 0; steps < WALK_STEPS; steps++) {
+    if (await isResearchOpen(game)) {
+      return null;
+    }
     await game.key(Key.LEFT, { holdTime: WALK_STEP_MS });
     await wait(WALK_SETTLE_MS);
     const desk = await findDesk(game);
@@ -46,14 +59,27 @@ const walkToDesk = async ({
 /** In the World 7 town, a click on the desk. */
 const openResearch = async (deps: VisitDeps): Promise<void> => {
   const { game, wait, clearScreen } = deps;
+  let hasWalked = false;
+  let isStillOpen = false;
   for (let tries = 0; tries < OPEN_TRIES; tries++) {
-    await clearScreen();
+    if (!(await clearScreen())) {
+      throw new GameMenuOpen(
+        "the Research screen was not opened: the game menu is still open"
+      );
+    }
+    // The desk lies under it, so there is nothing to walk to: no key is held
+    // over the open screen (#784).
+    isStillOpen = await isResearchOpen(game);
+    if (isStillOpen) {
+      continue;
+    }
     let desk = await findDesk(game);
     for (let polls = 0; desk === null && polls < DESK_POLLS; polls++) {
       await wait(DESK_POLL_MS);
       desk = await findDesk(game);
     }
-    if (desk === null && tries === 0) {
+    if (desk === null && !hasWalked) {
+      hasWalked = true;
       desk = await walkToDesk(deps);
     }
     if (desk === null) {
@@ -68,15 +94,17 @@ const openResearch = async (deps: VisitDeps): Promise<void> => {
     }
   }
   throw new Error(
-    "the Research screen did not open: its desk is not in view, or takes no click"
+    isStillOpen
+      ? "the Research screen did not close: its EXIT takes no click"
+      : "the Research screen did not open: its desk is not in view, or takes no click"
   );
 };
 
-/** The character while it is off its map. */
+/** The character on its way to the work. */
 export type Away = AwayFromMap & {
-  /** Opens the Research screen, from whatever map it stands on. Open already,
-   *  it opens anew, so that the game counts its totals again
-   *  (`CountedTotals`). */
+  /** Opens the Research screen, in the town, where the first call brings the
+   *  character. Open already, it opens anew, so that the game counts its
+   *  totals again (`CountedTotals`). */
   openResearch: () => Promise<void>;
 };
 
@@ -85,27 +113,31 @@ export const goAway = (
   given: VisitDeps,
   journey: Journey,
   work: (away: Away) => Promise<void>
-): Promise<string | null> => {
+): Promise<void> => {
   const deps = clearingResearch(given);
-  return leaveMap(deps, journey, (away) =>
-    work({
+  return leaveMap(deps, journey, (common) => {
+    const away = lookingAgain(common, deps.log);
+    let wasOpen = false;
+    return work({
       ...away,
       openResearch: async () => {
-        await away.goToTown();
+        if (!wasOpen) {
+          await goToTownOf(away, deps.log, TOWN, "the Research desk");
+        }
         await openResearch(deps);
+        wasOpen = true;
       },
-    })
-  );
+    });
+  });
 };
 
-/** Does `work` on the open Research screen, there and back; why it goes
- *  nowhere, or null once it is done. */
+/** Does `work` on the open Research screen, and closes it. */
 export const visitResearch = (
   deps: VisitDeps,
   journey: Journey,
   /** `reopen` opens the Research screen anew. */
   work: (reopen: () => Promise<void>) => Promise<void>
-): Promise<string | null> =>
+): Promise<void> =>
   goAway(deps, journey, async ({ openResearch: open }) => {
     await open();
     await work(open);

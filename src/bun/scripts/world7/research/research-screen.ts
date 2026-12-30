@@ -16,6 +16,12 @@ const DESK_PLANT: Target = {
   threshold: DESK_THRESHOLD,
 };
 
+/** Above 0.999 on the Research screen, 0.76 at most in town. */
+const EXIT: Target = {
+  image: "ui/map/world-7/research/exit",
+  threshold: 0.95,
+};
+
 /** From the middle of each to the top of the desk. */
 const FROM_LAMP: Point = { x: 31, y: 30 };
 const FROM_PLANT: Point = { x: -46, y: -24 };
@@ -31,8 +37,9 @@ const isInView = ({ x, y }: Point): boolean =>
   y > IN_VIEW.top &&
   y < IN_VIEW.bottom;
 
-/** Where to click the desk; null when it is not in view, or the game and the
- *  images have it in two places. */
+/** Where to click the desk; null when it is not in view, when the game and the
+ *  images have it in two places, or while the Research screen lies over it:
+ *  there the click would be one on a Grid square. */
 export const findDesk = async (
   game: Pick<Game, "look" | "research">
 ): Promise<Point | null> => {
@@ -52,20 +59,19 @@ export const findDesk = async (
 const findDeskByImage = async (
   game: Pick<Game, "look">
 ): Promise<Point | null> => {
-  const { lamp, plant } = await game.look({
+  // One Frame tells both, so the screen cannot open in between.
+  const { lamp, plant, exit } = await game.look({
     lamp: DESK_LAMP,
     plant: DESK_PLANT,
+    exit: EXIT,
   });
+  if (exit.length > 0) {
+    return null;
+  }
   const [seen, off] = lamp[0]
     ? [lamp[0].point, FROM_LAMP]
     : [plant[0]?.point, FROM_PLANT];
   return seen === undefined ? null : { x: seen.x + off.x, y: seen.y + off.y };
-};
-
-/** Above 0.999 on the Research screen, 0.76 at most in town. */
-const EXIT: Target = {
-  image: "ui/map/world-7/research/exit",
-  threshold: 0.95,
 };
 
 /** Open by the game's own word, when it tells, and by the image. */
@@ -79,7 +85,8 @@ type ScreenDeps = {
   game: Pick<Game, "look" | "click" | "research">;
   wait: (ms: number) => Promise<void>;
   log: (level: "info" | "warn", msg: string) => void;
-  clearScreen: () => Promise<void>;
+  /** False when the game menu is still open after it. */
+  clearScreen: () => Promise<boolean>;
 };
 
 const EXIT_CLICKS = 3;
@@ -126,14 +133,11 @@ export const clearingResearch = <Deps extends ScreenDeps>(
 ): Deps => ({
   ...deps,
   clearScreen: async () => {
-    await deps.clearScreen();
+    const isClear = await deps.clearScreen();
     await closeResearch(deps);
+    return isClear;
   },
 });
-
-/** On the clipboard, off every Observation and the row a Lens waits on. A
- *  click here shows the total rate. */
-export const EMPTY_SPOT: Point = { x: 900, y: 380 };
 
 /** The total rate, and the two of the panel of the Observation the mouse is
  *  on. The game shows one or the other. */
@@ -161,6 +165,8 @@ export type LineRead = {
   value: number | null;
   /** The line is there, but not in whole numbers: 1e9 or more (game code). */
   short: boolean;
+  /** What the place of the line says, for the log. */
+  text: string;
   /** The Frame it was read on, by its pixels. */
   frame: TextRead["frame"];
 };
@@ -174,6 +180,7 @@ export const readLine = async (
   return {
     value: number === undefined ? null : Number(number.replaceAll(",", "")),
     short: number === undefined && SHORT.test(text),
+    text,
     frame,
   };
 };

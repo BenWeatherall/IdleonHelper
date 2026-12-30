@@ -3,20 +3,19 @@ import { parseWhereabouts } from "@/parsers/whereabouts";
 import type { ResearchData } from "@/types/research";
 import type { KillsLeft, Whereabouts } from "@/types/whereabouts";
 import sampleSave from "../../../docs/game-data/sample-save.json";
+import { GAME_MAPS } from "../world-map/maps";
+import { canReach, openWorlds } from "../world-map/reach";
 import { ARRIVALS, LEFT_TO_THE_PLAYER } from "./arrivals";
 import { OBSERVATIONS } from "./tables";
 import { RESEARCH } from "./testing/known-account";
 import {
-  canReach,
   missingOnes,
   noTripReason,
-  openWorlds,
   characterOf,
   reachOf,
   type TripMemory,
   wayTo,
 } from "./trip";
-import { GAME_MAPS } from "./world-map";
 
 /** The known account: on map 300, every world and its own way open. */
 const TRAVEL = parseWhereabouts(sampleSave)!;
@@ -46,7 +45,7 @@ const missing = (
   level = 68
 ): ResearchData => ({
   ...RESEARCH,
-  activeCharacter: { ...RESEARCH.activeCharacter!, level },
+  accountLevel: { ...RESEARCH.accountLevel!, level },
   observations: RESEARCH.observations.map((one, o) => ({
     ...one,
     found: !observations.includes(o),
@@ -255,6 +254,6 @@ describe("no trip at all", () => {
     expect(reason(one, { ...TRAVEL, carriesTeleportBane: true })).toBe(
       "teleport-bane"
     );
-    expect(reason({ ...one, activeCharacter: null })).toBe("level-unknown");
+    expect(reason({ ...one, accountLevel: null })).toBe("level-unknown");
   });
 });

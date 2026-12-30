@@ -1,4 +1,4 @@
-// Collecting crops by the game's own state (ADR 0080). A click on a grown plot
+// Collecting crops by the game's own state (ADR 0123). A click on a grown plot
 // harvests it, but with a tool chosen in the bag the same click can dig the crop
 // up, so nothing is clicked then (docs/game-data/farming.md).
 

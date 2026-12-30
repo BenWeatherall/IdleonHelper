@@ -1,14 +1,19 @@
 /**
  * The Arrangement (#272, ADR 0018): where the sushi sit for the length of one
- * Burst. Under a Fill hold, right before the first Burst on the full Board,
- * Auto Swaps the Board into the layout whose forecast Burst is best: as it
- * is, descending along the Wind chain's path, or sawtooth.
+ * Burst: as they are, descending along the Wind chain's path, or sawtooth.
+ * The Cook Script always takes "descending" (ADR 0119); without that, the
+ * layout whose forecast Burst is best is picked.
  *
  * The Wind's path is the owned Slots row-major: a chain wraps from column 14
  * into the next row's column 0.
  */
-import { type Board, slotName, type SushiContext } from "./board";
-import { type BurstForecast, planBurst } from "./hold";
+import type { Board, SushiContext } from "./board";
+import {
+  type BurstForecast,
+  type CookBand,
+  highestFirstBurst,
+  planBurst,
+} from "./hold";
 import {
   boardProgress,
   type Budget,
@@ -16,10 +21,9 @@ import {
   type PlanStep,
 } from "./planner";
 import { planPark, type SortStep } from "./sort";
-import { pickStaircaseStart, type StaircaseStart } from "./staircase";
 import { plural } from "./words";
 
-/** The Arrangements Auto forecasts, "as it is" first. */
+/** The Arrangements that can be forecast, "as it is" first. */
 export type ArrangementKind = "as it is" | "descending" | "sawtooth";
 
 export const ARRANGEMENT_KINDS: readonly ArrangementKind[] = [
@@ -61,18 +65,11 @@ const filledSlots = (board: Board): number[] =>
     p.kind === "slot" && typeof p.sushi === "number" ? [at] : []
   );
 
-const LAYOUT: Record<
-  Exclude<ArrangementKind, "as it is">,
-  (tiers: readonly number[]) => number[]
-> = {
-  descending,
-  sawtooth,
-};
-
 /**
  * The Slot order of an Arrangement, for the park sort: its i-th Slot wants
  * the i-th highest Tier. Unreadable Slots and locked positions are never in
- * it. None for "as it is", which moves nothing.
+ * it. None for "as it is", which moves nothing. "descending" also takes the
+ * empty Slots, last: the sushi close up, so no gap cuts a Wind chain.
  */
 export const arrangementOrder = (
   board: Board,
@@ -81,12 +78,17 @@ export const arrangementOrder = (
   if (kind === "as it is") {
     return [];
   }
+  if (kind === "descending") {
+    return board.positions.flatMap((p, at) =>
+      p.kind === "slot" && p.sushi !== "unreadable" ? [at] : []
+    );
+  }
   const slots = filledSlots(board);
   const tiers = slots.map((at) => {
     const p = board.positions[at];
     return p?.kind === "slot" && typeof p.sushi === "number" ? p.sushi : 0;
   });
-  const want = LAYOUT[kind](tiers);
+  const want = sawtooth(tiers);
   return slots
     .map((at, i) => ({ at, tier: want[i]!, i }))
     .sort((x, y) => y.tier - x.tier || x.i - y.i)
@@ -123,14 +125,8 @@ export type Arrangement = {
 export type ArrangementPick = {
   readonly picked: Arrangement;
   readonly asItIs: Arrangement;
-  /** Every candidate, in `ARRANGEMENT_KINDS` order. */
+  /** Every candidate forecast, in `ARRANGEMENT_KINDS` order. */
   readonly candidates: readonly Arrangement[];
-  /**
-   * Set by `withStaircase` when the picked forecast's second staircase
-   * starts elsewhere than the planner put it: `picked.forecast` is then that
-   * Burst, and the Script plays its steps (ADR 0060).
-   */
-  readonly staircase?: StaircaseStart;
 };
 
 /** Lexicographic, higher first: > 0 when `a` beats `b`. */
@@ -150,19 +146,30 @@ const compareScores = (a: readonly number[], b: readonly number[]): number => {
  * `objective` (the one the Burst will be played with), and the whole Burst
  * scored by the objective on the Board as it is, one yardstick for all. The
  * best score wins; a tie goes to the fewest drags, so "as it is" wins a tie.
+ * With `only`, that one is taken whatever the forecasts say, and "as it is" is
+ * forecast beside it to tell what it adds. With `highestFirst` each forecast
+ * merges the highest pair first (ADR 0121), as Cook plays it with the Wind; the
+ * objective then only scores it.
  */
 export const pickArrangement = (
   board: Board,
   context: SushiContext,
   objective: (board: Board) => Objective,
-  budget: Budget
+  budget: Budget,
+  only?: "descending",
+  highestFirst?: CookBand
 ): ArrangementPick => {
   const yardstick = objective(board);
-  const candidates = ARRANGEMENT_KINDS.map((kind): Arrangement => {
+  const kinds: readonly ArrangementKind[] =
+    only === undefined ? ARRANGEMENT_KINDS : ["as it is", only];
+  const candidates = kinds.map((kind): Arrangement => {
     const order = arrangementOrder(board, kind);
     const steps = planPark(board, context, order);
     const start = steps.at(-1)?.prediction ?? board;
-    const forecast = planBurst(start, context, objective, budget);
+    const forecast =
+      highestFirst === undefined
+        ? planBurst(start, context, objective, budget)
+        : highestFirstBurst(start, context, highestFirst);
     const burst: readonly PlanStep[] = forecast.steps;
     const progressGained = boardProgress(forecast.board) - boardProgress(start);
     const score = yardstick.score({
@@ -175,41 +182,16 @@ export const pickArrangement = (
     });
     return { kind, steps, order, forecast, score, progressGained };
   });
-  const picked = candidates.reduce((best, c) => {
-    const d = compareScores(c.score, best.score);
-    return d > 0 || (d === 0 && c.steps.length < best.steps.length) ? c : best;
-  });
+  const picked =
+    only === undefined
+      ? candidates.reduce((best, c) => {
+          const d = compareScores(c.score, best.score);
+          return d > 0 || (d === 0 && c.steps.length < best.steps.length)
+            ? c
+            : best;
+        })
+      : candidates.at(-1)!;
   return { picked, asItIs: candidates[0]!, candidates };
-};
-
-/**
- * The pick with its forecast Burst's second staircase where the whole Burst
- * gains the most Progress (ADR 0060); the pick as it is when the planner's
- * start stands.
- */
-export const withStaircase = (
-  pick: ArrangementPick,
-  cookTier: number,
-  objective: (board: Board) => Objective,
-  budget: Budget
-): ArrangementPick => {
-  const moved = pickStaircaseStart(
-    pick.picked.forecast,
-    cookTier,
-    objective,
-    budget
-  );
-  return moved === null
-    ? pick
-    : {
-        ...pick,
-        picked: {
-          ...pick.picked,
-          forecast: moved.forecast,
-          progressGained: moved.staircase.progress,
-        },
-        staircase: moved.staircase,
-      };
 };
 
 const amount = (n: number): string =>
@@ -221,7 +203,7 @@ const forecastText = (a: Arrangement, combo: boolean): string =>
 
 /**
  * The Arrangement picked, its forecast Burst against "as it is", and its
- * Swaps: Auto's log line, the Advisor's step and the Cycle summary say it.
+ * Swaps: the Script's log line, the Advisor's step and the Cook summary say it.
  */
 export const arrangementText = (
   pick: ArrangementPick,
@@ -230,9 +212,5 @@ export const arrangementText = (
   const { picked, asItIs } = pick;
   return picked.kind === "as it is"
     ? `as it is: forecast Burst ${forecastText(picked, combo)}; no Arrangement forecasts better`
-    : `${picked.kind}: forecast Burst ${forecastText(picked, combo)}, against ${forecastText(asItIs, combo)} as it is; ${plural(picked.steps.length, "Swap")}`;
+    : `${picked.kind}: forecast Burst ${forecastText(picked, combo)}, against ${forecastText(asItIs, combo)} as it is; ${plural(picked.steps.length, picked.steps.some((s) => s.kind === "move") ? "Move/Swap" : "Swap")}`;
 };
-
-/** A moved second staircase in words, for Auto's log (ADR 0060). */
-export const staircaseText = (staircase: StaircaseStart): string =>
-  `the second staircase starts at ${slotName(staircase.start)}, not ${slotName(staircase.planned)}: +${amount(staircase.progress)} Progress over the whole Burst, against +${amount(staircase.plannedProgress)}`;

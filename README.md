@@ -59,6 +59,10 @@ bun dev
 bun run start
 ```
 
+The view's dev server is on port 5173. A second dev app on the same machine
+sets its own port in `IDLEON_HELPER_VIEW_PORT`, for both commands: see
+[docs/agents/dev-app.md](docs/agents/dev-app.md).
+
 ## Let the game say which screen is open (optional)
 
 The app can ask the game which screen is open instead of looking for images of
@@ -86,22 +90,6 @@ bun run lint:check    # bun lint
 bun run format:check  # bun fmt --check
 ```
 
-## What Research Auto gained
-
-```bash
-bun scripts/research-gain.ts <research folder> [raw Save]...
-```
-
-It prints what **Research Auto** really earned against the **Untouched layout**
-over the same paid hours, next to the **Research forecast**, with a verdict after 336 and
-after 720 paid hours. It only reads. The research folder is the app's
-`%LOCALAPPDATA%\com.idleon.helper\<channel>\research`, with the kept Research
-Cycles and forecasts. It starts from the Save before the first Research Cycle,
-or from the oldest raw Save given; more Saves from between that one and the
-first Research Cycle make the hours exact. It prints no names, no paths and no character. See
-[#399](https://github.com/DarkNoriss/IdleonHelper/issues/399) for what each line
-of the verdict means.
-
 ## What Construction Auto gained
 
 ```bash
@@ -115,6 +103,23 @@ Buildings filled at the rates the rules say. It only reads. The construction
 folder is the app's `%LOCALAPPDATA%\com.idleon.helper\<channel>\construction`.
 It prints no names, no paths and no character. See
 [#479](https://github.com/DarkNoriss/IdleonHelper/issues/479) for what the
+verdicts mean.
+
+## What Minehead Auto gained
+
+```bash
+bun scripts/minehead-gain.ts <minehead folder>
+```
+
+It prints the **Strength** now against that of the **Untouched upgrades** and of
+the guide's order for the same **Mine Currency**, the **Opponents** beaten, the
+**daily tries** played and lost, and the wins and the HP taken against what the
+model expected. The verdict on the model comes after 30 games, those on buying
+and playing after 30 days. More wins than expected are no gain: the chance at
+START is a little low. It only reads. The minehead folder is the app's
+`%LOCALAPPDATA%\com.idleon.helper\<channel>\minehead`. It prints no names, no
+paths and no character. See
+[#548](https://github.com/DarkNoriss/IdleonHelper/issues/548) for what the
 verdicts mean.
 
 ## Build

@@ -4,7 +4,7 @@ import { sampleConstruction } from "../../../../shared/construction/testing/samp
 import type { RawJson } from "../../../../types/raw-json";
 import type { JewelCogsSeen } from "../../../../types/scripts";
 import { createCogMemory } from "./cog-memory";
-import { runCollect } from "./collect-mode";
+import { collect, noneCollected, runCollect } from "./collect-mode";
 import { type CogsOptions, createCogsSim } from "./testing/cogs-sim";
 
 const EVERY_PLACE = Array.from({ length: 120 }, (_, spare) => spare);
@@ -157,6 +157,46 @@ describe("what it takes", () => {
   });
 });
 
+describe("Jewel Cogs alone", () => {
+  const collectJewels = async (
+    options: Parameters<typeof sim>[0]
+  ): Promise<ReturnType<typeof sim>> => {
+    const run = sim(options);
+    const saved = sampleConstruction(
+      run.deps.save.latest()!.save.data as Record<string, unknown>
+    );
+    await collect(
+      { ...run.deps, memory: run.memory },
+      saved,
+      KEPT_FREE,
+      noneCollected(),
+      true
+    );
+    return run;
+  };
+
+  test("all of them, and no other Cog though there is room", async () => {
+    const run = await collectJewels({ jewelCogsLeft: 2, taken: 3 });
+    expect(run.cogs.did).toEqual(["jewel to 100", "jewel to 101"]);
+    expect(said(run)).toContain("no Jewel Cog is left today");
+  });
+
+  test("none with too few Ulti Cogs waiting: it would be one of those", async () => {
+    const run = await collectJewels({
+      jewelCogsLeft: 2,
+      taken: 3,
+      waiting: [55, 34, 26, 5],
+    });
+    expect(run.cogs.did).toEqual([]);
+    expect(said(run)).toContain("no more Jewel Cog can be taken now");
+  });
+
+  test("none when it is not known whether one is left", async () => {
+    const run = await collectJewels({ jewelCogsLeft: 2, taken: "x" });
+    expect(run.cogs.did).toEqual([]);
+  });
+});
+
 describe("it ends with the reason", () => {
   test("no room", async () => {
     const run = sim({ free: EVERY_PLACE.slice(100, 100 + KEPT_FREE) });
@@ -297,4 +337,59 @@ describe("what it does not see", () => {
     expect(await failure(run.collect())).toContain("page 1");
     expect(run.cogs.did).toEqual([]);
   });
+});
+
+// The game turned two pages on one click of an arrow (ADR 0084, #627).
+describe("a page that turns twice", () => {
+  test.each([
+    ["at once", [0, 0]],
+    ["late", [40, 100]],
+    ["late, in a stall", [40, 1000]],
+  ])("%s: it collects only with the named page in view", async (_, turns) => {
+    // Page 1 to look, 2 to 8, and back to 2.
+    for (let bad = 1; bad <= 13; bad++) {
+      const seen: string[] = [];
+      const run = sim({
+        page: 2,
+        frameMs: 60,
+        free: [20, 110, ...EVERY_PLACE.slice(112, 119)],
+        turns: (nth) => (nth === bad ? turns : [0]),
+        onClick: (click, { page }) => {
+          if (click.startsWith("collect")) {
+            seen.push(`${click} on ${page}`);
+          }
+        },
+      });
+      await run.collect();
+      expect([bad, seen]).toEqual([bad, ["collect 3 on 2"]]);
+      expect(run.cogs.did).toEqual(["cog of 3 to 20"]);
+    }
+  });
+
+  test("before a click that is sent again, too", async () => {
+    const pages: number[] = [];
+    const run = sim({
+      frameMs: 60,
+      free: EVERY_PLACE.slice(20, 20 + KEPT_FREE + 1),
+      loses: (click, nth) => click === "collect 3" && nth === 1,
+      onClick: (click, state) => {
+        if (click.startsWith("collect")) {
+          pages.push(state.page);
+          state.page = pages.length === 1 ? 3 : state.page;
+        }
+      },
+    });
+    await run.collect();
+    expect(pages).toEqual([2, 2]);
+    expect(said(run)).toContain(
+      "page 3 of the Spare places shows, not 2: turn back"
+    );
+    expect(run.cogs.did).toHaveLength(1);
+  });
+});
+
+test("started with trash on, it is switched off before all else", async () => {
+  const run = sim({ switches: { trash: true } });
+  await run.collect();
+  expect(run.screen.clicks.slice(0, 2)).toEqual(["lava", "switch trash"]);
 });

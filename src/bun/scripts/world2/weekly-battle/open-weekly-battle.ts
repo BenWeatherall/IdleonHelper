@@ -1,5 +1,5 @@
 // Opens the Weekly Battle from wherever the character is, by the game's own
-// state (ADR 0080). No image can find the boss: it is another one each week.
+// state (ADR 0123). No image can find the boss: it is another one each week.
 
 import type { Game } from "../../../game/game";
 import {

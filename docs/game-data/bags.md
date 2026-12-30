@@ -1,6 +1,6 @@
 # The bag and Storage
 
-The bag of the character in play and the Storage chest, by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/bags.ts`; used by `get-by-data.ts` and `trade-by-data.ts` in `src/bun/scripts/world6/farming`, and by `storage/store-by-data.ts` and `candy/candy-by-data.ts` in `src/bun/scripts/general`.
+The bag of the character in play and the Storage chest, by the game's own state (ADR 0123). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/bags.ts`; used by `get-by-data.ts` and `trade-by-data.ts` in `src/bun/scripts/world6/farming`, and by `storage/store-by-data.ts` and `candy/candy-by-data.ts` in `src/bun/scripts/general`.
 
 ## Sources
 

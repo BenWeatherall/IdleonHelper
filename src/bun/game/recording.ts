@@ -24,6 +24,7 @@ import type {
   Point,
   ReadSlotsRequest,
   ReadTextRequest,
+  ReadTextsRequest,
   ScrollOptions,
   Sighting,
   SlotsRead,
@@ -46,6 +47,7 @@ import type {
   LiveUpgrades,
   UpgradeSkill,
   LiveWhereabouts,
+  TextsRead,
 } from "./game";
 
 export const RECORDING_VERSION = 1;
@@ -65,7 +67,7 @@ export const RECORDING_MANIFEST = "recording.json";
  * `openScreen` records which screen the game said is open (ADR 0079); a step
  * that recorded none answers null, "cannot tell". `whereabouts` is the same for
  * where the character is, `traps` for the traps, `compass` for the Compass, `boss` for a boss fight, `farming` for the Farming plots, `bags` for the bag and Storage, `summoning` for Summoning, `alchemy` for Alchemy, `cards` for the Cards screen, `afkInfo` for the AFK info, `research` for Research, `sushi` for the Sushi Station, `weeklyBattle` for the Weekly Battle, `emperor` for the Emperor and
- * `upgrades` for the upgrades of a class skill (ADR 0080).
+ * `upgrades` for the upgrades of a class skill (ADR 0123).
  *
  * `searched` (live Runs, #230) is the same Target(s) as the backend searched
  * for them: image as an absolute path, every default filled in. With the
@@ -88,6 +90,7 @@ export type RecordedLook = (
   | { op: "classify"; request: ClassifyRequest; result: Classification[] }
   | { op: "readSlots"; request: ReadSlotsRequest; result: SlotsRead }
   | { op: "readText"; request: ReadTextRequest; result: TextRead }
+  | { op: "readTexts"; request: ReadTextsRequest; result: TextsRead }
   | { op: "snapshot"; matcher?: Matcher; path: string }
   | { op: "sessionLocked"; locked: boolean }
   | { op: "openScreen"; screen: OpenScreen | null }

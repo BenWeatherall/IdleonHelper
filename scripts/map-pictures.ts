@@ -4,7 +4,7 @@
 //        bun scripts/map-pictures.ts pair
 //
 // Learns which of the game's own pictures belongs to which of our images (ADR
-// 0080). `record` watches while you open screens in the game, and saves a Frame
+// 0123). `record` watches while you open screens in the game, and saves a Frame
 // and the drawn pictures of each. `pair` looks for the images on those Frames
 // and writes pairs.json beside them.
 //

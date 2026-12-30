@@ -1,62 +1,61 @@
+import type { AlchemySettings } from "@/shared/alchemy/settings";
 import type { BossFight } from "@/shared/cards/farm-goals";
 import type { FarmPart } from "@/shared/cards/farm-model";
 import type { CardGoalId } from "@/shared/cards/pick-cards";
 import type { ConstructionJob, NextRun } from "@/shared/construction/due";
 import type { CogBoardGoal } from "@/shared/construction/goal";
+import type { HuntReason } from "@/shared/construction/hunt";
 import type { KeptBoard } from "@/shared/construction/kept-board";
 import type { ConstructionSettings } from "@/shared/construction/settings";
 import type { Total } from "@/shared/construction/totals";
 import type { ListedCog } from "@/shared/construction/trash-list";
+import type { DailyAutoState } from "@/shared/daily-auto";
+import type { DashboardAlertsState } from "@/shared/dashboard-alerts";
+import type { DueListState } from "@/shared/due-list";
 import type { FreezeState } from "@/shared/freeze";
 import type {
-  LastRuns,
-  ResearchJob,
-  ResearchSwitches,
-} from "@/shared/research/due";
-import type { LiveCycle } from "@/shared/sushi/live-cycle";
-import type { Selections } from "./alchemy";
+  MineheadJob,
+  MineheadSwitches,
+  NextRun as MineheadNextLook,
+  OnDay,
+} from "@/shared/minehead/due";
+import type { MineheadAccount } from "@/shared/minehead/rules";
+import type { QueueNote } from "@/shared/queue-note";
+import type { ShakerKind } from "@/shared/sushi/shakers";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
-/** The Sushi Station Script's modes: Auto (#241) and the manual ones (#236, #239). */
-export type SushiMode = "auto" | "merge" | "wind" | "park" | "upgrade";
-
-/** What Auto ranks first: Progress, the highest Tier, or the Combo record. */
+/**
+ * What Cook ranks first: Progress, the highest Tier, or the Combo record. With
+ * Heat of the East Wind every Burst Merges the highest pair first, whatever the
+ * Priority (ADR 0121). There "push-tier" only Merges the pairs above the Tier
+ * limit before each Burst, not after it, and plays each Burst to its end;
+ * "combo-record" plays as "auto" does.
+ */
 export type SushiPriority = "auto" | "push-tier" | "combo-record";
 
 /**
- * Auto's settings (#237, #239, #240): the Advisor owns them, Auto and the
- * modes read them from the Run args. Each switch is on when unset; Priority
+ * The Sushi Station's settings (#237, #239, #240): its page owns them, Cook
+ * and Upgrade read them from the Run args. Each switch is on when unset; Priority
  * defaults to Auto and the reserve to 0.
  */
 export type SushiSettings = {
-  /** Let the script pick the Cook tier; off, Auto Cooks the player's own. */
+  /** Let the script pick the Cook tier; off, Cook takes the player's own. */
   letScriptPickCookTier?: boolean;
   priority?: SushiPriority;
-  /** Let Auto use Shakers. */
-  letAutoUseShakers?: boolean;
-  /** Let Auto set Fires: the Fire rule of ADR 0010 at each park. */
+  /** Let the script set Fires: the Fire rule of ADR 0010. */
   letAutoSetFires?: boolean;
-  /** Let Auto buy upgrades. */
-  letAutoBuyUpgrades?: boolean;
   /** Bucks never spent on upgrades, in hours of bucks income (default 0). */
   reserveHours?: number;
   /**
    * The limited mode, for a PC the player also uses (#267; off by default):
-   * the Cook tier stays within `cookRateBudget`, and each Cycle gives the
+   * the Cook tier stays within `cookRateBudget`, and Cook gives the
    * Game window back instead of staying in the station for the fuel.
    */
   limitGameWindow?: boolean;
   /** The limited mode's Cook rate budget in Cooks an hour (default 120). */
   cookRateBudget?: number;
 };
-
-/**
- * One level of one shop row for the `upgrade` mode's buy list: its position
- * in shop order and its upgrade id (a stale list whose id no longer sits at
- * that position is skipped).
- */
-export type SushiUpgradeBuy = { position: number; id: number };
 
 /** One level of one Grid square, for one Research Point: the square by its
  *  index, and the level the point brings it to. */
@@ -68,13 +67,10 @@ export type GivenShapeLayout = { x: number; y: number }[];
 
 /** The Research Script's modes with their args; `observations` makes one
  *  Observation trip, `lenses` places the Lenses once, `shapes` the Grid shapes,
- *  and `buy` buys the list it is given, in its order and nothing else. `auto` is
- *  Research Auto (#420): it does every job that is due and comes back. */
+ *  and `buy` plans what the Research Points go to and buys that. Each runs once: nothing of Research starts by itself (ADR 0113). */
 export type ResearchArgs =
-  | ["observations" | "lenses"]
-  | ["auto", ResearchSwitches?]
-  | ["shapes", GivenShapeLayout?]
-  | ["buy", readonly ResearchBuy[]];
+  | ["observations" | "buy" | "lenses"]
+  | ["shapes", GivenShapeLayout?];
 
 /** A Building, by its index, and the level up to which its levels may be paid,
  *  one after another. */
@@ -85,17 +81,20 @@ export type BuildingLevel = { building: number; level: number };
  *  `flags` stands the Flags on the planned Cog slots.
  *  `trash` trashes the Surplus Cogs of the list the page showed.
  *  `board` lays the Cog board for a goal; the dev command server can give it a
- *  board to lay as it is.
+ *  board to lay as it is. The last arg says that the Flags are the player's.
  *  `collect` takes the new Cogs, to the Spare places kept free.
  *  `auto` is Construction Auto (#522): it does every job that is due and comes
- *  back. */
+ *  back.
+ *  `hunt` is the Cog hunt (#668), one round per Run. With its switch off it
+ *  plays only when the player started it `byHand`. */
 export type ConstructionArgs =
   | ["buildings", (readonly BuildingLevel[] | undefined)?]
   | ["flags"]
   | ["collect"]
   | ["auto", ConstructionSettings?]
+  | ["hunt", ConstructionSettings?, "byHand"?]
   | ["trash", CogBoardGoal, readonly ListedCog[]]
-  | ["board", CogBoardGoal, (KeptBoard | "untouched")?];
+  | ["board", CogBoardGoal, (KeptBoard | "untouched" | null)?, boolean?];
 
 /** A total beside the Cog board that is not what the rules give. */
 export type TotalOff = { total: Total; screen: number; rules: number };
@@ -123,8 +122,53 @@ export type ConstructionAutoState = {
   formulaOff: TotalOff[] | null;
 };
 
+/** The Cog hunt as the page shows it (#668). */
+export type ConstructionHuntState = {
+  /** The Queue item's id. */
+  sessionId: string;
+  /** What it does now; null between two Runs. */
+  running: "look" | "trash" | "board" | "collect" | null;
+  /** When it comes back; null while it runs, and after a stop. */
+  nextAt: number | null;
+  /** Rounds in which something was done. */
+  rounds: number;
+  /** The rounds without gain, in a row. */
+  withoutGain: number;
+  /** Its first input; null before that. */
+  startedAt: number | null;
+  /** Why it collects no more; null while it still does. */
+  closing: HuntReason | null;
+  /** Null until it ended by itself. */
+  ended: {
+    at: number;
+    kind: "done" | "notCleaned" | "doubt" | "notStarted";
+    why: string;
+  } | null;
+};
+
 /** The Jewel Cogs left today as the `collect` mode last saw it in the game. */
 export type JewelCogsSeen = { left: number; seenAt: number };
+
+/** A daily count as a Script last saw it in the game. */
+export type CountSeen = { left: number; seenAt: number };
+
+/** Alchemy (#685). Its mode is the first arg, then the page's settings as they
+ *  are kept. `particles` uses the day's Particle upgrades, `bubbles` buys the
+ *  normal upgrades, `posts` raises full Sigils and moves the characters. */
+export type AlchemyArgs = [
+  "particles" | "bubbles" | "posts",
+  Partial<AlchemySettings>?,
+];
+
+/** A price in the game that is not the one worked out: nothing was bought on
+ *  that Bubble. */
+export type AlchemyPriceOff = {
+  /** Its `flatIndex`. */
+  bubble: number;
+  shown: string;
+  worked: string;
+  at: number;
+};
 
 /** The total rate as last read on the Research screen. */
 export type ResearchRate = {
@@ -133,19 +177,6 @@ export type ResearchRate = {
   perHour: number;
   /** The Research multiplier it shows. */
   multiplier: number;
-  /** Epoch ms. */
-  at: number;
-};
-
-/** The Research multiplier outside a plan, as a Run measured it (#415,
- *  ADR 0051). */
-export type ResearchAdditive = {
-  /** The character it was measured with: its gear is a part of it. */
-  character: number;
-  /** Percent points in the Additive part from outside a plan. */
-  otherAdditive: number;
-  /** Every other factor, multiplied. */
-  otherFactors: number;
   /** Epoch ms. */
   at: number;
 };
@@ -168,39 +199,116 @@ export type CardDropRate = {
 export type ResearchTripState = {
   /** The rolls left on the panel; the next daily reset sets them anew. */
   rolls: { left: number; seenAt: number; until: number } | null;
-  /** Sparkles that did not come into view: not tried again before `until`. */
-  notSeen: { observation: number; until: number }[];
+  /** Those a trip of `character` could not get to, see or roll for: left out
+   *  for it before `until`, the next daily reset. */
+  notSeen: { character: number | null; observation: number; until: number }[];
   found: number[];
-};
-
-/** Research Auto as the page shows it (#420). Times are epoch ms. */
-export type ResearchAutoState = {
-  /** The Queue item's id. */
-  sessionId: string;
-  /** What it does now; null between two Runs. */
-  running: "look" | "check" | "home" | ResearchJob | null;
-  /** When it looks at the Save again; null while it runs. */
-  nextLookAt: number | null;
-  lastRuns: LastRuns | null;
-  /** The rate on screen that was more than 1% off the formula. */
-  formulaOff: { predicted: number; read: number } | null;
-  /** While the rate is lower on purpose: since when, and what it was. */
-  investment: { since: number; perHour: number } | null;
-  /** When the session's first forecast has it: days from its first plan. */
-  forecast: {
-    at: number;
-    rateBack: number | null;
-    totalAhead: number | null;
-  } | null;
-  /** The map the character was taken from, by a Run that did not bring it
-   *  back. */
-  leftFrom: number | null;
-  /** What went wrong in the last Run; null when nothing did. */
-  failure: string | null;
 };
 
 /** Research Points on screen that the Save does not explain (#420). */
 export type ResearchHiddenPoints = { character: number; points: number };
+
+/** One level of one Minehead upgrade (by index), and what the plan says it
+ *  costs. */
+export type MineheadBuy = { upgrade: number; level: number; cost: number };
+
+/** The Minehead Script's modes with their args. `auto` is Minehead Auto with
+ *  its switches, all on when left out. `finish` plays an unfinished
+ *  game to its end and nothing more, `play` all daily tries. `buy` takes the
+ *  list the page showed when its button was pressed, and buys that and nothing
+ *  else. */
+export type MineheadArgs =
+  | ["auto", MineheadSwitches?]
+  | ["finish"]
+  | ["play"]
+  | ["buy", MineheadBuy[]];
+
+/** An unfinished game as the app last saw it. What only a look for one saw is
+ *  null but for the time. */
+export type UnfinishedMineheadGame = {
+  hp: number | null;
+  lives: number | null;
+  /** From 1, counted since the app first played in it. */
+  turn: number | null;
+  /** Epoch ms. */
+  seenAt: number;
+  /** The app pressed its START. With playing switched off any other is left to
+   *  the player. */
+  byApp: boolean;
+};
+
+/** What the game showed on its tabs and no Save holds (ADR 0074). */
+export type MineheadMeasured = {
+  /** Epoch ms. */
+  seenAt: number;
+  /** The character in play, by its index: all of it is dropped with another. */
+  character: number;
+  baseDamage: number;
+  /** null when it did not read. */
+  currencyPerHour: number | null;
+  /** The server value in every HP from the 11th Opponent on; null before. */
+  serverHp: number | null;
+  /** The server value in every cost from the 11th upgrade on; null before a row
+   *  of one was read. */
+  serverCost: number | null;
+  /** With what both numbers were seen, by the Save of then. */
+  account: MineheadAccount;
+};
+
+/** The daily tries left on the Opponent tab. They stand until a newer Save
+ *  shows them. */
+export type MineheadTriesSeen = {
+  left: number;
+  /** Epoch ms. */
+  seenAt: number;
+  /** The game's clock in the last Save of then, in seconds. */
+  saveClock: number | null;
+};
+
+/** The numbers of the tabs that the last Runs could not read, so that they
+ *  started no game. */
+export type MineheadUnread = {
+  /** By its name: in how many Runs in a row. */
+  runs: Readonly<Record<string, number>>;
+  /** Of the last such Run, epoch ms. */
+  at: number;
+  /** The next daily reset then, by the game's clock in ms; null when the Save
+   *  did not say. */
+  reset: number | null;
+};
+
+/** Minehead as the app knows it beside the Save. */
+export type MineheadState = {
+  /** null when none stands, as far as the app has seen. */
+  unfinished: UnfinishedMineheadGame | null;
+  /** Since when nothing is bought because the Hits did not fit the rules
+   *  (ADR 0074); epoch ms. Kept over a restart of the app. */
+  buyingStoppedAt: number | null;
+  /** Kept over a restart of the app, as are the tries. */
+  measured: MineheadMeasured | null;
+  triesSeen: MineheadTriesSeen | null;
+  /** null once every number read. */
+  unread: MineheadUnread | null;
+  /** The last trip of Minehead Auto made only to buy, with playing switched
+   *  off: there is one a day. */
+  boughtOn: OnDay | null;
+};
+
+/** What Minehead Auto does now, and what it said last (#572). */
+export type MineheadAutoState = {
+  /** The Queue item's id: one Minehead session each. */
+  sessionId: string;
+  /** null between its Runs. */
+  running: "look" | "plan" | MineheadJob | null;
+  /** The Minehead game it plays now in this Run, from 1; 0 before the first. */
+  game: number;
+  /** When it looks at the Save again, and why then; null while it runs. */
+  nextLook: MineheadNextLook | null;
+  /** What the last Run found or did; null before the first. */
+  said: string | null;
+  /** What went wrong in the last Run; null when nothing did. */
+  failure: string | null;
+};
 
 /** The Weekly Battle as a Script last saw it, and the best picks from there. */
 export type WeeklyBattlePlan = {
@@ -224,6 +332,12 @@ export type WeeklyBattlePlan = {
   end: { beaten: number; trophies: number } | null;
 };
 
+/** What the AUTO debug Script does with AUTO (#818). */
+export type AutoDebugMode = "on" | "off" | "toggle";
+
+/** What the travel debug Script asks the travel helper. */
+export type TravelDebugMode = "where" | "isOn" | "goTo";
+
 export type ScriptMap = {
   "world6.farming.beanTradingGetTickets": { args: []; result: undefined };
   "world6.farming.beanTradingTradeCrops": { args: []; result: undefined };
@@ -237,10 +351,14 @@ export type ScriptMap = {
     args: [number | null, boolean, number];
     result: undefined;
   };
-  "world7.sushiStation.sushi": {
-    args: [SushiMode, SushiSettings?, SushiUpgradeBuy[]?];
+  "world7.sushiStation.cook": { args: [SushiSettings?]; result: undefined };
+  "world7.sushiStation.organize": { args: [SushiSettings?]; result: undefined };
+  "world7.sushiStation.upgrade": { args: [SushiSettings?]; result: undefined };
+  "world7.sushiStation.spice": {
+    args: [ShakerKind, SushiSettings?];
     result: undefined;
   };
+  "world7.minehead.minehead": { args: MineheadArgs; result: undefined };
   "world7.research.research": { args: ResearchArgs; result: undefined };
   "world3.construction.construction": {
     args: ConstructionArgs;
@@ -251,12 +369,9 @@ export type ScriptMap = {
     args: [string, string, string];
     result: undefined;
   };
+  "world2.alchemy.alchemy": { args: AlchemyArgs; result: undefined };
   "world2.weeklyBattle.plan": { args: []; result: undefined };
   "world2.weeklyBattle.run": { args: []; result: undefined };
-  "world2.alchemyUpgrade.run": {
-    args: [Selections, number];
-    result: undefined;
-  };
   "general.storeItems.run": { args: []; result: undefined };
   "general.candy.run": { args: [string]; result: undefined };
   "general.cardPresets.apply": {
@@ -278,6 +393,11 @@ export type ScriptMap = {
     result: undefined;
   };
   "general.debug.findCloudsaveCoords": { args: []; result: undefined };
+  "general.debug.auto": { args: [AutoDebugMode]; result: undefined };
+  "general.debug.travel": {
+    args: [TravelDebugMode, number?];
+    result: undefined;
+  };
   "classSpecific.compass.run": {
     args: [UpgraderStep[]];
     result: undefined;
@@ -351,6 +471,9 @@ export type QueueItem = {
   intervalMs?: number;
   status: QueueItemStatus;
   lastError?: string;
+  /** Brought back at an app start: it does not run before a Save that the game
+   *  wrote after that (#673). */
+  waitsForSave?: true;
 };
 
 export type QueueSnapshot = {
@@ -360,7 +483,14 @@ export type QueueSnapshot = {
 };
 
 export type AppState = {
+  /** What there is to do in the game now and next (#674). */
+  dueList: DueListState;
+  dashboardAlerts: DashboardAlertsState;
+  /** The Daily Auto and how the steps of the Game day went (#675). */
+  dailyAuto: DailyAutoState;
   queue: QueueSnapshot;
+  /** What is wrong with bringing the Autos back at an app start (#673). */
+  queueNote: QueueNote | null;
   /** What the app says about a frozen game, beside the Queue (#480). */
   freeze: FreezeState;
   backendStatus: {
@@ -382,21 +512,23 @@ export type AppState = {
   cardDropRate: CardDropRate | null;
   /** The Emperor fights of the last Run that used a card preset. */
   emperorFight: BossFight | null;
-  /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
-  sushiAuto: LiveCycle | null;
+  /** null before a Run has seen it. */
+  alchemyParticleUpgrades: CountSeen | null;
+  /** Those of the last Run that spent. */
+  alchemyPricesOff: AlchemyPriceOff[];
   constructionJewelCogs: JewelCogsSeen | null;
   /** As counted on the Buildings tab; null before a Run has seen it. */
   constructionTrimmedSlots: number | null;
   constructionBoard: BoardLaying | null;
   constructionAuto: ConstructionAutoState | null;
+  /** null until a Cog hunt was started. */
+  constructionHunt: ConstructionHuntState | null;
   researchTrip: ResearchTripState;
   /** null until a Run has read it. */
   researchRate: ResearchRate | null;
-  /** null until a Run has measured it, and again once the screen contradicts
-   *  it. */
-  researchAdditive: ResearchAdditive | null;
   /** null until the screen has shown the Research Points. */
   researchHiddenPoints: ResearchHiddenPoints | null;
-  /** null until Research Auto was started. */
-  researchAuto: ResearchAutoState | null;
+  minehead: MineheadState;
+  /** null until Minehead Auto was started. */
+  mineheadAuto: MineheadAutoState | null;
 };

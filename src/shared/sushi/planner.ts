@@ -274,7 +274,7 @@ type Node = PlanNode & {
  * fill comes from a neighbour and only moves the hole along the path. The
  * fill wins when the plan with it beats as many other steps of the plan
  * without it: the step the fill takes from this plan is played in the next
- * one, as Auto re-plans.
+ * one, as the Cook Script re-plans.
  */
 export const plan = (
   board: Board,
@@ -472,6 +472,19 @@ export const planStepsText = (steps: readonly PlanStep[]): string =>
     })
     .join("; ");
 
+/** A re-plan `since` ms after the Burst's last Merge that cannot keep the
+ *  re-plan margin ends the Burst; null when it can, and with no Merge yet. */
+export const burstEndedAt = (
+  since: number | null,
+  timing: BurstTiming
+): BurstEnded | null =>
+  since === null || timing.comboWindowMs - since >= timing.replanMarginMs
+    ? null
+    : {
+        kind: "burst-ended",
+        reason: `${timing.comboWindowMs - since} ms left of the Combo window, under the ${timing.replanMarginMs} ms re-plan margin`,
+      };
+
 /** The beam search alone: the best plan within `budget.depth` steps. */
 export const searchPlan = (
   board: Board,
@@ -483,11 +496,9 @@ export const searchPlan = (
   const moveReach = budget.moveReach ?? MOVE_REACH;
   const paced = context.comboMeterOwned;
   const since = paced ? (budget.msSinceLastMerge ?? null) : null;
-  if (since !== null && timing.comboWindowMs - since < timing.replanMarginMs) {
-    return {
-      kind: "burst-ended",
-      reason: `${timing.comboWindowMs - since} ms left of the Combo window, under the ${timing.replanMarginMs} ms re-plan margin`,
-    };
+  const ended = burstEndedAt(since, timing);
+  if (ended !== null) {
+    return ended;
   }
 
   const root: Node = {

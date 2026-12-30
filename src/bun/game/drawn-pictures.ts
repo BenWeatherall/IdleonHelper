@@ -1,5 +1,5 @@
 // The pictures the game draws at this moment, with the names of the places its
-// scripts keep them in (ADR 0080). Read over the debug port, and only read:
+// scripts keep them in (ADR 0123). Read over the debug port, and only read:
 // see debug-port.ts.
 
 import { attach, DEBUG_PORT } from "./debug-port";

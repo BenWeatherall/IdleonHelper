@@ -1,5 +1,5 @@
 // The way to Summoning from any map, planned by what the game says of itself
-// (ADR 0080): close what is open, teleport to the World 6 town, get the table
+// (ADR 0123): close what is open, teleport to the World 6 town, get the table
 // in the window, and click it.
 //
 // The table takes a click from anywhere in view and opens at once. From the
@@ -142,7 +142,7 @@ export const goToSummoning = async (
       cost: (at) => (canClick(at) ? COST.small : null),
       after: (at) => ({ ...at, screen: { name: "summoning" } }),
       make: async () => {
-        // The second source (ADR 0080). It also brings the Game window to its
+        // The second source (ADR 0123). It also brings the Game window to its
         // size, which the point is for.
         const seen = await game.look(TABLE);
         // Asked last: the camera may have moved, and with Summoning open the

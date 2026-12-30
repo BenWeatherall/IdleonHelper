@@ -9,6 +9,7 @@ import type {
   Point,
   ReadSlotsRequest,
   ReadTextRequest,
+  ReadTextsRequest,
   Sighting,
   SlotsRead,
   Target,
@@ -32,6 +33,7 @@ export type FakeCall =
   | { op: "classify"; request: unknown }
   | { op: "readSlots"; request: ReadSlotsRequest; options?: unknown }
   | { op: "readText"; request: ReadTextRequest; options?: unknown }
+  | { op: "readTexts"; request: ReadTextsRequest; options?: unknown }
   | { op: "click"; point: Point; options?: unknown }
   | { op: "clickAll"; points: Point[]; options?: unknown }
   | { op: "clickWhenSeen"; target: Target; options?: unknown }
@@ -79,7 +81,7 @@ const blankReads: Reads = (request) => ({
   timedOut: false,
 });
 
-/** Answers a readText; by default nothing reads. */
+/** Answers a readText, and each region of a readTexts; by default nothing reads. */
 export type TextReads = (request: ReadTextRequest) => TextRead;
 
 export const createFakeGame = (
@@ -118,6 +120,15 @@ export const createFakeGame = (
     readText: async (request, options) => {
       calls.push({ op: "readText", request, options });
       return texts(request);
+    },
+    readTexts: async (request, options) => {
+      calls.push({ op: "readTexts", request, options });
+      const { regions, ...rest } = request;
+      return {
+        texts: regions.map((region) => texts({ ...rest, region }).text),
+        // A live game's picture moves.
+        frame: String(calls.length),
+      };
     },
     click: async (point, options) => {
       calls.push({ op: "click", point, options });

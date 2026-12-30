@@ -2,6 +2,7 @@
 // for the game: the desk, the squares, the panel of the selected one and its
 // UPGRADE, as the game's code has them (docs/game-data/research.md).
 
+import { planBuys } from "../../../../../shared/research/buy-plan";
 import {
   isSquareOpen,
   type ResearchAccount,
@@ -29,7 +30,7 @@ export type BuySimOptions = {
   points: number;
   save: (levels: readonly number[], map: number) => RawJson;
   upgrades?: UpgradeOutcome[];
-  /** The game itself tells how Research is (ADR 0080). */
+  /** The game itself tells how Research is (ADR 0123). */
   tells?: boolean;
   /** Clicks on a square that do nothing, by their place, from 0. */
   lostSelects?: readonly number[];
@@ -150,9 +151,10 @@ export const createBuySim = (options: BuySimOptions) => {
 
   const deps: BuysDeps = {
     ...base.deps,
+    plan: async (input) => planBuys(structuredClone(input)),
     clearScreen: async () => {
       state.open = false;
-      await base.deps.clearScreen();
+      return base.deps.clearScreen();
     },
     game: {
       ...inner,
@@ -212,5 +214,8 @@ export const createBuySim = (options: BuySimOptions) => {
     logs: base.logs,
     character: base.state,
     input: base.input,
+    saves: base.saves,
+    published: base.published,
+    appRestarted: base.appRestarted,
   };
 };

@@ -1,6 +1,6 @@
 # The Emperor
 
-The Emperor of World 6 by the game's own state (ADR 0080), read from the running game over its debug port. Reader: `src/bun/game/emperor.ts`; used by `src/bun/scripts/world6/boss/`. His HP, his tries as the Save has them and his loot: [cards.md](cards.md).
+The Emperor of World 6 by the game's own state (ADR 0123), read from the running game over its debug port. Reader: `src/bun/game/emperor.ts`; used by `src/bun/scripts/world6/boss/`. His HP, his tries as the Save has them and his loot: [cards.md](cards.md).
 
 ## Sources
 

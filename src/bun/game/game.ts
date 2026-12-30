@@ -217,6 +217,15 @@ export type TextPlace = {
  */
 export type TextRead = { text: string; places: TextPlace[]; frame?: string };
 
+/** Many regions of one Frame, each read as `readText` reads its one. */
+export type ReadTextsRequest = Omit<ReadTextRequest, "region"> & {
+  regions: Rect[];
+};
+
+/** The text of each region, in request order, all off the Frame with this
+ *  hash (as in `SlotsRead`). */
+export type TextsRead = { texts: string[]; frame?: string };
+
 export type SnapshotOptions = { matcher?: Matcher };
 
 export type Snapshot = { path: string };
@@ -255,7 +264,7 @@ export type OpenScreen =
   | { name: "construction"; tab: "buildings" | "cogs" };
 
 /** Where the character is and what it could do next, by the game's own state
- *  (ADR 0080). Points are on the Frame. */
+ *  (ADR 0123). Points are on the Frame. */
 export type LiveWhereabouts = {
   /** The character in play, by its `<char>` index in the Save; null or not
    *  there when the game does not tell. */
@@ -354,7 +363,7 @@ export type Box = { left: number; right: number; top: number; bottom: number };
 
 export type UpgradeSkill = "grimoire" | "tesseract";
 
-/** The upgrade list of a class skill, by the game's own state (ADR 0080). */
+/** The upgrade list of a class skill, by the game's own state (ADR 0123). */
 export type LiveUpgrades = {
   isOpen: boolean;
   /** The upgrade in the first of the eight rows, counted from 0. */
@@ -368,7 +377,7 @@ export type LiveUpgrades = {
   tops: Point[];
 };
 
-/** The Emperor of World 6, by the game's own state (ADR 0080). */
+/** The Emperor of World 6, by the game's own state (ADR 0123). */
 export type LiveEmperor = {
   /** In front of his castle, with his banner open or not; or in the fight. */
   place: "castle" | "banner" | "fight" | "elsewhere";
@@ -382,7 +391,7 @@ export type LiveEmperor = {
   player: Point;
 };
 
-/** The Farming plots, by the game's own state (ADR 0080). */
+/** The Farming plots, by the game's own state (ADR 0123). */
 export type LiveFarming = {
   /** The screen is open and takes clicks on the plots. */
   isOpen: boolean;
@@ -407,7 +416,7 @@ export type LiveFarming = {
   beans: number;
 };
 
-/** Summoning, by the game's own state (ADR 0080). */
+/** Summoning, by the game's own state (ADR 0123). */
 export type LiveSummoning = {
   /** The panel to choose an opponent on, or the board; null when neither is
    *  open and drawn. */
@@ -435,7 +444,7 @@ export type LiveSummoning = {
   rows: { top: number; bottom: number };
 };
 
-/** The Weekly Battle of World 2, by the game's own state (ADR 0080). */
+/** The Weekly Battle of World 2, by the game's own state (ADR 0123). */
 export type LiveWeeklyBattle = {
   isOpen: boolean;
   /** False while the panel or its shop slides: the game takes no click then. */
@@ -474,7 +483,7 @@ export type LiveWeeklyBattle = {
   marks: string;
 };
 
-/** Research, by the game's own state (ADR 0080). */
+/** Research, by the game's own state (ADR 0123). */
 export type LiveResearch = {
   /** The screen is open and drawn. */
   isOpen: boolean;
@@ -505,7 +514,7 @@ export type LiveResearch = {
   desk: Point | null;
 };
 
-/** The Sushi Station, by the game's own state (ADR 0080). What it holds is known
+/** The Sushi Station, by the game's own state (ADR 0123). What it holds is known
  *  while it is closed too. */
 export type LiveSushi = {
   /** The screen is open and drawn. */
@@ -527,7 +536,7 @@ export type LiveSushi = {
   sushi: number[][];
 };
 
-/** The AFK info, by the game's own state (ADR 0080). What the character does
+/** The AFK info, by the game's own state (ADR 0123). What the character does
  *  is known while it is closed too. */
 export type LiveAfkInfo = {
   isOpen: boolean;
@@ -557,7 +566,7 @@ export type LiveAfkInfo = {
  *  the list has it in view. */
 export type LiveCard = { id: string; isOwned: boolean; at: Point };
 
-/** The Cards screen, by the game's own state (ADR 0080). Presets and slots are
+/** The Cards screen, by the game's own state (ADR 0123). Presets and slots are
  *  counted from 1 and 0, pages of sets from 0. */
 export type LiveCards = {
   isOpen: boolean;
@@ -581,7 +590,7 @@ export type LiveCards = {
   sets: { bonus: string; level: number }[];
 };
 
-/** Alchemy, by the game's own state (ADR 0080). */
+/** Alchemy, by the game's own state (ADR 0123). */
 export type LiveAlchemy = {
   isOpen: boolean;
   tab: "brewing" | "liquid" | "vials" | "sigils" | null;
@@ -619,7 +628,7 @@ export type ItemSlot = {
   isLocked: boolean;
 };
 
-/** The bag and Storage, by the game's own state (ADR 0080). Pages and slots
+/** The bag and Storage, by the game's own state (ADR 0123). Pages and slots
  *  are counted from 0, slots over all pages; bags.ts has their places. */
 export type LiveBags = {
   /** The bag alone, which can drop an item on the map. */
@@ -650,7 +659,7 @@ export type LiveBags = {
   split: { slot: number; amount: number } | null;
 };
 
-/** A boss fight of worlds 1 to 5, by the game's own state (ADR 0080). */
+/** A boss fight of worlds 1 to 5, by the game's own state (ADR 0123). */
 export type LiveBoss =
   /** Not at a boss; or in the room of King Doot or the Emperor, which work in
    *  another way. */
@@ -678,7 +687,7 @@ export type LiveCompassNode = {
   at: Point;
 };
 
-/** The Compass, by the game's own state (ADR 0080). */
+/** The Compass, by the game's own state (ADR 0123). */
 export type LiveCompass = {
   isOpen: boolean;
   /** A press or a drag on the map is under way. */
@@ -692,7 +701,7 @@ export type LiveCompass = {
   upgradeButton: Box | null;
 };
 
-/** The traps and their panels, by the game's own state (ADR 0080). */
+/** The traps and their panels, by the game's own state (ADR 0123). */
 export type LiveTraps = {
   /** The drone's panel, the trap boxes with their times, or Eagle Eye. */
   panel: "none" | "drone" | "boxes" | "eagle eye" | "other";
@@ -752,6 +761,11 @@ export type Game = {
   ): Promise<SlotsRead>;
   /** Read one line of text in a region of one Frame (ADR 0041). */
   readText(request: ReadTextRequest, options?: LookOptions): Promise<TextRead>;
+  /** Read many regions of one Frame, one line of text in each (ADR 0081). */
+  readTexts(
+    request: ReadTextsRequest,
+    options?: LookOptions
+  ): Promise<TextsRead>;
   /**
    * Returns when the click is sent, not when it landed: a stalled game can
    * show it late or lose it. Read the result (docs/game-input.md).
@@ -807,7 +821,7 @@ export type Game = {
   openScreen(): Promise<OpenScreen | null>;
   /**
    * Where the character is; null when that cannot be told, always so without
-   * the game's debug port (ADR 0080). No Frame is taken.
+   * the game's debug port (ADR 0123). No Frame is taken.
    */
   whereabouts(): Promise<LiveWhereabouts | null>;
   /** The traps and their panels; null as `whereabouts`. */

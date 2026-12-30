@@ -1,4 +1,4 @@
-// What every trip by the game's own state shares (ADR 0080): reading until the
+// What every trip by the game's own state shares (ADR 0123): reading until the
 // game is ready, closing what is open, and going the planned route.
 
 import type { Game, LiveWhereabouts } from "../../game/game";
@@ -12,7 +12,7 @@ export type TripDeps = {
   /** Closes a message from Lava. */
   closeMessage: () => Promise<void>;
   /** Closes what is open over the map. */
-  closePanels: () => Promise<void>;
+  closePanels: () => Promise<unknown>;
 };
 
 /** "cannot tell": without the game's debug port, or when it stopped answering;
@@ -72,7 +72,7 @@ export const closeWhatIsOpen = (
   name: "close what is open",
   cost: (at) => (isInWay(at) && at.takesKeys ? 1 : null),
   after: (at) => ({ ...at, screen: { name: "none" } }),
-  make: closePanels,
+  make: async () => void (await closePanels()),
 });
 
 /** Goes there, a message from Lava closed before each move. */

@@ -1,5 +1,5 @@
 // The way to the Sushi Station from any map, planned by what the game says of
-// itself (ADR 0080): close what is open, teleport to the World 7 town, walk
+// itself (ADR 0123): close what is open, teleport to the World 7 town, walk
 // until the station's button is in the window, and open it.
 //
 // The button opens to the mouse, not to the character: it is drawn while the
@@ -115,7 +115,7 @@ export const goToSushiStation = async (
         if (!at.stationButton!.isUnlocked) {
           throw new StationLocked("the Sushi Station is not unlocked");
         }
-        // The second source (ADR 0080): what lies over it, the data cannot say.
+        // The second source (ADR 0123): what lies over it, the data cannot say.
         const to = at.stationButton!.at;
         const labels = await game.waitFor(STATION_LABEL, {
           timeoutMs: LABEL_MS,

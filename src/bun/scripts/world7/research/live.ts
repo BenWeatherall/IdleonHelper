@@ -1,4 +1,4 @@
-// Research as the game itself has it now (ADR 0080), in the shape the Save has
+// Research as the game itself has it now (ADR 0123), in the shape the Save has
 // it in. Null when the game does not tell: then the images and the Save do.
 
 import {

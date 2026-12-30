@@ -1,4 +1,4 @@
-// Storing the bag and the coins by the game's own state (ADR 0080). Each button
+// Storing the bag and the coins by the game's own state (ADR 0123). Each button
 // is clicked where the game takes the click, once its image is seen there, and
 // the items and coins say whether it worked.
 
@@ -68,7 +68,7 @@ export const storeByData = async (deps: StoreDeps): Promise<void> => {
       await game.click("x" in button ? button : middleOf(button));
     }
   };
-  /** The second source (ADR 0080). It also brings the window to its size. */
+  /** The second source (ADR 0123). It also brings the window to its size. */
   const see = async (name: string, image: string, button: Box) => {
     const seen = await game.waitFor({ image: `${PATH}/${image}` });
     if (!seen.some(({ point }) => isIn(point, button))) {

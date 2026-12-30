@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseResearch } from "@/parsers/research";
+import { planKeyOf } from "@/shared/research/due-now";
 import { assumedMultiplier } from "@/shared/research/lens-plan";
 import { OBSERVATIONS } from "@/shared/research/tables";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
@@ -49,12 +50,24 @@ describe("the Research page, timed", () => {
         read: null,
         seen: null,
         tripButton: null,
-        buyButton: () => null,
+        buyButton: null,
         lensesButton: null,
         shapesButton: null,
       })
     );
     expect(performance.now() - start).toBeLessThan(50);
+  });
+
+  it("knows within 1 ms whether a Save needs another plan", () => {
+    const { saved, shapePlaces } = readGlance(JSON.stringify(sampleSave))!;
+    const times = Array.from({ length: 100 }, () => {
+      const start = performance.now();
+      planKeyOf({ account: saved!.account, shapes: shapePlaces });
+      return performance.now() - start;
+    });
+    expect(times.reduce((sum, time) => sum + time) / 100).toBeLessThan(1);
+    // The first one runs cold: ADR 0014's budget bounds it.
+    expect(Math.max(...times)).toBeLessThan(50);
   });
 
   it("never holds the thread for 50 ms while the Save is read", async () => {

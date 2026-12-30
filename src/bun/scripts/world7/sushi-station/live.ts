@@ -1,4 +1,4 @@
-// The Sushi Station as the game itself has it (ADR 0080), in the shapes the
+// The Sushi Station as the game itself has it (ADR 0123), in the shapes the
 // images and the Save give it in. Null when the game does not tell: then the
 // images and the Save do, as before.
 

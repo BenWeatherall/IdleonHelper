@@ -1,6 +1,6 @@
 // Plays the moves of the Grid shapes on the open Research screen and checks
 // each (#388, #415). The game itself says where the shape lies and which squares
-// it has (ADR 0080), and the total rate must fit. Without its word "Located at"
+// it has (ADR 0123), and the total rate must fit. Without its word "Located at"
 // tells the one and the total rate the other. The game can lose a drag, or its end (#292), and draws
 // late when it is busy, so every wait goes by the clock.
 

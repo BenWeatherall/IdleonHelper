@@ -1,6 +1,6 @@
 # Matching at any window size
 
-Goal: the helper works on every PC, whatever its display scaling and window size. Decision and measurements: `docs/adr/0081-a-frame-is-won-back-from-a-window-of-any-size.md`.
+Goal: the helper works on every PC, whatever its display scaling and window size. Decision and measurements: `docs/adr/0124-a-frame-is-won-back-from-a-window-of-any-size.md`.
 
 | Issue                                    | State                                                         |
 | ---------------------------------------- | ------------------------------------------------------------- |

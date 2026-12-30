@@ -1,4 +1,4 @@
-// Buys upgrades by the game's own state (ADR 0080): the game says which upgrade
+// Buys upgrades by the game's own state (ADR 0123): the game says which upgrade
 // is in which row and at what level, and the level read afterwards says how many
 // clicks landed. Only those that did not are sent again (docs/game-input.md).
 

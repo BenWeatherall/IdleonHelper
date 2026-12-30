@@ -1,4 +1,4 @@
-// Opening the station by the game's own state (ADR 0080), and by the images
+// Opening the station by the game's own state (ADR 0123), and by the images
 // when that cannot tell.
 
 import { describe, expect, test } from "bun:test";

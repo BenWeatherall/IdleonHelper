@@ -1,5 +1,7 @@
 # The Research plan looks 30 days ahead again every day, in three searches with one score
 
+_The Lens and Grid shape plans are superseded by ADR 0113: 7 days, placed once, and no **Research Auto**. The score still ranks the **EXP squares** to buy._
+
 _#371, on the findings of #367, #368, #370 and #388 and a model run of its own. The searches for the **Lenses** (#410), the buys (#412) and the **Grid shapes** (#414) are built, and **Research Auto** carries them out (#420)._
 
 Each time **Research Auto** plans, it looks a full 30 days ahead. There is no fixed last day it works towards. **Buys**, **Lenses** and **Grid shapes** are three searches in that order, and all three compare layouts by one score: Research EXP per hour now, plus what the **Insight** gained per hour is worth over those 30 days (for the shapes, see also below). The formulas and the game's rules live in one pure module that the Script, its worker and the page share (as ADR 0009 did for the Sushi Station).
@@ -31,6 +33,7 @@ Modelled on the real account over 90 days, planned daily. EXP in total, against 
 ## Consequences
 
 - The first days cost a little more than ADR 0054 showed: on the model the total passes the unmoved layout between day 14 and day 30 without finds, and between day 7 and day 14 with them.
+- (ADR 0112) A Lens that lies on no Observation is placed however little it gives.
 - A new layout must score at least 0.1% higher, also to be worth taking the character to town. In the model that cost 0.1% of the EXP against taking every gain, and 0.5% cost 1%. Neither saved moves: nearly every daily plan has a larger gain. For **Grid shapes** the 0.1% is an estimate.
 - The one-use `lenses` mode does not use this score: it never lowers today's Research EXP per hour and only places the Monocles for later (#372).
 - The rule is simple and not proven best. A better one can replace it behind the same score.

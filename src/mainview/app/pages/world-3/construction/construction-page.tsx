@@ -4,9 +4,8 @@ import { useMinute } from "@/hooks/use-now";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import { cn } from "@/lib/utils";
-import type { Verdicts } from "@/shared/construction/due";
+import { type Verdicts, withJewelCogsSeen } from "@/shared/construction/due";
 import type { Rates } from "@/shared/construction/rules";
-import { newestCount } from "@/shared/save-lag";
 import type { BoardLaying, JewelCogsSeen } from "@/types/scripts";
 import type { LayoutView } from "../../world-7/research/layout-switch";
 import { AutoPanel, PastCycles } from "./auto-panel";
@@ -15,6 +14,7 @@ import type { Planned } from "./board";
 import { CogKinds } from "./cog-kinds";
 import { dueNow } from "./due-now";
 import { type ConstructionGlance, hasCogs } from "./glance";
+import { HuntPanel } from "./hunt-panel";
 import { Later } from "./later";
 import { LeftToYou } from "./left-to-you";
 import { newBoard } from "./plan-words";
@@ -145,15 +145,13 @@ const glanceWithSeen = (
   glance: ConstructionGlance,
   seen: JewelCogsSeen | null
 ): ConstructionGlance => {
-  const { due, jobs } = glance;
-  const jewelCogsLeft = newestCount(seen, {
-    left: jobs.collect.jewelCogsLeft,
-    at: due.receivedAt,
-  });
+  const { jobs } = glance;
+  const due = withJewelCogsSeen(glance.due, seen);
+  const { jewelCogsLeft } = due.collect;
   return {
     ...glance,
     jobs: { ...jobs, collect: { ...jobs.collect, jewelCogsLeft } },
-    due: { ...due, collect: { ...due.collect, jewelCogsLeft } },
+    due,
   };
 };
 
@@ -177,12 +175,15 @@ export const ConstructionView = ({
   laying = null,
   auto = NO_AUTO,
   autoButton,
+  huntButton,
   now,
 }: {
   /** Construction Auto; left out, it was never started. */
   auto?: AutoView;
   /** Its start and stop. */
   autoButton?: ReactNode;
+  /** The Cog hunt's. */
+  huntButton?: ReactNode;
   state: GlanceState;
   /** By our clock. */
   now: number;
@@ -234,10 +235,19 @@ export const ConstructionView = ({
         glance={glance}
         onOpen={setOpen}
         open={open}
-        planned={{ plan, goal, onGoal, view, onView: setView, laying }}
+        planned={{
+          plan,
+          goal,
+          onGoal,
+          flagsStay: !auto.switches.flags,
+          view,
+          onView: setView,
+          laying,
+        }}
         pointed={pointed}
         verdicts={verdicts}
       />
+      <HuntPanel button={huntButton} hunt={auto.hunt} />
       <Later
         events={later}
         isPlanning={
@@ -263,10 +273,12 @@ export const ConstructionPage = ({
   laying,
   auto = NO_AUTO,
   autoButton,
+  huntButton,
 }: {
   rawJson: string;
   auto?: AutoView;
   autoButton?: ReactNode;
+  huntButton?: ReactNode;
   buttons?: RowButtons;
   jewelCogsSeen: JewelCogsSeen | null;
   /** The Trimmed slots as the screen last showed them. */
@@ -286,6 +298,7 @@ export const ConstructionPage = ({
       autoButton={autoButton}
       buttons={buttons}
       goal={goal}
+      huntButton={huntButton}
       jewelCogsSeen={jewelCogsSeen}
       laying={laying}
       now={now}

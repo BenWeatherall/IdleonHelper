@@ -1,6 +1,6 @@
 # Boss fights
 
-The boss fights of worlds 1 to 5 (Amarok, Efaunt, Chizoar, Troll, Kattlekruk), by the game's own state (ADR 0080). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/boss.ts`; used by `src/bun/scripts/general/boss-farmer/farm-by-data.ts`. The boss names by number are a `guess`; the numbers are not.
+The boss fights of worlds 1 to 5 (Amarok, Efaunt, Chizoar, Troll, Kattlekruk), by the game's own state (ADR 0123). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/boss.ts`; used by `src/bun/scripts/general/boss-farmer/farm-by-data.ts`. The boss names by number are a `guess`; the numbers are not.
 
 ## Sources
 

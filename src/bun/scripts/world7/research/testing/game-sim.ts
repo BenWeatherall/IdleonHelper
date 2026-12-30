@@ -9,12 +9,15 @@ import {
   townOf,
   worldOf,
   WORLDS,
-} from "../../../../../shared/research/world-map";
+} from "../../../../../shared/world-map/maps";
 import type { RawJson } from "../../../../../types/raw-json";
+import type {
+  ResearchRate,
+  ResearchTripState,
+} from "../../../../../types/scripts";
 import type { Point, ReadTextRequest } from "../../../../game/game";
 import type { RunSave } from "../../../../save/run-save";
 import type { SaveSnapshot } from "../../../../save/save-holder";
-import type { BackFromBefore, WayHome } from "../../../_shared/away/way-home";
 import { createFakeGame } from "../../../_shared/testing/fake-game";
 import { createBuyMemory } from "../buy-memory";
 import { createLensMemory } from "../lens-memory";
@@ -26,7 +29,16 @@ import { liveResearchOf } from "./live-sim";
 
 /** `moved`: a miss after which the sparkles are elsewhere on the Frame until the
  *  character arrives anew (seen live at Observation 28). */
-type Roll = "miss" | "find" | "lost" | "moved";
+type Roll =
+  | "miss"
+  | "find"
+  | "lost"
+  | "moved"
+  /** Counted only after `countsAfterMs`. */
+  | "late"
+  | "late find"
+  /** Not taken, and the panel goes away for a second. */
+  | "gone";
 
 export type SimOptions = {
   map: number;
@@ -34,6 +46,8 @@ export type SimOptions = {
   missing: readonly number[];
   /** What each roll does; a miss when it runs out. */
   outcomes?: Roll[];
+  /** When the game counts a `late` roll. */
+  countsAfterMs?: number;
   auto?: "on" | "off";
   /** How long the AUTO button goes on showing what it was after a click. */
   autoShowsMs?: number;
@@ -42,13 +56,18 @@ export type SimOptions = {
   /** How long the panel stays after the click that found it. */
   findShowsMs?: number;
   teleports?: number;
+  /** How many tabs the world map has; all by default. */
+  worlds?: number;
+  /** The first TELEPORT to this map takes the character there only once the
+   *  Run has stopped waiting for it. */
+  slowTeleportTo?: number;
   /** Maps whose point does not take a click. */
   closed?: readonly number[];
   /** Maps whose sparkles are not where the table has them. */
   hidden?: readonly number[];
   /** The game takes only a scroll for a hover, as #394 saw. */
   ignoresHover?: boolean;
-  /** The game itself tells how Research is (ADR 0080). */
+  /** The game itself tells how Research is (ADR 0123). */
   tells?: boolean;
   /** How long each look at the game takes. */
   lookMs?: number;
@@ -69,24 +88,6 @@ export type SimState = {
 const near = (a: Point, b: Point, x: number, y = x): boolean =>
   Math.abs(a.x - b.x) <= x && Math.abs(a.y - b.y) <= y;
 
-/** Lists each way home a mode tells of, and whether the last one was gone. */
-export const seeWayHome = (deps: BackFromBefore) => {
-  const seen: {
-    left: Pick<WayHome, "character" | "map" | "end" | "auto">[];
-    isBack: boolean;
-  } = { left: [], isBack: false };
-  deps.wayHome = {
-    leaves: ({ character, map, end, auto }) => {
-      seen.left.push({ character, map, end, auto });
-      seen.isBack = false;
-    },
-    back: () => {
-      seen.isBack = true;
-    },
-  };
-  return seen;
-};
-
 export const createSim = (
   options: SimOptions,
   saveOf: (state: SimState) => SaveSnapshot["save"]
@@ -94,6 +95,7 @@ export const createSim = (
   const { missing, outcomes = [], closed = [], hidden = [] } = options;
   let clock = 1_800_000_000_000;
   let teleports = options.teleports ?? 100;
+  const worlds = options.worlds ?? WORLDS;
   const state: SimState = {
     map: options.map,
     auto: options.auto ?? "on",
@@ -106,6 +108,9 @@ export const createSim = (
   let isMapOpen = false;
   let shown = 1;
   let selected: number | null = null;
+  /** The tab clicked last since the map was loaded: the world map opens on it
+   *  with its town selected (game code). */
+  let lastTab: number | null = null;
   let mouse: Point | null = null;
   let panelBackAt = 0;
   let hasMoved = false;
@@ -133,7 +138,12 @@ export const createSim = (
     at: Point;
     until: number;
   } | null = null;
+  /** Rolls that the game has yet to count. */
+  const late: { at: number; take: () => void }[] = [];
   const panel = () => {
+    while (late.length > 0 && clock >= late[0]!.at) {
+      late.shift()!.take();
+    }
     if (
       lastFind &&
       mouse &&
@@ -153,8 +163,16 @@ export const createSim = (
       : null;
   };
 
+  let slowTo = options.slowTeleportTo ?? null;
+  /** Where a slow TELEPORT goes, until the world map is closed. */
+  let arrives: number | null = null;
   const teleport = () => {
     if (selected === null || selected === state.map || teleports < 1) {
+      return;
+    }
+    if (selected === slowTo) {
+      slowTo = null;
+      arrives = selected;
       return;
     }
     teleports--;
@@ -162,6 +180,7 @@ export const createSim = (
     state.map = selected;
     state.teleportedTo.push(selected);
     isMapOpen = false;
+    lastTab = null;
     mouse = null;
     hasMoved = false;
   };
@@ -172,11 +191,12 @@ export const createSim = (
     }
     const tab = (point.y - 86) / 32;
     if (point.x < 75 && Number.isInteger(tab)) {
-      const world = WORLDS - tab;
+      const world = worlds - tab;
       if (world === shown) {
         teleport();
       } else {
         shown = world;
+        lastTab = world;
         selected = townOf(world);
       }
       return;
@@ -220,16 +240,28 @@ export const createSim = (
     if (outcome === "lost") {
       return;
     }
-    state.rolls--;
-    state.rolled.push(sparkles.observation);
-    hasMoved = outcome === "moved";
-    if (outcome === "find") {
-      state.found.push(sparkles.observation);
-      lastFind = {
-        map: state.map,
-        ...sparkles,
-        until: clock + (options.findShowsMs ?? 4300),
-      };
+    if (outcome === "gone") {
+      panelBackAt = clock + 1000;
+      return;
+    }
+    const clickedAt = clock;
+    const take = (): void => {
+      state.rolls--;
+      state.rolled.push(sparkles.observation);
+      hasMoved = outcome === "moved";
+      if (outcome === "find" || outcome === "late find") {
+        state.found.push(sparkles.observation);
+        lastFind = {
+          map: state.map,
+          ...sparkles,
+          until: clickedAt + (options.findShowsMs ?? 4300),
+        };
+      }
+    };
+    if (outcome === "late" || outcome === "late find") {
+      late.push({ at: clock + (options.countsAfterMs ?? 0), take });
+    } else {
+      take();
     }
   };
 
@@ -295,8 +327,8 @@ export const createSim = (
     clickWhenSeen: async (target, o) => {
       called("clickWhenSeen");
       isMapOpen = true;
-      shown = worldOf(state.map);
-      selected = null;
+      shown = lastTab ?? worldOf(state.map);
+      selected = lastTab === null ? null : townOf(lastTab);
       return game.clickWhenSeen(target, o);
     },
     click: async (point, o) => {
@@ -322,7 +354,7 @@ export const createSim = (
       return request.regions.map((_, i) => ({
         image: null,
         score: 0,
-        nonZeroPixels: isMapOpen && WORLDS - i === shown ? 427 : 0,
+        nonZeroPixels: isMapOpen && worlds - i === shown ? 427 : 0,
       }));
     },
   };
@@ -355,12 +387,23 @@ export const createSim = (
   };
 
   const logs: string[] = [];
-  const memories: Memories = {
-    trips: createTripMemory(),
+  const keptFrames: string[] = [];
+  /** What the page and the alerts are told. */
+  const published: {
+    rate: ResearchRate | null;
+    trip: ResearchTripState | null;
+  } = { rate: null, trip: null };
+  const newMemories = (): Memories => ({
+    trips: createTripMemory((trip) => {
+      published.trip = trip;
+    }),
     buys: createBuyMemory(),
-    lenses: createLensMemory(),
+    lenses: createLensMemory((rate) => {
+      published.rate = rate;
+    }),
     shapes: createShapeMemory(),
-  };
+  });
+  const memories = newMemories();
   const deps: TripDeps = {
     game: sim,
     save,
@@ -370,14 +413,26 @@ export const createSim = (
       clock += ms;
     },
     now: () => clock,
+    keepFrame: async (why) => {
+      keptFrames.push(why);
+    },
     clearScreen: async () => {
+      if (arrives !== null) {
+        selected = arrives;
+        arrives = null;
+        teleport();
+      }
       isMapOpen = false;
+      return true;
     },
   };
   return {
     deps,
     state,
+    published,
     logs,
+    /** Why each Frame was kept. */
+    keptFrames,
     saves,
     calls: fake.calls,
     /** Input sent to the game, looks left out. */
@@ -385,6 +440,14 @@ export const createSim = (
       fake.calls.filter(({ op }) =>
         ["click", "clickWhenSeen", "hover", "scroll", "key"].includes(op)
       ),
+    /** The panel does not read for a time. */
+    blink: (ms: number) => {
+      panelBackAt = clock + ms;
+    },
+    /** The app starts anew: the game and its last Save stay as they are. */
+    appRestarted: () => {
+      Object.assign(memories, newMemories());
+    },
     /** The last Save was made with the character elsewhere. */
     saveSays: (change: Partial<SimState>) => {
       latest = { ...latest, save: saveOf({ ...state, ...change }) };

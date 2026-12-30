@@ -4,7 +4,6 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type { BlockedQueue } from "../../shared/freeze";
-import { createWayHomes } from "../scripts/_shared/away/way-home";
 import type { ScriptContext } from "../scripts/define-script";
 import { createCancellationToken, delay } from "../utils/cancellation-token";
 import { clearLogs, getLogs } from "../utils/logger";
@@ -302,62 +301,6 @@ describe("back in play", () => {
     await until(() => queue.backs.length > 0);
     expect(sim.inputs).toHaveLength(inputs);
     expect(said("cannot claim")).toBe(0);
-  });
-
-  /** A Run that is cut off on a trip, as Research keeps its way home. */
-  const onATrip = async (startsOver: boolean) => {
-    const sim = createGameSim({ auto: "on" });
-    const queue: SimQueue = createSimQueue(
-      sim,
-      {
-        trip: {
-          recurring: false,
-          startsOver: () => startsOver,
-          onCutOff: (_, run) => ways.cutOff(run.itemId, run.startsOver),
-          run: async (context) => {
-            ways.ofRun(itemId).leaves({
-              character: 0,
-              map: 1,
-              end: 1,
-              auto: "on",
-              place: () => "a map",
-            });
-            await busy(context);
-          },
-        },
-        next: { recurring: false, startsOver: () => true, run: busy },
-      },
-      () => ways.isKept()
-    );
-    const ways = createWayHomes(() => queue.engine.get().queue);
-    open.push(queue);
-    queue.restart.setSwitch(true);
-    const itemId = queue.enqueue("trip");
-    queue.enqueue("next");
-    await advance(5 * SEC);
-    sim.freeze();
-    await until(() => queue.published.includes("restarting"));
-    return { sim, queue, itemId };
-  };
-
-  test("a Run that kept its way home sets AUTO itself", async () => {
-    const { sim, queue } = await onATrip(true);
-    await until(() => queue.backs.length > 0);
-    expect(clicksOn(sim, "auto")).toEqual([]);
-    expect(said("Research sets it")).toBe(1);
-  });
-
-  test("its item left the Queue meanwhile: the restart turns AUTO on", async () => {
-    const { sim, queue, itemId } = await onATrip(true);
-    queue.engine.remove(itemId);
-    await until(() => queue.backs.length > 0);
-    expect(sim.auto()).toBe("on");
-  });
-
-  test("an item that does not start over keeps no way home: AUTO is turned on", async () => {
-    const { sim, queue } = await onATrip(false);
-    await until(() => queue.backs.length > 0);
-    expect(sim.auto()).toBe("on");
   });
 });
 
@@ -1398,6 +1341,35 @@ describe("stopped", () => {
     queue.engine.remove(item);
     await advance(RESTARTED_BY);
     expect(queue.starts).toEqual(["busy", "game-restart", "next"]);
+  });
+
+  test("not by the app that takes out the last item, as it put it in (#675): it finishes, and what is queued then starts", async () => {
+    const { sim, queue, item } = await restarting({ close: "forced" });
+    await until(() => sim.closesAt.length === 1);
+    queue.engine.remove(item, { isByApp: true });
+    expect(queue.engine.get().queue).toEqual([]);
+    await advance(SEC);
+    queue.enqueue("next");
+    await advance(RESTARTED_BY);
+    expect(sim.startsAt).toHaveLength(1);
+    expect(sim.shows()).toEqual({ scene: "map", name: "Mudkip" });
+    expect(queue.backs).toMatchObject([{ character: "same" }]);
+    expect(queue.notices()).toMatchObject([{ kind: "restarted" }]);
+    expect(queue.starts).toEqual(["busy", "game-restart", "next"]);
+  });
+
+  test("nor is a restart that waits for its next try", async () => {
+    const { sim, queue, item, reason } = await restarting({ steam: "asks" });
+    await until(() => reason()?.kind === "step-failed");
+    const before = queue.activity();
+    expect(before).toMatchObject({ nextTryAt: expect.any(Number) });
+    queue.engine.remove(item, { isByApp: true });
+    expect(queue.activity()).toEqual(before);
+    queue.enqueue("next");
+    sim.steamAnswers();
+    await advance(10 * MIN);
+    expect(queue.backs).toMatchObject([{ character: "same" }]);
+    expect(queue.starts.at(-1)).toBe("next");
   });
 
   test("pause: no notice, and resume goes on from what is there", async () => {

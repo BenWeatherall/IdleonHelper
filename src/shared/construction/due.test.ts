@@ -406,6 +406,48 @@ describe("collecting", () => {
     });
   });
 
+  it("of Jewel Cogs alone does not count the room for others", () => {
+    const save = (jewels: number) =>
+      saveOf({
+        ...taken(20),
+        ...tower({ ultis: SIX }),
+        ...optLacc({ 414: jewels }),
+      });
+    const only = (jewels: number) =>
+      decideDue({
+        save: save(jewels),
+        plan: GOOD,
+        now: RECEIVED,
+        jewelCogsOnly: true,
+      }).collect;
+    expect(only(2)).toEqual({
+      due: true,
+      why: [{ kind: "jewelCogs", count: 3 }],
+    });
+    expect(only(5)).toEqual({ due: false, why: [{ kind: "noJewelLeft" }] });
+  });
+
+  it("is the hunt's while one is on, as trash and the Cog board are", () => {
+    const save = saveOf({
+      ...taken(20),
+      ...tower({ ultis: SIX, full: [ROLLER] }),
+      ...optLacc({ 414: 2 }),
+    });
+    const verdicts = decideDue({
+      save,
+      plan: { ...GOOD, drags: 3, gain: 0.5 },
+      now: RECEIVED,
+      isHunting: true,
+    });
+    const hunting = { due: false, why: [{ kind: "hunting" }] };
+    expect(verdicts).toMatchObject({
+      trash: hunting,
+      board: hunting,
+      collect: hunting,
+    });
+    expect(verdicts.buildings.due).toBe(true);
+  });
+
   it("cannot be told from numbers the Save does not hold", () => {
     expect(collect({ ...taken(110), ...tower({ ultis: "x" }) })).toMatchObject({
       due: false,

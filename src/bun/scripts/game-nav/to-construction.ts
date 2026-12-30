@@ -1,5 +1,5 @@
 // The way to Construction from any map, planned by what the game says of
-// itself (ADR 0080): CODEX, which takes the place of any open screen, Quick
+// itself (ADR 0123): CODEX, which takes the place of any open screen, Quick
 // Ref, Construction. It needs no teleport, and the character stays where it is.
 
 import type { LiveWhereabouts } from "../../game/game";

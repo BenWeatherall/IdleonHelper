@@ -60,7 +60,7 @@ internal sealed class GameWindow(GameProgram program)
   /// On a scaled display the title bar is taller and leaves the picture less
   /// than its own size in 960x572. There the window is first made for this
   /// scale: enough to measure the bar and to win back the game's own pixels.
-  /// From the bar follows the size that shows them as they are (ADR 0081).
+  /// From the bar follows the size that shows them as they are (ADR 0124).
   /// </summary>
   private const double ScaledFit = 1.25;
 

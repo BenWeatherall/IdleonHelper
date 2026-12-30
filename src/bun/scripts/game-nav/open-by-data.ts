@@ -1,5 +1,5 @@
 // Opens the panels that many Scripts start from, planned by what the game says
-// of itself (ADR 0080). The game's data names the open screen and the place of
+// of itself (ADR 0123). The game's data names the open screen and the place of
 // each button, and the button's image must be seen there before a click. The
 // Codex and its Quick Ref tab take the place of whatever is open, so this works
 // from any map and any known screen.

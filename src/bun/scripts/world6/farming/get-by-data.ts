@@ -1,4 +1,4 @@
-// Taking tickets out of Storage by the game's own state (ADR 0080): each into a
+// Taking tickets out of Storage by the game's own state (ADR 0123): each into a
 // slot of its own, since a pile is dropped as a whole. Every turn reads the
 // game and makes the next step that is missing, so a step that was lost or
 // undone is simply made again.
@@ -133,7 +133,7 @@ export const getByData = async (
         );
       }
       if (!isOkSeen) {
-        // The second source (ADR 0080). It also brings the window to its size.
+        // The second source (ADR 0123). It also brings the window to its size.
         isOkSeen = (await game.waitFor(OK)).some(
           ({ point }) =>
             Math.abs(point.x - SPLIT_OK.x) <= OK_REACH.x &&
