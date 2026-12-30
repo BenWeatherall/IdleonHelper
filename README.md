@@ -126,6 +126,9 @@ bun run build
 # The stable installer: typecheck, vite build, electrobun build --env=stable
 bun run package
 
+# One Setup.exe to hand to another player: artifacts/IdleonHelper-<version>-Setup.exe
+bun run installer [version]
+
 # Force a rebuild of the .NET backend into resources/backend
 bun run build:backend
 ```
@@ -143,6 +146,10 @@ window, closes the game or starts it answers `no-game-window`.
 Setup.exe plus its payload). That zip is the only artefact; the `.tar.zst`,
 `update.json` and checksum files beside it are ignored. The app installs under
 `%LOCALAPPDATA%\com.idleon.helper\stable`.
+
+Setup.exe fails when it is run from inside that zip, so to give the app to
+someone use `bun run installer`, which makes one file of it: see
+[docs/agents/installer.md](docs/agents/installer.md).
 
 Packaging is **local only**: nothing is uploaded, tagged or released until a new
 update mechanism lands (ADR 0002).

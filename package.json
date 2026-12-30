@@ -14,6 +14,7 @@
     "test:watch": "bun test --watch",
     "build": "bun run typecheck && bun scripts/ensure-backend.ts && vite build && electrobun build --env=dev",
     "package": "bun run typecheck && bun scripts/ensure-backend.ts && vite build && electrobun build --env=stable",
+    "installer": "bun scripts/build-installer.ts",
     "postinstall": "electrobun prepare",
     "build:backend": "bun scripts/build-backend.ts",
     "typecheck": "bun scripts/check-bun.ts && bun check",
