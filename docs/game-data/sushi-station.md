@@ -316,4 +316,5 @@ What the game has in memory now, read over the debug port and only read (ADR 008
 2. The Fuel-per-Cook formula against the screen. (The cost line matches it to three digits: "Cost: 2.51B" for Tier 33 and "4.59B" for Tier 34.)
 3. The fuel line's units below 1B and its rounding.
 4. The game's fuel cap has a factor `1 + 9 * EventShopOwned(66)` ("Full Kitchen Simmer", 10x max fuel) that `fuelCapacity` in the parser lacks: for an account that owns it, the app's cap is 10 times too low. The account of the live runs does not own it.
-5. Everything about Doublers on the live game: no account seen owns one.
+5. The game's upgrade price has a factor `1 / (1 + RoG/100)` of the Jelly Operator that `upgCost` in the parser lacks: 25 % with more than 18 of its bosses beaten (`Research[7][9]` above 18). For such an account the app's prices are 1.25 times too high. Live, 2026-12-30, with 23 beaten: Hourly Wage Meter 898 to 899 cost about 2.405e29 (the bucks fell by 2.226e29 with 3.7 s of income between), and `upgCost` said 3.007e29.
+6. Everything about Doublers on the live game: no account seen owns one.
