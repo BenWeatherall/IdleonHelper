@@ -1,6 +1,6 @@
 # A Frame is won back from a window of any size
 
-_Amends ADR 0016, which made the window 960x572 on every PC. Tried on the live game on 2026-12-30 on a display at 150 %: the picture stood in a window of 960x588 pixel for pixel, and five panels were opened by image and click, in several rounds, none missed. The game had been running since before the scaling was changed. **Not yet run at 125, 175 or 200 %, nor on the PC where the helper failed.**_
+_Amends ADR 0016, which made the window 960x572 on every PC. Tried on the live game on 2026-12-30 on a display at 150 %: the picture stood in a window of 960x588 pixel for pixel, and five panels were opened by image and click, in several rounds, none missed. A game started after the scaling was changed did the same, in one round. **Not yet run at 125, 175 or 200 %, nor on the PC where the helper failed.**_
 
 The game draws its picture at 960x540 below its own title bar. Windows' display scaling makes that title bar taller: 48 pixels at 150 %. In a window of 960x572 the picture then gets less than 540 rows, so the game shrinks it, to 934x525 there, and puts artwork at both sides. A player's screenshot fits that. There the images of the bar's buttons scored 0.70 to 0.82, under the 0.925 they need, so nothing was found.
 
