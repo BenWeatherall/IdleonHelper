@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using IdleonHelperBackend.Vision;
 
 namespace IdleonHelperBackend.Utils;
 
@@ -51,9 +52,23 @@ internal sealed class GameWindow(GameProgram program)
   private const int ResizeWidth = 40;
   private const int ResizeHeight = 48;
 
-  /// <summary>The size every Frame, image and point is made for.</summary>
-  public const int FitWidth = 960;
-  public const int FitHeight = 572;
+  /// <summary>The size every Frame, image and point is made for, at 100 % display scaling.</summary>
+  public const int FitWidth = Viewport.PictureWidth;
+  public const int FitHeight = Viewport.FrameHeight;
+
+  /// <summary>
+  /// On a scaled display the title bar is taller and leaves the picture less
+  /// than its own size in 960x572. There the window is made for this scale:
+  /// enough to win back the game's own pixels (ADR 0081).
+  /// </summary>
+  private const double ScaledFit = 1.25;
+
+  /// <summary>
+  /// Rows left out of that, so that the window's height sets the scale for any
+  /// title bar ViewportFinder looks for: only then can it tell each from the next.
+  /// </summary>
+  private const int ScaledFitLess = (int)ViewportFinder.Around + 2;
+  private const int UnscaledDpi = 96;
 
   /// <summary>How long the window may take to leave the maximized state. A guess: the game can stall.</summary>
   private static readonly TimeSpan RestoreLimit = TimeSpan.FromSeconds(5);
@@ -87,10 +102,11 @@ internal sealed class GameWindow(GameProgram program)
   }
 
   /// <summary>
-  /// The window at the size the images and points are made for. A maximized
-  /// one is restored first, without activating it: it takes no other size.
-  /// Throws when the size does not hold, so nothing is seen or clicked at the
-  /// wrong place.
+  /// The window at the size for its display (FitSize). A maximized one is
+  /// restored first, without activating it: it takes no other size. A window
+  /// that keeps another size will do when it is large enough to be read; where
+  /// the picture lies in it is measured (WindowCapture). Else this throws, so
+  /// nothing is seen or clicked at the wrong place.
   /// </summary>
   public IntPtr Fitted(CancellationToken ct)
   {
@@ -110,19 +126,30 @@ internal sealed class GameWindow(GameProgram program)
     if (!IsZoomed(hwnd))
     {
       var (left, top, _, _) = Bounds(hwnd);
-      Move(hwnd, left, top, FitWidth, FitHeight);
+      var (width, height) = FitSize(Dpi(hwnd));
+      Move(hwnd, left, top, width, height);
       Pause(SettleMs, ct);
     }
 
     if (IsFit(hwnd)) return hwnd;
     var now = Bounds(hwnd);
+    if (Viewport.Expected(now.Width, now.Height, Dpi(hwnd)).Scale >= ViewportFinder.ReadableFrom) return hwnd;
+    var (needed, high) = FitSize(Dpi(hwnd));
     throw new InvalidOperationException(
       $"The Game window stays {(IsZoomed(hwnd) ? "maximized" : "at another size")} ({now.Width}x{now.Height}), "
-      + $"and the helper needs {FitWidth}x{FitHeight}. Take the game out of maximized or full-screen mode and try again");
+      + $"and the helper needs {needed}x{high} or more. Take the game out of maximized or full-screen mode and try again");
   }
 
   private static bool IsFit(IntPtr hwnd) =>
-    !IsZoomed(hwnd) && Bounds(hwnd) is { Width: FitWidth, Height: FitHeight };
+    !IsZoomed(hwnd) && Bounds(hwnd) is var now && (now.Width, now.Height) == FitSize(Dpi(hwnd));
+
+  /// <summary>The size of the window that shows the picture best: its own size, or ScaledFit on a scaled display.</summary>
+  internal static (int Width, int Height) FitSize(int dpi) => dpi == UnscaledDpi
+    ? (FitWidth, FitHeight)
+    : ((int)(Viewport.PictureWidth * ScaledFit),
+      (int)(Viewport.PictureHeight * ScaledFit) + (int)Math.Ceiling(Viewport.FrameTitleBar * dpi / (double)UnscaledDpi) - ScaledFitLess);
+
+  public static int Dpi(IntPtr hwnd) => GetDpiForWindow(hwnd) is > 0 and var dpi ? (int)dpi : UnscaledDpi;
 
   private static void Pause(int ms, CancellationToken ct)
   {
@@ -180,6 +207,9 @@ internal sealed class GameWindow(GameProgram program)
 
   [DllImport("user32.dll")]
   private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+  [DllImport("user32.dll")]
+  private static extern uint GetDpiForWindow(IntPtr hwnd);
 
   [DllImport("user32.dll")]
   private static extern bool IsIconic(IntPtr hwnd);

@@ -45,7 +45,7 @@ internal static class RestartCheck
         ("a minimized window gives no Frame and is not resized", MinimizedWindow),
         ("a window at its size is left alone", FitLeftAlone),
         ("a maximized window is restored to its size", MaximizedWindow),
-        ("a window that keeps another size is an error", StaysLargeWindow),
+        ("a window that keeps another size is no Frame when no picture shows in it", StaysLargeWindow),
         ("the stand-in ends with its job", StandInEnds),
       ]),
       ("close",
@@ -308,9 +308,9 @@ internal static class RestartCheck
   {
     using var standIn = new StandIn(StandIn.StaysLarge);
     var window = new GameWindow(standIn.Program);
-    await Fails<InvalidOperationException>(() => Task.FromResult(window.Fitted(default)), "960x572");
+    window.Fitted(default);
     await Fails<InvalidOperationException>(
-      () => Task.FromResult(WindowCapture.Capture(window, default)), "960x572");
+      () => Task.FromResult(WindowCapture.Capture(window, default)), "all-black");
   }
 
   [StructLayout(LayoutKind.Sequential)]
