@@ -49,6 +49,7 @@ internal static class VisionCheck
     // The middle of a game pixel, 1.25 times as far from the picture's corner.
     failures += Report(scaled.ToClient(0, 32) == (0, 48) && scaled.ToClient(714, 539) == (893, 682),
       "a point goes to the pixel that shows it", $"{scaled.ToClient(0, 32)}, {scaled.ToClient(714, 539)}");
+    failures += Exact(picture);
     failures += Report(GameWindow.FitSize(96) == (960, 572) && GameWindow.FitSize(144) == (1200, 715),
       "the window's size by display scaling", $"{GameWindow.FitSize(96)}, {GameWindow.FitSize(144)}");
     return failures == 0 ? 0 : 1;
@@ -58,6 +59,30 @@ internal static class VisionCheck
   {
     Console.WriteLine(isRight ? $"ok   {what}" : $"FAIL {what}: {wrong}");
     return isRight ? 0 : 1;
+  }
+
+  /// <summary>With a title bar of whole pixels there is a size that shows the picture as it is.</summary>
+  private static int Exact(Mat picture)
+  {
+    var failures = 0;
+    foreach (var bar in new[] { 40, 48, 64 })
+    {
+      var at = Viewport.Exact(bar)!.Value;
+      using var client = Draw(picture, at);
+      using var frame = PictureScaler.ToFrame(client, at);
+      using var own = new Mat(frame, new Rect(0, Viewport.FrameTitleBar, picture.Width, picture.Height));
+      var worst = Cv2.Norm(own, picture, NormTypes.INF);
+      failures += Report(at.IsExact && worst == 0, $"{at.ClientWidth}x{at.ClientHeight}, title bar {bar}: exact", $"off by up to {worst}");
+
+      using var large = Draw(picture, new Viewport(1200, 675 + bar - 8, bar));
+      using var wonBack = PictureScaler.ToFrame(large, new Viewport(1200, 675 + bar - 8, bar));
+      using var half = Draw(picture, at with { TitleBar = bar - 1 });
+      using var halfOff = PictureScaler.ToFrame(half, at);
+      failures += Report(PictureScaler.IsSamePlace(frame, wonBack) && !PictureScaler.IsSamePlace(halfOff, wonBack),
+        $"title bar {bar}: half a pixel off is told from the right place", "it is not");
+    }
+    failures += Report(Viewport.Exact(46.5) is null, "a bar between two pixels has no exact size", "it has");
+    return failures;
   }
 
   /// <summary>Flat blocks and single pixels, as in the game's own art.</summary>
@@ -94,6 +119,9 @@ internal static class VisionCheck
     return client;
   }
 
+  /// <summary>In steps of 1/256, as the live game's window showed.</summary>
+  private static float Weight(double share) => (float)(Math.Round(share * 256) / 256);
+
   private static void Bilinear(Mat from, Mat to, Viewport at)
   {
     to.Create(at.ClientHeight, at.ClientWidth, MatType.CV_32FC3);
@@ -101,12 +129,12 @@ internal static class VisionCheck
     {
       var sy = Math.Clamp((y + 0.5 - at.Top) / at.Scale - 0.5, 0, from.Height - 1);
       var y0 = Math.Min((int)sy, from.Height - 2);
-      var fy = (float)(sy - y0);
+      var fy = Weight(sy - y0);
       for (var x = 0; x < to.Width; x++)
       {
         var sx = Math.Clamp((x + 0.5 - at.Left) / at.Scale - 0.5, 0, from.Width - 1);
         var x0 = Math.Min((int)sx, from.Width - 2);
-        var fx = (float)(sx - x0);
+        var fx = Weight(sx - x0);
         var mixed = new Vec3f();
         for (var c = 0; c < 3; c++)
           mixed[c] =

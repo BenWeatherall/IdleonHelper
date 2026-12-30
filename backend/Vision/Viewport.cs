@@ -26,6 +26,23 @@ public readonly record struct Viewport(int ClientWidth, int ClientHeight, double
   /// <summary>The window's pixels are the Frame's: nothing is to be converted.</summary>
   public bool IsFrame => ClientWidth == PictureWidth && ClientHeight == FrameHeight && TitleBar == FrameTitleBar;
 
+  /// <summary>The game's pixels stand in the window one for one: they are only to be cut out.</summary>
+  public bool IsExact => Scale == 1 && Left == Math.Floor(Left) && Top == Math.Floor(Top);
+
+  /// <summary>
+  /// The window in which the picture is exact, below a title bar of this
+  /// height; null when the bar is no whole number of pixels, as then the
+  /// picture would lie between them.
+  /// </summary>
+  public static Viewport? Exact(double titleBar)
+  {
+    var whole = Math.Round(titleBar);
+    return Math.Abs(titleBar - whole) > WholeWithin ? null : new(PictureWidth, PictureHeight + (int)whole, whole);
+  }
+
+  /// <summary>The bar is measured in steps of 1/16.</summary>
+  private const double WholeWithin = 0.13;
+
   /// <summary>The first guess, before the picture itself is measured (ViewportFinder).</summary>
   public static Viewport Expected(int clientWidth, int clientHeight, int dpi) =>
     new(clientWidth, clientHeight, FrameTitleBar * dpi / 96.0);

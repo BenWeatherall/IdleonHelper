@@ -9,13 +9,27 @@ namespace IdleonHelperBackend.Vision;
 /// into the window bilinearly, so every window pixel is a known mix of at most
 /// two game pixels in each direction. From scale 1 up there are at least as
 /// many window pixels as game pixels, and the game's pixels come back by least
-/// squares: to within rounding, not as an approximation. Below 1 some
+/// squares: most of them exactly, nearly all to within 1 level of 255. Below 1 some
 /// detail is gone for good, so the app does not read a window that small.
 /// </summary>
 public static class PictureScaler
 {
+  /// <summary>A graphics card mixes in steps of 1/256; with that, the live game's window came out as reckoned.</summary>
+  private const double WeightSteps = 256;
+
   /// <summary>How strongly a pixel is held to its bilinear reading: only felt where the window does not tell.</summary>
   private const float Hold = 0.002f;
+
+  /// <summary>
+  /// The window holds rounded levels, so a pixel comes back up to about 3 off.
+  /// At the two ends that matters most: readers ask for V 255 and for V 1, and
+  /// the game draws its text in pure white on pure black. What lies within that
+  /// of an end is taken for the end.
+  /// </summary>
+  private const int EndWithin = 3;
+
+  private static readonly byte[] Ends =
+    [.. Enumerable.Range(0, 256).Select(v => (byte)(v <= EndWithin ? 0 : v >= 255 - EndWithin ? 255 : v))];
 
   /// <summary>A Frame, 960x572 BGR, of a client area at any size.</summary>
   public static Mat ToFrame(Mat client, Viewport at)
@@ -27,16 +41,30 @@ public static class PictureScaler
     using (var to = new Mat(frame, new Rect(0, 0, frame.Width, Viewport.FrameTitleBar)))
       Cv2.Resize(bar, to, to.Size(), 0, 0, InterpolationFlags.Area);
 
+    using var place = new Mat(frame, new Rect(0, Viewport.FrameTitleBar, Viewport.PictureWidth, Viewport.PictureHeight));
+    if (at.IsExact)
+    {
+      using var own = new Mat(client, new Rect((int)at.Left, (int)at.Top, Viewport.PictureWidth, Viewport.PictureHeight));
+      own.CopyTo(place);
+      return frame;
+    }
+
     using var wide = new Mat();
     client.ConvertTo(wide, MatType.CV_32F);
     using var rows = Solve(wide, Viewport.PictureHeight, at.Scale, at.Top);
     using var turned = rows.T().ToMat();
     using var columns = Solve(turned, Viewport.PictureWidth, at.Scale, at.Left);
     using var picture = columns.T().ToMat();
-    using var place = new Mat(frame, new Rect(0, Viewport.FrameTitleBar, Viewport.PictureWidth, Viewport.PictureHeight));
     picture.ConvertTo(place, MatType.CV_8U);
+    using var ends = Mat.FromPixelData(1, 256, MatType.CV_8U, Ends);
+    Cv2.LUT(place, ends, place);
     return frame;
   }
+
+  /// <summary>The window rows whose middle lies in the picture.</summary>
+  private static (int First, int Last) Covered(int seen, int size, double scale, double start) =>
+    (Math.Max(0, (int)Math.Ceiling(start - 0.5)),
+      Math.Min(seen - 1, (int)Math.Ceiling(start + size * scale - 0.5) - 1));
 
   /// <summary>
   /// The `size` source rows behind the rows of `seen`. Each seen row mixes two
@@ -50,8 +78,7 @@ public static class PictureScaler
     var next = new float[size];
     var solved = new Mat(size, seen.Width, seen.Type(), Scalar.All(0));
 
-    var first = Math.Max(0, (int)Math.Ceiling(start - 0.5));
-    var last = Math.Min(seen.Height - 1, (int)Math.Ceiling(start + size * scale - 0.5) - 1);
+    var (first, last) = Covered(seen.Height, size, scale, start);
     for (var row = first; row <= last; row++)
     {
       var (i, share) = Mix((row + 0.5 - start) / scale - 0.5, size);
@@ -85,6 +112,32 @@ public static class PictureScaler
     }
     return solved;
   }
+
+  /// <summary>
+  /// Whether two Frames show one picture at the same place, though parts of it
+  /// moved in between: far fewer pixels differ than with one of them a pixel
+  /// aside. Half a pixel off, it is no better.
+  /// </summary>
+  internal static bool IsSamePlace(Mat one, Mat two)
+  {
+    var inner = new Rect(1, Viewport.FrameTitleBar + 1, one.Width - 2, one.Height - Viewport.FrameTitleBar - 2);
+    using var own = new Mat(one, inner);
+    double Differing(int dx, int dy)
+    {
+      using var other = new Mat(two, inner + new Point(dx, dy));
+      using var off = new Mat();
+      Cv2.Absdiff(own, other, off);
+      using var flat = off.Reshape(1);
+      using var clear = flat.GreaterThan(SameWithin).ToMat();
+      return Cv2.CountNonZero(clear);
+    }
+    var aside = new[] { Differing(1, 0), Differing(-1, 0), Differing(0, 1), Differing(0, -1) }.Min();
+    return aside > 0 && Differing(0, 0) < SameShare * aside;
+  }
+
+  /// <summary>Levels, of 255: more than winning back leaves, and less than an edge moved by half a pixel.</summary>
+  private const int SameWithin = 6;
+  private const double SameShare = 0.5;
 
   /// <summary>
   /// How badly game pixels explain what is seen in some columns of the window,
@@ -122,8 +175,8 @@ public static class PictureScaler
   {
     var held = Math.Clamp(place, 0, size - 1);
     var first = Math.Min((int)held, size - 1);
-    var share = (float)(held - first);
-    return share < 1e-4f ? (first, 0) : (first, share);
+    var share = (float)(Math.Round((held - first) * WeightSteps) / WeightSteps);
+    return share == 1 ? (first + 1, 0) : (first, share);
   }
 
   private static unsafe Span<float> Row(Mat mat, int row, int width) => new((void*)mat.Ptr(row), width);

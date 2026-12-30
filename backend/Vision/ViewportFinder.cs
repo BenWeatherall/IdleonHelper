@@ -40,6 +40,13 @@ public static class ViewportFinder
     return null;
   }
 
+  /// <summary>Whether the picture lies in the client area as `at` says.</summary>
+  public static bool Fits(Mat client, Viewport at)
+  {
+    using var columns = Sample(client, at);
+    return PictureScaler.Misfit(columns, at) <= GoodMisfit;
+  }
+
   private static (Viewport At, double Misfit) Best(Mat columns, Viewport expected, double guess)
   {
     var steps = (int)Math.Round(Around / Step);

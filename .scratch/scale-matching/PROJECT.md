@@ -4,7 +4,7 @@ Goal: the helper works on every PC, whatever its display scaling and window size
 
 | Issue                                    | State                                 |
 | ---------------------------------------- | ------------------------------------- |
-| 01 Win a Frame back from a scaled window | built, tested here; not committed     |
+| 01 Win a Frame back from a scaled window | built, tested here                    |
 | 02 Run it on a PC with a scaled display  | open: needs that PC                   |
 | 03 Weigh a Sighting by the game's state  | open: not needed for 01               |
 | 04 Tell the open screen from the picture | open: needs more of the screen layout |

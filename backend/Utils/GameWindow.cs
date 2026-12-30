@@ -58,8 +58,9 @@ internal sealed class GameWindow(GameProgram program)
 
   /// <summary>
   /// On a scaled display the title bar is taller and leaves the picture less
-  /// than its own size in 960x572. There the window is made for this scale:
-  /// enough to win back the game's own pixels (ADR 0081).
+  /// than its own size in 960x572. There the window is first made for this
+  /// scale: enough to measure the bar and to win back the game's own pixels.
+  /// From the bar follows the size that shows them as they are (ADR 0081).
   /// </summary>
   private const double ScaledFit = 1.25;
 
@@ -82,6 +83,27 @@ internal sealed class GameWindow(GameProgram program)
 
   private IntPtr _cached = IntPtr.Zero;
 
+  /// <summary>The size found to show the picture pixel for pixel in this window, on a display of this scaling.</summary>
+  private sealed record Own(IntPtr Window, int Dpi, int Width, int Height);
+
+  private volatile Own? _own;
+
+  /// <summary>
+  /// Uses this size for the window from now on, or FitSize again for null. The
+  /// title bar's height has to be measured before the size is known (WindowCapture).
+  /// </summary>
+  public void UseSize(IntPtr hwnd, (int Width, int Height)? size) =>
+    _own = size is { } own ? new Own(hwnd, Dpi(hwnd), own.Width, own.Height) : null;
+
+  /// <summary>Whether the window stands at the size for its display.</summary>
+  public bool IsFit(IntPtr hwnd) =>
+    !IsZoomed(hwnd) && Bounds(hwnd) is var now && (now.Width, now.Height) == SizeOf(hwnd);
+
+  private (int Width, int Height) SizeOf(IntPtr hwnd) =>
+    Dpi(hwnd) is var dpi && _own is { } own && own.Window == hwnd && own.Dpi == dpi
+      ? (own.Width, own.Height)
+      : FitSize(dpi);
+
   public IntPtr Handle()
   {
     var cached = _cached;
@@ -102,7 +124,7 @@ internal sealed class GameWindow(GameProgram program)
   }
 
   /// <summary>
-  /// The window at the size for its display (FitSize). A maximized one is
+  /// The window at the size for its display (SizeOf). A maximized one is
   /// restored first, without activating it: it takes no other size. A window
   /// that keeps another size will do when it is large enough to be read; where
   /// the picture lies in it is measured (WindowCapture). Else this throws, so
@@ -126,7 +148,7 @@ internal sealed class GameWindow(GameProgram program)
     if (!IsZoomed(hwnd))
     {
       var (left, top, _, _) = Bounds(hwnd);
-      var (width, height) = FitSize(Dpi(hwnd));
+      var (width, height) = SizeOf(hwnd);
       Move(hwnd, left, top, width, height);
       Pause(SettleMs, ct);
     }
@@ -134,16 +156,13 @@ internal sealed class GameWindow(GameProgram program)
     if (IsFit(hwnd)) return hwnd;
     var now = Bounds(hwnd);
     if (Viewport.Expected(now.Width, now.Height, Dpi(hwnd)).Scale >= ViewportFinder.ReadableFrom) return hwnd;
-    var (needed, high) = FitSize(Dpi(hwnd));
+    var (needed, high) = SizeOf(hwnd);
     throw new InvalidOperationException(
       $"The Game window stays {(IsZoomed(hwnd) ? "maximized" : "at another size")} ({now.Width}x{now.Height}), "
       + $"and the helper needs {needed}x{high} or more. Take the game out of maximized or full-screen mode and try again");
   }
 
-  private static bool IsFit(IntPtr hwnd) =>
-    !IsZoomed(hwnd) && Bounds(hwnd) is var now && (now.Width, now.Height) == FitSize(Dpi(hwnd));
-
-  /// <summary>The size of the window that shows the picture best: its own size, or ScaledFit on a scaled display.</summary>
+  /// <summary>The size to start from: the picture's own, or ScaledFit on a scaled display.</summary>
   internal static (int Width, int Height) FitSize(int dpi) => dpi == UnscaledDpi
     ? (FitWidth, FitHeight)
     : ((int)(Viewport.PictureWidth * ScaledFit),

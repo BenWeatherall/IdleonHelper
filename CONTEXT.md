@@ -32,7 +32,7 @@ Everything a **Script** can do to the **Game window**: look for **Targets** on i
 _Avoid_: Backend, backend command
 
 **Frame**:
-One captured image of the **Game window**, always 960x572: a title bar of 32 pixels and the game's own 960x540. On a scaled display the window is larger, and the **Frame** is won back from it (ADR 0081).
+One captured image of the **Game window**, always 960x572: a title bar of 32 pixels and the game's own 960x540. On a scaled display the title bar is higher, and the **Frame** is made from the window (ADR 0081).
 _Avoid_: Screenshot
 
 **Kept Frame**:

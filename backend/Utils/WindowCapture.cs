@@ -24,6 +24,7 @@ public static class WindowCapture
     /// <summary>How long the game may take to show its picture at a new size. A guess: over 0.3 s was seen.</summary>
     private static readonly TimeSpan LayoutLimit = TimeSpan.FromSeconds(3);
     private const int LayoutPollMs = 50;
+    private static readonly TimeSpan ExactLimit = TimeSpan.FromSeconds(2);
 
     /// <summary>A window of one size on one display, and where the picture was measured to lie in it.</summary>
     private sealed record Measured(IntPtr Window, int Dpi, Viewport At);
@@ -31,14 +32,14 @@ public static class WindowCapture
     private static volatile Measured? _measured;
 
     /// <summary>
-    /// One Frame, BGR, and the process it is of. At any other size of the
-    /// window than a Frame's, the game's own pixels are won back from it (ADR
-    /// 0081), so a Frame is the same whatever the size.
+    /// One Frame, BGR, and the process it is of. Where the
+    /// title bar is higher, the picture is cut out below it; at a size that does
+    /// not show it pixel for pixel, its pixels are won back (ADR 0081).
     /// </summary>
     internal static (Mat Image, int ProcessId) Capture(GameWindow window, CancellationToken ct)
     {
         var hwnd = window.Fitted(ct);
-        var (client, at) = Print(hwnd, ct);
+        var (client, at) = Print(window, hwnd, ct);
         if (at.IsFrame) return (client, GameWindow.ProcessId(hwnd));
         using (client) return (PictureScaler.ToFrame(client, at), GameWindow.ProcessId(hwnd));
     }
@@ -56,9 +57,10 @@ public static class WindowCapture
     /// </summary>
     internal static (IntPtr Window, Viewport At) Target(CancellationToken ct)
     {
-        var hwnd = GetWindowHandle(ct);
+        var window = LiveGame.Require();
+        var hwnd = window.Fitted(ct);
         if (Known(hwnd, ClientSize(hwnd)) is { } known) return (hwnd, known);
-        var (client, at) = Print(hwnd, ct);
+        var (client, at) = Print(window, hwnd, ct);
         client.Dispose();
         return (hwnd, at);
     }
@@ -80,18 +82,85 @@ public static class WindowCapture
     /// cannot be measured is looked at again for a while. Then it is an error: a
     /// guess would click beside things.
     /// </summary>
-    private static (Mat Client, Viewport At) Print(IntPtr hwnd, CancellationToken ct)
+    private static (Mat Client, Viewport At) Print(GameWindow window, IntPtr hwnd, CancellationToken ct)
     {
         var waited = Stopwatch.StartNew();
         while (true)
         {
             var client = PrintClient(hwnd);
-            if ((Known(hwnd, (client.Width, client.Height)) ?? Measure(hwnd, client)) is { } at) return (client, at);
+            if (Known(hwnd, (client.Width, client.Height)) is { } known) return (client, known);
+            if (Measure(hwnd, client) is { } at)
+            {
+                if (!window.IsFit(hwnd) || Viewport.Exact(at.TitleBar) is not { } exact) return (client, at);
+                using (client)
+                using (var frame = PictureScaler.ToFrame(client, at))
+                {
+                    if (PrintExact(window, hwnd, exact, frame, ct) is { } own) return (own, exact);
+                }
+                // Back at the larger size, whose place in it is known.
+                _measured = new Measured(hwnd, GameWindow.Dpi(hwnd), at);
+                window.Fitted(ct);
+                return (PrintLaidOut(hwnd, at, ct), at);
+            }
             var size = $"{client.Width}x{client.Height}";
             client.Dispose();
             if (waited.Elapsed >= LayoutLimit)
                 throw new InvalidOperationException(
                     $"Cannot tell where the game's picture lies in its {size} window (display scaling {Scaling(hwnd)} %)");
+            if (ct.WaitHandle.WaitOne(LayoutPollMs)) ct.ThrowIfCancellationRequested();
+        }
+    }
+
+    /// <summary>
+    /// The window made the size in which the picture is exact, and its client
+    /// area once it shows there what `frame` shows. Null, and the size as it
+    /// was, when it does not: the picture may lie half a pixel off.
+    /// </summary>
+    private static Mat? PrintExact(GameWindow window, IntPtr hwnd, Viewport exact, Mat frame, CancellationToken ct)
+    {
+        window.UseSize(hwnd, (exact.ClientWidth, exact.ClientHeight));
+        var isExact = false;
+        try
+        {
+            window.Fitted(ct);
+            var waited = Stopwatch.StartNew();
+            do
+            {
+                var client = PrintClient(hwnd);
+                if ((client.Width, client.Height) == (exact.ClientWidth, exact.ClientHeight))
+                {
+                    using var now = PictureScaler.ToFrame(client, exact);
+                    if (PictureScaler.IsSamePlace(now, frame))
+                    {
+                        isExact = true;
+                        _measured = new Measured(hwnd, GameWindow.Dpi(hwnd), exact);
+                        Log.Info($"Game window {client.Width}x{client.Height}: the picture stands in it pixel for pixel");
+                        return client;
+                    }
+                }
+                client.Dispose();
+                if (ct.WaitHandle.WaitOne(LayoutPollMs)) ct.ThrowIfCancellationRequested();
+            } while (waited.Elapsed < ExactLimit);
+        }
+        finally
+        {
+            if (!isExact) window.UseSize(hwnd, null);
+        }
+        Log.Info("The Game window does not show its picture pixel for pixel: Frames are worked out from a larger one, "
+            + "and what goes by exact colours may not be read");
+        return null;
+    }
+
+    /// <summary>The client area at the size of `at`, once the game has laid out its picture there again.</summary>
+    private static Mat PrintLaidOut(IntPtr hwnd, Viewport at, CancellationToken ct)
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            var client = PrintClient(hwnd);
+            if ((client.Width, client.Height) == (at.ClientWidth, at.ClientHeight) && ViewportFinder.Fits(client, at)) return client;
+            client.Dispose();
+            if (waited.Elapsed >= LayoutLimit) throw new InvalidOperationException("The Game window did not show its picture again after a change of size");
             if (ct.WaitHandle.WaitOne(LayoutPollMs)) ct.ThrowIfCancellationRequested();
         }
     }
