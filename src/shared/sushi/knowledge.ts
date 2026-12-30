@@ -118,7 +118,7 @@ const stationTerms = (
       station.hasBundleV
     ),
     cookBonusFactor(cookBonusPct(station, totals)),
-    fuelCapacity(levels, doubled, totals, station.hasBundleV),
+    fuelCapacity(levels, doubled, totals, station.externalSources),
   ];
 };
 

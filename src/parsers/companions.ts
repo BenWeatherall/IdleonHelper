@@ -84,6 +84,13 @@ export const COMPANIONS = {
     effect:
       "+10 Research Points, +20% Research AFK rate, Research EXP x2, +1 Lens. Upgraded adds +5 points, +10% AFK rate, EXP x3 instead of x2.",
   },
+  178: {
+    name: "w7c3",
+    bonus: 1,
+    upgradedBonus: 2,
+    effect:
+      "Arcade bonuses with an Omega Ball (level 102) x7, upgraded x8, instead of x6.",
+  },
 } as const satisfies Record<
   number,
   { name: string; bonus: number; upgradedBonus: number; effect: string }

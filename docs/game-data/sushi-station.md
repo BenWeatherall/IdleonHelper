@@ -81,9 +81,11 @@ max(0.1, costMulti || 1)
   / (1 + Q(36)/100)                          Wholesale Pricing
   * max(0.1, 1 - max(RoG(26), RoG(44))/100)  Sushi Service bonuses 26/44, once unique sushi > index
   / (1 + Knowledge[6]/100)
-  / (1 + jellyBonus(18)/100)                 Menagerie
+  / (1 + jellyBonus(18)/100)                 Jelly Operator: 25 with Research[7][9] above 18
   * costRate ^ level
 ```
+
+The Jelly Operator's part was checked live, 2026-12-30, with 23 bosses beaten: Hourly Wage Meter 898 to 899 cost about 2.405e29, and the formula gives 2.4053e29 (3.007e29 without that part).
 
 `Q(id) = perLevel * level * doubler`, the upgrade's quantity; `doubler` is 2 when a Doubler sits on it, else 1 (see [Doublers](#doublers)).
 
@@ -196,7 +198,7 @@ From #377: game code of 2026-12-22 unless a line says otherwise. **Nothing here 
 
 - **Generation per hour** (verified): `50 * (1 + bundle bon_v) * (1 + (Q8+Q9+Q10+Q11+Q12)/100) * (1 + Charcoal/100) * (1 + Knowledge[4]/100) * (1 + KS(27)/100) * (1 + KS(36)/100) * (1 + KS(45)/100) * prod over 9..12 of (1 + L/100)`.
 - **Charcoal** = sum over every occupied position above a Charcoal Fire of `(t + 1) * (1 + Knowledge[9]/100) * (1 + sparkMulti/100)`: +1 % fuel gen per 1-based Tier in the column.
-- **Cap** (verified): `(200 + Knowledge[3]) * (1 + bon_v) * (1 + 9 * eventShop(66)) * (1 + (Q1+...+Q5)/100) * prod over 2..5 of (1 + L/100)`.
+- **Cap** (verified, but for the Event Shop: bonus 66, Full Kitchen Simmer, holds 10 times the fuel by the game code; no account seen owns it): `(200 + Knowledge[3]) * (1 + bon_v) * (1 + 9 * eventShop(66)) * (1 + (Q1+...+Q5)/100) * prod over 2..5 of (1 + L/100)`.
 - **What a bigger cap costs** (#361, the soak 12 Save: Fuel Capacity I-V at Lv 977, 746, 525, 328 and 4, cap 4.475e10, about 2.4e36 bucks an hour; computed from the formulas above, not bought live): one level of Fuel Capacity V costs 1.15e25 bucks and adds 2.1 % cap. By the cheapest levels first, 2x the cap costs 2.0e28 bucks, 4x 5.9e31, 6x 2.1e34 (30 s of bucks), 8x 4.6e35 (12 min) and 12x 2.5e37 (10 h). Row 40 needs Research 67; the soak's gate was open to row 41.
 - **Fuel lost at the cap** (#361): a held Cycle of soak 12 made 61 Cooks of Tier 34, about 2.8e11 fuel. The bench on the recorded Boards, fitted to those Cycles, generates about 6.4e11 a Cycle and loses 3.5e11 of it, with the fuel at the cap 53 % of the hour. With Overtuned Fuel owned that loss goes to `[4][1]`, 1.26e15 at soak 12's end, where a Cycle's worth adds under 0.01 % bucks.
 - **On screen** (soak 6 Frames, 2026-12-21): the panel under the Cook cost shows "Fuel: 28.4B" and a flame, centred, glyph tops on row 210 of the 960x572 Frame, between x 812 and 897. Seen: three significant digits with the point ("43.7B", "15.6B") and "39B" with none. The cap showed 43.7B for a cap of 4.3645e10 in the Save, so the game rounds up or the cap is a little higher than the formula: `guess`. Units other than "B" were never seen; that a fuel under 1000 shows with no unit is a `guess`. Auto reads it (ADR 0041). During full-Board Bursts the fuel sat at the cap on 16 of 27 Frames. A fuel of 100B or more is expected to show three digits and no point ("288B"): `guess`, from the three significant digits; Auto reads it on a Frame composed from those glyphs (#374).
@@ -207,7 +209,11 @@ From #377: game code of 2026-12-22 unless a line says otherwise. **Nothing here 
 
 - **Per sushi per hour** = `perTier(t) * Plate * Fire * CurrencyMulti` (verified as a board total).
 - `perTier(t)`: `t < 10` → `[1, 3, 8, 20, 50, 115, 250, 560, 1220, 2650][t]`; `t < 16` → `(2.46 - t/100)^t + 5t + t^2`; else `2.31^t`.
-- **CurrencyMulti** (verified): the product of arcade, ore muncher, event shop, **ComboMulti**, `1.1^uniqueSushi`, bundles, `(1 + (Q30..Q34 + 100*superbit67)/100)`, `(1 + Knowledge[0]/100)`, research grid 189, `(1 + Q40/100)`, minehead (max 1.25x), `(1 + (Q41 + Q43)/100)`, Overtuned, atom 14, button 2, artifact 39 (ITB `currencyMulti`). Those inputs come from other Save keys (`ArcadeUpg`, `Atoms`, `BundlesReceived`, `Gaming`, `OptLacc`, `Research`, `Sailing`, `WeeklyBoss`, the `companion` document), which this doc does not map; their JSDoc in `src/types/raw-json.ts` says what is read.
+- **CurrencyMulti** (verified): the product of arcade, ore muncher, bundle `ban_j` (x2), event shop, **ComboMulti**, `1.1^uniqueSushi`, bundles, `(1 + (Q30..Q34 + 100*superbit67)/100)`, `(1 + Knowledge[0]/100)`, research grid 189, `(1 + Q40/100)`, minehead (max 1.25x), `(1 + (Q41 + Q43)/100)`, Overtuned, atom 14, button 2, artifact 39 (ITB `currencyMulti`). Those inputs come from other Save keys (`ArcadeUpg`, `Atoms`, `BundlesReceived`, `Gaming`, `OptLacc`, `Research`, `Sailing`, `WeeklyBoss`, the `companion` document), which this doc does not map whole; their JSDoc in `src/types/raw-json.ts` says what is read. Live, 2026-12-30: `totalBucksPerHr` times `comboMulti` gave the game's own total (`DNSM.TotBuckzGen`, 1.7463925767737e31) to 14 digits, and the bucks rose at that rate to 0.01 %.
+- **The parts with a rule of their own** (game code, 2026-12-30):
+  - Arcade = `25 * L / (L + 100)` percent, `L = ArcadeUpg[67]`; x2 at level 101 (a Cosmic Ball), x6 at level 102 (an Omega Ball; `min(10, 6 + companion 178)`, so 7 or 8 with it); x2 again when companion 27's bonus is exactly 1.
+  - Ore muncher = `5 * Research[20][17]` percent. Not seen above 0 live.
+  - `BundlesReceived.ban_j == 1` doubles it. Not seen live.
 - **ComboMulti** (#222 code) = `1 + min(10, best^0.3) + 90 * o/(20000 + o)` with `o = max(0, best - 1500)`, `best` = `Sushi[4][8]`. Tends to 101x. Verified live in #244 pass 2: the Combo Meter showed 8.11x at best 692 and 44.08x at best 13123, as the formula gives.
 - **On screen** (#349, ADR 0047): the side panel shows the bucks owned over the Shakers (x 849-944, rows 91-110, white on green, right-aligned) in e-notation, "2.16e35". Trailing zeros are dropped ("9.3e34", "3e34", "1e35"), so the game shows three significant digits (`guess`: from those forms; whether it rounds or truncates is unknown). Only e-notation has been seen, at 1e34 and over; the form under that is unknown. The Save's `Sushi[4][3]` trails it by a cloud write, so Auto reads the screen (glyphs in `resources/assets/ui/map/world-7/sushi-station/bucks-text`).
 - **Quickpay Fee**: a created sushi pays `Q(35)` minutes of its own bucks at once (text). The game never reads `Q(35)` but to draw the row's text, so by the code the upgrade pays nothing (#377). What is paid at each tier-up is `NewSushiInstaMoney` = `round(Q(22) / 60)` **hours** of the new sushi's own bucks (`CurrencyPerSlot`, an hourly rate), with `Q(22)` Sasaphrax Saffron (#222, #377 code; looks like a game-side slip). Sasaphrax stops at Lv 23, so this is `round(23/60) = 0` for everyone without a Doubler on it; with one, from Lv 15 up `Q(22) >= 30` and it is **1**: every tier-up (Merge, Wind lift, Salt lift, Cook) would pay a whole hour of that sushi's bucks. Game code only, not seen live.
@@ -253,7 +259,7 @@ Live in #209: with MOVE on, an **empty** Slot can be dragged onto another empty 
 From #222 (code and live):
 
 - Uses in `Sushi[4][5..7]`. A click needs 1 use or more; the "once per day" text is **not** enforced. The daily reset adds `1 + Grid_Bonus(188, 1)` to each unlocked Shaker, uncapped. Buying a Shaker adds 4 uses.
-- **Free use** chance = `min(0.6, (Q(21) + Knowledge[5] + Grid_Bonus(188,0)) / 100)`.
+- **Free use** chance = `min(0.6, (Q(21) + Knowledge[5] + Grid_Bonus(188,0)) / 100)`. `Grid_Bonus(188, 1)` is the plain level of Research square 188 (`Research[0][188]`, at most 2), `Grid_Bonus(188, 0)` its bonus, 1% a level times the all-grid factor. The upgrade and Doubler advice counts both.
 - **Shake N' Bake**: each use adds one hour of fuel gen (10 h with chance `Q(20)` %), not capped on the spot.
 - **Salt**: each occupied Slot lifts one Tier with `P = 0.5 ^ max(0, t - (min(uniqueSushi, 53) - 8))`, all in one engine step (2026-12-20 code); it is one Combo of its own (ends a running one and leaves no window), never starts a Wind chain, and updates `Sushi[4][8]`.
 - **Pepper**: one Perfecto roll per occupied piece whose Tier is not yet Perfecto (`PerfectOdds(t)`), sets `Sushi[5][t] = 1`. Seen live (#244, 2026-12-20): one use on a full Board took the count from 12 to 11 and left every Tier label reading as before, from 34 ms to 4.5 s after the click. Auto uses it on the held full Board right before its Burst, with Salt: a Fill-hold Cycle never ends on a full Board.
@@ -315,6 +321,4 @@ What the game has in memory now, read over the debug port and only read (ADR 008
 1. `Sushi[2][46..49]`, `Sushi[4][9..19]` and the Tier arrays past index 63.
 2. The Fuel-per-Cook formula against the screen. (The cost line matches it to three digits: "Cost: 2.51B" for Tier 33 and "4.59B" for Tier 34.)
 3. The fuel line's units below 1B and its rounding.
-4. The game's fuel cap has a factor `1 + 9 * EventShopOwned(66)` ("Full Kitchen Simmer", 10x max fuel) that `fuelCapacity` in the parser lacks: for an account that owns it, the app's cap is 10 times too low. The account of the live runs does not own it.
-5. The game's upgrade price has a factor `1 / (1 + RoG/100)` of the Jelly Operator that `upgCost` in the parser lacks: 25 % with more than 18 of its bosses beaten (`Research[7][9]` above 18). For such an account the app's prices are 1.25 times too high. Live, 2026-12-30, with 23 beaten: Hourly Wage Meter 898 to 899 cost about 2.405e29 (the bucks fell by 2.226e29 with 3.7 s of income between), and `upgCost` said 3.007e29.
-6. Everything about Doublers on the live game: no account seen owns one.
+4. Everything about Doublers on the live game: no account seen owns one.

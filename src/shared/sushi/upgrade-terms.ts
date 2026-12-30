@@ -17,7 +17,7 @@
  *   `1 + Q36/100`, so the same bucks buy that much more: `Δln (1 + Q36/100)`,
  *   the weight Knowledge category 6 already gets.
  * - **Shakers** (#222, #242): each owned Shaker gets `1 / (1 - free chance)`
- *   uses a day (the daily one; Grid bonus 188 is not read, so this is a floor).
+ *   uses a day for each daily one, `1 + level` of Research square 188.
  *   A Saffron use pays `round(1 + Q22)` hours of bucks; with Shake N' Bake
  *   every use adds `1 + 9 * Q20/100` hours of fuel, worth Progress unless
  *   Slots are the Bottleneck; a Salt use adds the Progress of its expected
@@ -279,6 +279,24 @@ export const BOTTOMLESS_SHAKERS = 21;
 /** The free-use chance never passes this (#222). */
 export const FREE_USE_CAP = 0.6;
 
+/** The chance a Shaker use is free (`FreeShaker`), 0 to `FREE_USE_CAP`. */
+export const freeUseChance = (
+  station: SushiStationData,
+  levels: readonly number[],
+  knowledgeTotals: readonly number[]
+): number =>
+  Math.min(
+    FREE_USE_CAP,
+    (upgradeQTY(BOTTOMLESS_SHAKERS, levels, station.doubledUpgrades) +
+      (knowledgeTotals[5] ?? 0) +
+      station.externalSources.gridBonus188) /
+      100
+  );
+
+/** The uses the daily reset gives each owned Shaker. */
+export const dailyShakerUses = (station: SushiStationData): number =>
+  1 + station.externalSources.gridLevel188;
+
 /** Shakers: what a day of Shaker uses is worth at some upgrade levels. */
 const shakersTerm = (
   station: SushiStationData,
@@ -310,13 +328,9 @@ const shakersTerm = (
   const capHours = gen > 0 ? model.fuelCap / gen : 0;
   const value = (levels: readonly number[]): number => {
     const owned = shakersOwned(levels);
-    const free = Math.min(
-      FREE_USE_CAP,
-      (upgradeQTY(BOTTOMLESS_SHAKERS, levels, doubled) +
-        (knowledge.totals[5] ?? 0)) /
-        100
-    );
-    const perDay = 1 / (1 - free);
+    const perDay =
+      dailyShakerUses(station) /
+      (1 - freeUseChance(station, levels, knowledge.totals));
     const shakers = Object.values(owned).filter(Boolean).length;
     // Hours of fuel per use, as `shakerFuel` counts it with 1 fuel an hour.
     const fuelHours =

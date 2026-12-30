@@ -151,7 +151,7 @@ export const stationModelFromSave = (
       Math.round(
         upgradeQTY(SUSHI_UPGRADE.superiorSushiSkillz, levels, doubled)
       ) + 1,
-    fuelCap: fuelCapacity(levels, doubled, knowledge, station.hasBundleV),
+    fuelCap: fuelCapacity(levels, doubled, knowledge, station.externalSources),
     fuelGenBase: fuelGenPerHr(
       levels,
       doubled,

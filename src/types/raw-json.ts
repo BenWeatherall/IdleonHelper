@@ -71,7 +71,8 @@ export type IdleonRawData = {
 
   /** Arcade upgrade levels. `ArcadeUpg[N]` = level of arcade upgrade N.
    *  `arcadeShop[67]` is the "Sushi_Bucks" effect (decay growth, x1=25, x2=100,
-   *  doubled past level 100, doubled again with companion 27). */
+   *  x2 at level 101, x6 at 102, doubled again with companion 27).
+   * @see docs/game-data/sushi-station.md */
   ArcadeUpg?: string | number[];
   /** Arcane / Tesseract (Elemental Sorcerer) upgrade levels — number array.
    *  Note: the save key is `Arcane`, NOT `Tess`. Used by `parseTesseract`. */
@@ -217,7 +218,8 @@ export type IdleonRawData = {
    *  arrays.
    *
    * Used by: `parseResearch`, `src/parsers/research-grid.ts`,
-   * `parseSushiStation` (squares 125 and 189, Minehead opponents beaten),
+   * `parseSushiStation` (squares 125, 188 and 189, Minehead opponents and Jelly
+   * Operator bosses beaten, Ore Muncher upgrade 17),
    * `parseMinehead`.
    * @see docs/game-data/research.md
    * @see docs/game-data/minehead.md */

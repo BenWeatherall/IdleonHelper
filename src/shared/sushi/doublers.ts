@@ -45,7 +45,9 @@ import { sushiProgress } from "./planner";
 import { salt } from "./rules";
 import {
   BOTTOMLESS_SHAKERS,
+  dailyShakerUses,
   FREE_USE_CAP,
+  freeUseChance,
   WHOLESALE_PRICING,
 } from "./upgrade-terms";
 import {
@@ -149,6 +151,8 @@ type Worth = {
   readonly saffronHours: number;
   /** The free-use chance of a Shaker, 0 to `FREE_USE_CAP`. */
   readonly freeUse: number;
+  /** Uses a day of a Shaker: the daily ones, and the free ones on top. */
+  readonly usesPerDay: number;
   /** What Wholesale Pricing divides every cost by. */
   readonly priceDivisor: number;
   /** Progress an hour, up to a factor that is the same on both sides. */
@@ -162,7 +166,7 @@ const FULL_DAY = 24;
 
 /** Bucks of a day with its Saffron uses, against the same day without. */
 const saffronFactor = (w: Worth): number =>
-  1 + w.saffronHours / (1 - w.freeUse) / FULL_DAY;
+  1 + (w.saffronHours * w.usesPerDay) / FULL_DAY;
 
 /**
  * Progress an hour as Auto really made it (ADR 0038): what the Cycle
@@ -233,16 +237,15 @@ const scorerOf = (saved: SushiStationData, history?: CycleHistory) => {
   const worth = (station: SushiStationData): Worth => {
     const levels = station.upgradeLevels;
     const doubled = station.doubledUpgrades;
-    const freeUse = Math.min(
-      FREE_USE_CAP,
-      (upgradeQTY(BOTTOMLESS_SHAKERS, levels, doubled) + (totals[5] ?? 0)) / 100
-    );
+    const freeUse = freeUseChance(station, levels, totals);
+    const usesPerDay = dailyShakerUses(station) / (1 - freeUse);
     return {
       bucksPerHour: shopMetrics(station).bucksPerHour(levels),
       saffronHours: upgradeOwned(levels, SUSHI_UPGRADE.saffron)
         ? Math.round(1 + upgradeQTY(SASAPHRAX_SAFFRON, levels, doubled))
         : 0,
       freeUse,
+      usesPerDay,
       priceDivisor: 1 + upgradeQTY(WHOLESALE_PRICING, levels, doubled) / 100,
       progress:
         pace === null
@@ -252,7 +255,7 @@ const scorerOf = (saved: SushiStationData, history?: CycleHistory) => {
             : 1 / cycleSeconds(station),
       saltFactor:
         upgradeOwned(levels, SUSHI_UPGRADE.salt) && progressNow > 0
-          ? 1 + saltProgress / (1 - freeUse) / progressNow / FULL_DAY
+          ? 1 + (saltProgress * usesPerDay) / progressNow / FULL_DAY
           : 1,
       expPerCreation: knowledgeExpPerCreation(
         levels,
@@ -347,7 +350,8 @@ const scorerOf = (saved: SushiStationData, history?: CycleHistory) => {
         levels,
         station.doubledUpgrades,
         totals,
-        unique
+        unique,
+        station.externalSources
       ) <= levelBucks
     ) {
       levels[id] = (levels[id] ?? 0) + 1;

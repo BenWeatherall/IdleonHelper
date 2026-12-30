@@ -116,7 +116,7 @@ export const fuelCapTerm = (
       [...levels],
       station.doubledUpgrades,
       knowledge,
-      station.hasBundleV
+      station.externalSources
     );
   return {
     label: "Fuel cap",

@@ -189,6 +189,7 @@ The `companion` document's `l` lists the owned companions, one string a copy. It
 | 87  | `rift1`                   | 1                            | 1.5               | Opens Cooking Mastery, so square 190 does something  | **unknown** for Research                       |
 | 147 | Mantaray (`w7b7`)         | 50                           | 75                | Button bonuses x1.5 / x1.75, so Button 0             | -                                              |
 | 153 | `rift5`                   | 1                            | 1                 | +10 points, +20% AFK rate, EXP x2, +1 Lens           | +5 points, +10% AFK rate, EXP x3 instead of x2 |
+| 178 | `w7c3`                    | 1                            | 2                 | Omega Ball Arcade bonuses x7 / x8 instead of x6      | -                                              |
 
 **An upgraded 27**: its text says the Arcade bonuses are 2.5x, but `ArcadeBonus` doubles only when the bonus is exactly 1, and the upgraded one is 1.5. By the code it would then give no doubling at all. What the running game does is **unknown**; the Sushi Station and alchemy parsers keep x2.
 

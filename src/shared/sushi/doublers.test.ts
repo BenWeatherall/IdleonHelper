@@ -133,6 +133,21 @@ describe("a Doubler in the shop's picks", () => {
     );
   });
 
+  it("Research square 188 raises what a doubled Sasaphrax Saffron adds", () => {
+    const levels = { 19: 1, 21: 0, 22: 5 };
+    const station = sample([22], levels);
+    const withSquare = {
+      ...station,
+      externalSources: {
+        ...station.externalSources,
+        gridLevel188: 1,
+        gridBonus188: 1.5,
+      },
+    };
+    const day = (hours: number) => Math.log1p((hours * 2) / (1 - 0.18925) / 24);
+    expect(partOf(withSquare, 22, "Shakers")).toBeCloseTo(day(13) - day(11), 9);
+  });
+
   it("one more level of a doubled Bottomless Shakers adds 2 % of free uses", () => {
     // Saffron alone, 2 hours of bucks a use; Q21 goes 10 to 12 %, not 5 to 6 %.
     const levels = { 17: 0, 18: 0, 19: 1, 20: 0, 21: 5, 22: 1 };

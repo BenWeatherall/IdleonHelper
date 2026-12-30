@@ -241,7 +241,7 @@ const SHAKER = {
 } as const;
 
 /**
- * Uses a day per Shaker: 1 a day (Grid 188 unread), and a use is free with
+ * Uses a day per Shaker: 1 a day (Grid 188 at level 0), and a use is free with
  * chance min(0.6, (Q21 + Knowledge[5]) / 100); Knowledge[5] = 17.425 here.
  */
 const usesPerDay = (bottomless: number): number =>
@@ -260,6 +260,24 @@ describe("Shakers: what their uses are worth (#222, #242)", () => {
   it("Sasaphrax Saffron 1 to 2: a Saffron use pays 3 hours of bucks instead of 2", () => {
     const u = usesPerDay(17);
     const pick = pickOf(saffronOnly(), SHAKER.sasaphrax, lastCycle("fuel"));
+    expect(partOf(pick, "Shakers")).toBeCloseTo(
+      Math.log(1 + (u * 3) / 24) - Math.log(1 + (u * 2) / 24),
+      12
+    );
+  });
+
+  it("Research square 188: more uses a day, and more of them free", () => {
+    const station = saffronOnly();
+    const withSquare = {
+      ...station,
+      externalSources: {
+        ...station.externalSources,
+        gridLevel188: 2,
+        gridBonus188: 2.5,
+      },
+    };
+    const u = 3 / (1 - (17 + 17.425 + 2.5) / 100);
+    const pick = pickOf(withSquare, SHAKER.sasaphrax, lastCycle("fuel"));
     expect(partOf(pick, "Shakers")).toBeCloseTo(
       Math.log(1 + (u * 3) / 24) - Math.log(1 + (u * 2) / 24),
       12

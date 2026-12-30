@@ -577,6 +577,20 @@ export type ExternalSources = {
    *  computeCurrencyMulti by `(1 + 100 * eventShopBonus45 / 100) = (1 + x)`.
    *  Default 0. */
   eventShopBonus45: number;
+  /** Ore Muncher upgrade 17 (Glausse Pancakes): `(1 + oreMunch17/100)` factor
+   *  in computeCurrencyMulti, 5 a level. */
+  oreMunch17: number;
+  /** Bundle `ban_j`: doubles computeCurrencyMulti. */
+  hasBundleBanJ: boolean;
+  /** Jelly Operator bonus 18, the percent in `upgCost`'s `1 / (1 + x/100)`. */
+  jellyBonus18: number;
+  /** Event Shop bonus 66 (Full Kitchen Simmer): 10 times `fuelCapacity`. */
+  hasEventShop66: boolean;
+  /** Level of Research square 188 (Shakin' It): that many more uses a day of
+   *  every Shaker. */
+  gridLevel188: number;
+  /** Research square 188's bonus: percent more chance of a free Shaker use. */
+  gridBonus188: number;
 };
 
 // Returns the fireplace-effect base multiplier from sparks and knowledge category 9 (sushi.js:212-218).
@@ -674,7 +688,9 @@ export function computeCurrencyMulti(
     (1 + Math.min(1, hasBundleV)) *
     (1 + surchargeSum / 100) *
     (1 + (knowledgeTotals?.[0] || 0) / 100) *
+    (1 + (externalSources?.oreMunch17 || 0) / 100) *
     (1 + buttonBonus2 / 100) *
+    (externalSources?.hasBundleBanJ ? 2 : 1) *
     (1 + gridBonus189 / 100) *
     (1 + upgradeQTY(40, upgLevels, doubled) / 100) *
     Math.max(1, Math.min(1.25, 1 + mineheadBonus11 / 100)) *
@@ -720,7 +736,8 @@ export function upgCost(
   upgLevels: readonly number[],
   doubled: readonly number[],
   knowledgeTotals: readonly number[],
-  uniqueSushi: number
+  uniqueSushi: number,
+  { jellyBonus18 }: Pick<ExternalSources, "jellyBonus18">
 ): number {
   const upgIdx = SLOT_TO_UPG[slot];
   const upg = SUSHI_UPG[upgIdx as number];
@@ -746,6 +763,7 @@ export function upgCost(
     wholesaleReduction *
     rogCheaper *
     knowledgeCheaper *
+    (1 / (1 + jellyBonus18 / 100)) *
     costBase ** currentLv
   );
 }
@@ -825,7 +843,10 @@ export function fuelCapacity(
   upgLevels: readonly number[],
   doubled: readonly number[],
   knowledgeTotals: readonly number[],
-  hasBundleV: boolean
+  {
+    hasBundleV,
+    hasEventShop66,
+  }: Pick<ExternalSources, "hasBundleV" | "hasEventShop66">
 ): number {
   const bundleMult = 1 + Math.min(1, hasBundleV ? 1 : 0);
   const upgCap =
@@ -842,6 +863,7 @@ export function fuelCapacity(
   return (
     (200 + knowledgeCap) *
     bundleMult *
+    (hasEventShop66 ? 10 : 1) *
     (1 + upgCap / 100) *
     capMulti2 *
     capMulti3 *

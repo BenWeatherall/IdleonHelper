@@ -342,7 +342,8 @@ export const candidateFor = (
       levels,
       shop.station.doubledUpgrades,
       knowledge,
-      unique
+      unique,
+      shop.station.externalSources
     );
     buys.push({ position: q, id, cost });
     levels = levels.slice();

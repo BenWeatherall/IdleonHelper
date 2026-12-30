@@ -5,7 +5,11 @@ import type {
 } from "@/types/raw-json";
 import type { SushiStationData } from "@/types/sushi-station";
 import { companionBonus, isCompanionAcquired } from "./companions";
-import { computeGridAllMulti, readGridBonus } from "./research-grid";
+import {
+  computeGridAllMulti,
+  readGridBonus,
+  readGridSquares,
+} from "./research-grid";
 import {
   computeUniqueSushi,
   type ExternalSources,
@@ -71,12 +75,11 @@ export function parseSushiStation(
   }
 
   const bundlesRaw = parsePassthrough(root.BundlesReceived);
-  const hasBundleV = Boolean(
-    bundlesRaw &&
-    typeof bundlesRaw === "object" &&
-    !Array.isArray(bundlesRaw) &&
-    (bundlesRaw as Record<string, unknown>).bon_v
-  );
+  const bundles =
+    bundlesRaw && typeof bundlesRaw === "object" && !Array.isArray(bundlesRaw)
+      ? (bundlesRaw as Record<string, unknown>)
+      : {};
+  const hasBundleV = Boolean(bundles.bon_v);
 
   const rawSushiData: unknown = sushi;
   const knowledgeTotals = knowledgeBonusTotals(rawSushiData);
@@ -100,12 +103,22 @@ export function parseSushiStation(
     hasBundleV,
     atom14: readAtomBonus14(root),
     sailing39: readSailing39(root),
-    arcade67: readArcade67(root, hasCompanion27),
+    arcade67: readArcade67(
+      root,
+      hasCompanion27,
+      companionBonus(root, companion, 178).bonus
+    ),
     gridBonus189: readGridBonus(root, 189, 25, gridAllMulti),
     mineheadBonus11: readMineheadBonus11(root),
     gamingSuperBit67: readGamingSuperBit67(root),
     buttonBonus2: readButtonBonus2(root, companion147, gridAllMulti),
-    eventShopBonus45: readEventShopBonus45(root),
+    eventShopBonus45: hasEventShop(root, 45) ? 1 : 0,
+    oreMunch17: readOreMunch17(root),
+    hasBundleBanJ: Number(bundles.ban_j) === 1,
+    jellyBonus18: readJellyBonus18(root),
+    hasEventShop66: hasEventShop(root, 66),
+    gridLevel188: readGridSquares(root)?.[188]?.level ?? 0,
+    gridBonus188: readGridBonus(root, 188, 1, gridAllMulti),
   };
 
   return {
@@ -285,9 +298,14 @@ function readSailing39(root: IdleonRawData): number {
 
 // Arcade upgrade 67 (Sushi_Bucks). arcadeShop[67] = {x1:25, x2:100, func:"decay"}.
 // `growth("decay", lv, 25, 100) = 25*lv/(lv+100)`. Multiplied by `2` if level
-// > 100 (super bonus) and `2` again if companion 27 (Spirit Reindeer) acquired.
-// Source: toolbox parsers/world-2/arcade.ts.
-function readArcade67(root: IdleonRawData, hasCompanion27: boolean): number {
+// 101 (a Cosmic Ball), 6 at level 102 (an Omega Ball; companion 178 makes it 7
+// or 8), and `2` again if companion 27 (Spirit Reindeer) acquired.
+// Source: the game's `ArcadeBonus`.
+function readArcade67(
+  root: IdleonRawData,
+  hasCompanion27: boolean,
+  companion178: number
+): number {
   const arcade = parseArrayValue(root.ArcadeUpg);
   if (!Array.isArray(arcade)) {
     return 0;
@@ -297,7 +315,8 @@ function readArcade67(root: IdleonRawData, hasCompanion27: boolean): number {
     return 0;
   }
   const baseBonus = (25 * level) / (level + 100);
-  const superBonus = level > 100 ? 2 : 1;
+  const superBonus =
+    level === 102 ? Math.min(10, 6 + companion178) : level > 100 ? 2 : 1;
   const companionBonus = hasCompanion27 ? 2 : 1;
   return baseBonus * superBonus * companionBonus;
 }
@@ -361,14 +380,29 @@ function readButtonBonus2(
   return cat2Presses * 2 * companion147Multi * grid125Multi;
 }
 
-// Event Shop bonus 45 (Sushi_Bucks) flag. Owned iff `number2letter[45] = "S"`
-// appears in OptLacc[311]. Source: toolbox parsers/misc.ts.
-function readEventShopBonus45(root: IdleonRawData): number {
+// An Event Shop bonus is owned iff its letter appears in OptLacc[311]: 45
+// (Sushi_Bucks) is "S", 66 (Full_Kitchen_Simmer) is "答".
+function hasEventShop(root: IdleonRawData, bonus: number): boolean {
   const opt = parseArrayValue(root.OptLacc);
-  if (!Array.isArray(opt)) {
-    return 0;
-  }
-  const eventStr = String(opt[311] ?? "");
-  const marker = letterAt(45);
-  return marker !== "" && eventStr.includes(marker) ? 1 : 0;
+  const marker = letterAt(bonus);
+  return (
+    Array.isArray(opt) &&
+    marker !== "" &&
+    String(opt[311] ?? "").includes(marker)
+  );
+}
+
+// Ore Muncher upgrade 17 (`UpgBonus(3, 2)`), 5% a level.
+function readOreMunch17(root: IdleonRawData): number {
+  const research = parseArrayValue(root.Research);
+  const levels: unknown = Array.isArray(research) ? research[20] : null;
+  return Array.isArray(levels) ? 5 * (Number(levels[17] ?? 0) || 0) : 0;
+}
+
+// Jelly Operator bonus 18: 25%, with more than 18 of its bosses beaten
+// (`Research[7][9]`).
+function readJellyBonus18(root: IdleonRawData): number {
+  const research = parseArrayValue(root.Research);
+  const state: unknown = Array.isArray(research) ? research[7] : null;
+  return Array.isArray(state) && Number(state[9] ?? 0) > 18 ? 25 : 0;
 }

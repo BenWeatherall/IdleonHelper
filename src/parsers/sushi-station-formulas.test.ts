@@ -13,6 +13,7 @@ import {
   knowledgeExpPerCreation,
   knowledgeXpReq,
   pendingKnowledgeLevels,
+  SUSHI_UPG,
   TIER_TO_KNOWLEDGE_CAT,
   upgCost,
   upgradeQTY,
@@ -149,6 +150,12 @@ describe("Doublers (Spelunk[52])", () => {
     gamingSuperBit67: 0,
     buttonBonus2: 0,
     eventShopBonus45: 0,
+    oreMunch17: 0,
+    hasBundleBanJ: false,
+    jellyBonus18: 0,
+    hasEventShop66: false,
+    gridLevel188: 0,
+    gridBonus188: 0,
   };
 
   it("doubles a listed id's quantity at every level, and no other's", () => {
@@ -200,7 +207,10 @@ describe("Doublers (Spelunk[52])", () => {
   it("fuel cap: Fuel Capacity II's +Q% doubles, its x(1 + L/100) does not", () => {
     // Q2 = 200 * 10 = 2000 %: 200 * 21 * 1.1, doubled 200 * 41 * 1.1.
     const cap = (doubled: number[]) =>
-      fuelCapacity(upgrades({ 2: 10 }), doubled, noKnowledge, false);
+      fuelCapacity(upgrades({ 2: 10 }), doubled, noKnowledge, {
+        hasBundleV: false,
+        hasEventShop66: false,
+      });
     expect(cap([])).toBeCloseTo(4620, 9);
     expect(cap([2])).toBeCloseTo(9020, 9);
   });
@@ -209,7 +219,7 @@ describe("Doublers (Spelunk[52])", () => {
     // Shop position 0 (Hourly Wage Meter, id 41) costs 5 at level 0.
     const levels = upgrades({ 36: 50 });
     const cost = (doubled: number[]) =>
-      upgCost(0, levels, doubled, noKnowledge, 0);
+      upgCost(0, levels, doubled, noKnowledge, 0, { jellyBonus18: 0 });
     expect(cost([])).toBeCloseTo(5 / 1.5, 9);
     expect(cost([36])).toBeCloseTo(2.5, 9);
     expect(cost([41])).toBe(cost([]));
@@ -362,5 +372,117 @@ describe("the Doublers a Save owns (#383)", () => {
     expect(
       parseSushiStation({ Sushi: sampleSave.data.Sushi })!.doublersOwned
     ).toBe(0);
+  });
+});
+
+describe("bonuses from outside the station", () => {
+  const none = Array.from({ length: 11 }, () => 0);
+  const levels = SUSHI_UPG.map(() => 0);
+
+  it("the Jelly Operator's bonus 18 divides a price by 1.25", () => {
+    // Read live, 2026-12-30: with it Hourly Wage Meter 898 to 899 cost 2.405e29,
+    // and 3.007e29 was foretold without it.
+    const cost = (jellyBonus18: number) =>
+      upgCost(0, levels, [], none, 0, { jellyBonus18 });
+    expect(cost(0)).toBeCloseTo(5, 9);
+    expect(cost(25)).toBeCloseTo(4, 9);
+  });
+
+  it("Full Kitchen Simmer holds ten times the fuel", () => {
+    const cap = (hasEventShop66: boolean) =>
+      fuelCapacity(levels, [], none, { hasBundleV: false, hasEventShop66 });
+    expect(cap(false)).toBe(200);
+    expect(cap(true)).toBe(2000);
+  });
+
+  /** What the parser reads from the Sample Save with parts of it changed. */
+  const read = (change: (data: Record<string, unknown[]>) => void) => {
+    const data: Record<string, unknown> = { ...sampleSave.data };
+    const opened: Record<string, unknown[]> = {};
+    for (const key of ["Research", "OptLacc", "ArcadeUpg"]) {
+      const value = data[key];
+      opened[key] =
+        typeof value === "string"
+          ? JSON.parse(value || "[]")
+          : structuredClone(value);
+    }
+    change(opened);
+    const save = (more: Record<string, unknown>, l: string[] = []) =>
+      parseSushiStation({
+        data: { ...data, ...opened, ...more },
+        companion: { l },
+      })!.externalSources;
+    return save;
+  };
+  const listOf = (data: Record<string, unknown[]>, i: number) =>
+    data.Research![i] as number[];
+
+  it("the Jelly bonus needs more than 18 bosses beaten", () => {
+    const at = (beaten: number) =>
+      read((data) => {
+        listOf(data, 7)[9] = beaten;
+      })({}).jellyBonus18;
+    expect(at(18)).toBe(0);
+    expect(at(19)).toBe(25);
+  });
+
+  it("the Ore Muncher gives 5% a level, and ban_j doubles the bucks", () => {
+    const save = read((data) => {
+      data.Research![20] = Array.from({ length: 35 }, (_, i) =>
+        i === 17 ? 4 : 0
+      );
+    });
+    const { oreMunch17 } = save({});
+    expect(oreMunch17).toBe(20);
+    expect(save({ BundlesReceived: { ban_j: 1 } }).hasBundleBanJ).toBe(true);
+    expect(save({ BundlesReceived: {} }).hasBundleBanJ).toBe(false);
+    const multi = (more: Partial<ExternalSources>) =>
+      computeCurrencyMulti(levels, [], station({}), 0, none, {
+        ...save({ BundlesReceived: {} }),
+        oreMunch17: 0,
+        ...more,
+      });
+    expect(multi({ oreMunch17 }) / multi({})).toBeCloseTo(1.2, 9);
+    expect(multi({ hasBundleBanJ: true }) / multi({})).toBeCloseTo(2, 9);
+  });
+
+  it("Research square 188 is read as its level and its bonus", () => {
+    const at = (level: number) =>
+      read((data) => {
+        listOf(data, 0)[188] = level;
+        listOf(data, 1)[188] = -1;
+      })({});
+    expect(at(0)).toMatchObject({ gridLevel188: 0, gridBonus188: 0 });
+    expect(at(2).gridLevel188).toBe(2);
+    expect(at(2).gridBonus188).toBeCloseTo(2 * at(1).gridBonus188, 9);
+    expect(at(1).gridBonus188).toBeGreaterThanOrEqual(1);
+  });
+
+  it("an Event Shop bonus is told by its letter", () => {
+    const owned = (letters: string) =>
+      read((data) => {
+        data.OptLacc![311] = letters;
+      })({});
+    expect(owned("_aS")).toMatchObject({
+      eventShopBonus45: 1,
+      hasEventShop66: false,
+    });
+    expect(owned("_a答")).toMatchObject({
+      eventShopBonus45: 0,
+      hasEventShop66: true,
+    });
+  });
+
+  it("an Omega Ball makes the Arcade bonus 6 times, 7 or 8 with companion 178", () => {
+    const arcade = (level: number, copies: string[] = []) =>
+      read((data) => {
+        data.ArcadeUpg![67] = level;
+      })({}, copies).arcade67;
+    const plain = (level: number) => (25 * level) / (level + 100);
+    expect(arcade(100)).toBeCloseTo(plain(100), 9);
+    expect(arcade(101)).toBeCloseTo(2 * plain(101), 9);
+    expect(arcade(102)).toBeCloseTo(6 * plain(102), 9);
+    expect(arcade(102, ["178,0,0,0,0"])).toBeCloseTo(7 * plain(102), 9);
+    expect(arcade(102, ["178,0,0,0,1"])).toBeCloseTo(8 * plain(102), 9);
   });
 });
