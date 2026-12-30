@@ -52,7 +52,7 @@ export const BUCKS_TILES: readonly Point[] = [780, 820, 860, 900, 940].map(
   (x) => ({ x, y: 100 })
 );
 
-/** How long a use's count gets to change (untested live; tune there). */
+/** How long a use's count gets to change. */
 export const SHAKER_CONFIRM_MS = 1500;
 /** How long the Board gets to show Salt's lifts after its count read. */
 export const SALT_WAIT_MS = 2000;
