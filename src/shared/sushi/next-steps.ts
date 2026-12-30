@@ -35,15 +35,22 @@ import {
 import { consolidation } from "./consolidation";
 import {
   burstHold,
+  burstStart,
+  burstWaitText,
   fillHoldOnly,
   type BurstMode,
   burstPriority,
   COMBO_RECORD_STAT,
   comboRecordTerm,
+  cookBandLeft,
+  cookBandOf,
   cookedFull,
+  highestFirstBurst,
   isHeld,
+  WIND_PLAN_MERGES,
 } from "./hold";
 import {
+  cookBonusTiers,
   type KnowledgeLevels,
   knowledgeBank,
   knowledgeTerm,
@@ -73,7 +80,7 @@ import {
   parkedLayout,
   progressPerHour,
 } from "./optimizer";
-import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
+import { type Budget, DEFAULT_BUDGET, liftProgress, plan } from "./planner";
 import { settingOn, withCookRateBudget } from "./settings";
 import {
   SHAKER_STAT,
@@ -426,6 +433,16 @@ const cookedInto = (board: Board, tier: number, n: number): Board => {
   };
 };
 
+/** Whether two sushi of one Tier under the Top Tier are there to Merge. */
+const hasPairOn = (board: Board): boolean => {
+  const tiers = board.positions.flatMap((p) =>
+    p.kind === "slot" && typeof p.sushi === "number" && p.sushi < TOP_TIER
+      ? [p.sushi]
+      : []
+  );
+  return new Set(tiers).size < tiers.length;
+};
+
 const sameSlot = (a: Position | undefined, b: Position | undefined) =>
   a?.kind === b?.kind &&
   (a?.kind !== "slot" ||
@@ -447,9 +464,9 @@ const PRIORITY_TEXT = {
   "combo-record": "Priority Combo record: the highest Combo score first",
 } as const;
 
-/** Priority Auto's held Burst (ADR 0039). */
-const HELD_AUTO_TEXT =
-  "Priority Auto, held Burst: the highest Combo score first, then the Merges worth the most Progress, Knowledge counted";
+/** Every Burst with the Wind, whatever the Priority (ADR 0121). */
+const WIND_TEXT =
+  "with Heat of the East Wind the highest pair Merges first, while there is fodder";
 
 /** What to do next over `input.board` (else the Save's Board). */
 export const nextSteps = (input: NextStepsInput): NextSteps => {
@@ -496,6 +513,10 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const pick = autoCookTier(model, now, onBar);
   const picking = settingOn(settings.letScriptPickCookTier);
   const cookTier = picking ? pick.tier : onBar;
+  const band = cookBandOf(
+    cookTier,
+    cookBonusTiers({ ...station, upgradeLevels: [...levels] })
+  );
   const cost = fuelCost(cookTier);
   const priority = settings.priority ?? "auto";
   /** Every Burst is held with no Cook rate budget: one a Run, fuel the Bottleneck (ADR 0052). */
@@ -609,12 +630,16 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const short = fuel < cost && !staysForFuel;
   /** No Slot for the Cook the fuel covers: a Merge goes first. */
   const noSlot = fuel >= cost && empty === 0;
+  /** A Merge can free one: two sushi of a Tier under the Top Tier. */
+  const hasPair = hasPairOn(before);
   steps.push({
     kind: "cook",
     decision: short
       ? `wait for fuel, then Cook Tier ${cookTier}`
       : noSlot
-        ? `Cook nothing until a Merge frees a Slot`
+        ? hasPair
+          ? `Cook nothing until a Merge frees a Slot`
+          : `Cook nothing: the Board is full, with no pair to Merge`
         : `Cook Tier ${cookTier} into ${plural(cooksNow, "empty Slot")}`,
     reason: `${describeBottleneck(b, state)}${
       noSlot
@@ -638,7 +663,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const refused = priority === "combo-record" && !context.comboMeterOwned;
   const hold = refused
     ? null
-    : burstHold({ board: before, context, cookTier, record, priority });
+    : burstHold({ board: before, context, band, record, priority });
   const holdCooks = short ? 0 : Math.min(empty, affordable);
   const holding = hold?.holding === true;
   /** The fuel fills the Board this Run. */
@@ -646,13 +671,70 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   /** A held Burst: the Fill hold's on the Board as full as it gets, the Record
    *  hold's on a full one only (ADR 0119). */
   const heldBurst = holding && (hold?.kind === "fill" || isFilled);
+  const contextOn = (board: Board) =>
+    contextFromSave({ upgrades: levels, discovery: numbers(sushi[5]) }, board);
+  /** The Consolidation on a Board, as Cook makes it (ADR 0019, 0121). */
+  const consolidationOn = (board: Board) =>
+    consolidation(board, contextOn(board));
+  const consolidationStep = (
+    c: ReturnType<typeof consolidation>,
+    when: string
+  ): NextStep => ({
+    kind: "consolidation",
+    decision:
+      c.freed === 0
+        ? "no Consolidation"
+        : `Consolidation: ${plural(c.freed, "Merge")} of Stranded sushi`,
+    reason: `${when} every pair of Stranded sushi (above the Tier limit ${c.limitBefore}, below Tier ${TOP_TIER}) Merges, lowest Tier first, so the Slots free up for the next fill: ${
+      c.freed === 0
+        ? "none has a pair"
+        : `${plural(c.freed, "Slot")} freed, Tier limit ${c.limitBefore}${c.limitAfter === c.limitBefore ? "" : ` -> ${c.limitAfter}`}`
+    }`,
+    youDoThis: false,
+    sources: ["board read"],
+  });
+  /** The Board after its first Cooks. */
+  const firstCooked = cookedInto(before, cookTier, holdCooks);
+  /** A Cook that costs more than the fuel cap is never paid. */
+  const canCook = cost <= model.fuelCap;
+  const startOn = (board: Board) =>
+    context.windOwned
+      ? burstStart(board, contextOn(board), band, canCook)
+      : null;
+  const firstStart = startOn(firstCooked);
+  /** Pairs above the Tier limit go first where no Fill hold's Burst comes, and
+   *  where its sweeps would have no fodder (ADR 0121). */
+  const isSweepWasted =
+    firstStart !== null &&
+    (!firstStart.starts || cookBandLeft(firstCooked, band) === 0);
+  const first =
+    firstStart !== null && (isSweepWasted || hold?.kind !== "fill")
+      ? consolidationOn(firstCooked)
+      : null;
+  const freedFirst = first?.freed ?? 0;
+  /** The Cooks before the Burst: where a sweep would be wasted, the Slots the
+   *  first Consolidation frees too. */
+  const cooksIn = short
+    ? 0
+    : Math.min(empty + (isSweepWasted ? freedFirst : 0), affordable);
   /** The Board the Burst starts on under a hold. */
-  const cooked = cookedInto(before, cookTier, holdCooks);
+  const cooked =
+    first === null || freedFirst === 0
+      ? firstCooked
+      : cookedInto(
+          first.steps.at(-1)!.prediction,
+          cookTier,
+          cooksIn - holdCooks
+        );
+  /** With the Wind: whether the Burst starts then (ADR 0121). */
+  const start = isSweepWasted ? startOn(cooked) : firstStart;
+  /** The Merges are planned on the Board after its Cooks. */
+  const onCooked = holding || context.windOwned;
   const burstSteps: NextStep[] = [];
   /**
-   * The objective of a Burst played as `mode` on a Board, as Cook plans it:
-   * the Fill hold's Burst is held, played Combo first (ADR 0039), and no
-   * Merge is charged for the Charcoal it frees (ADR 0035).
+   * The objective of a Burst played as `mode` on a Board, as Cook plans it.
+   * Under the Fill hold no Merge is charged for the Charcoal it frees (ADR
+   * 0035).
    */
   const held = isHeld(hold);
   const burstObjective = (mode: BurstMode) => (board: Board) => {
@@ -666,14 +748,34 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       ]
     );
   };
-  /** The plan on a Board of a Burst played as `mode`. */
-  const priorityPlan = (board: Board, mode: BurstMode = "free") => {
-    const result = plan(
+  const planOfWind = (board: Board) => {
+    const { steps, comboScore } = highestFirstBurst(
       board,
-      context,
-      burstObjective(mode)(board),
-      input.budget ?? DEFAULT_BUDGET
+      contextOn(board),
+      band,
+      WIND_PLAN_MERGES
     );
+    return {
+      kind: "plan" as const,
+      steps,
+      comboScore,
+      progressGained: liftProgress(steps),
+    };
+  };
+  const burstText = context.windOwned ? WIND_TEXT : PRIORITY_TEXT[priority];
+  /** Why a Board gets no Burst. */
+  const noMerge = "no Merge gains Progress or frees a Slot";
+  /** The first plan on a Board of a Burst played as `mode`: with the Wind the
+   *  highest pair first (ADR 0121), as Cook plays it. */
+  const priorityPlan = (board: Board, mode: BurstMode = "free") => {
+    const result = context.windOwned
+      ? planOfWind(board)
+      : plan(
+          board,
+          context,
+          burstObjective(mode)(board),
+          input.budget ?? DEFAULT_BUDGET
+        );
     const planned = result.kind === "plan" ? result.steps : [];
     const made = planned.filter((s) => s.kind === "merge").length;
     const gained =
@@ -691,6 +793,16 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       gained,
     };
   };
+  if (first !== null && freedFirst > 0) {
+    // The Slots it frees are Cooked into, and the Burst is weighed on that.
+    burstSteps.push(
+      consolidationStep(
+        first,
+        "before any Burst, as no Wind chain starts from them,"
+      )
+    );
+    after = cooked;
+  }
   if (refused) {
     burstSteps.push({
       kind: "burst",
@@ -699,6 +811,17 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
         "Combo Meter is not owned (Save), so no Combo counts; pick Auto or Push tier",
       youDoThis: false,
       sources: ["save"],
+    });
+  } else if (start !== null && !start.starts && hasPairOn(cooked)) {
+    after = cooked;
+    burstSteps.push({
+      kind: "burst",
+      decision: canCook
+        ? "no Burst yet: keep the pairs for more Cooks"
+        : "no Burst: set a lower Cook tier",
+      reason: `${WIND_TEXT}; ${burstWaitText(start)}`,
+      youDoThis: false,
+      sources: ["board read"],
     });
   } else if (hold !== null && heldBurst && hold.kind === "record") {
     merges = hold.forecast?.merges ?? 0;
@@ -712,14 +835,16 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     });
   } else if (hold !== null && heldBurst) {
     // Fill hold (ADR 0015): the Bursts play on the Board as cooked, sorted
-    // first by Tier going down (ADR 0018, 0119). Every held Burst is played Combo first (ADR 0039).
+    // first by Tier going down (ADR 0018, 0119). The highest pair Merges first (ADR 0121).
     const arrangement = pickArrangement(
       cooked,
-      context,
+      contextOn(cooked),
       burstObjective("held"),
       ADVISOR_ARRANGE_BUDGET,
-      "descending"
+      "descending",
+      band
     );
+    const emptyLeft = emptySlots(cooked);
     const full = priorityPlan(
       arrangement.picked.steps.at(-1)?.prediction ?? cooked,
       "held"
@@ -728,33 +853,19 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     after = full.after;
     burstSteps.push({
       kind: "burst",
-      decision: `Burst on the ${isFilled ? "full Board" : `Board with ${plural(empty - holdCooks, "empty Slot")}`}: ${plural(merges, "Merge")}${full.moves > 0 ? ` and ${plural(full.moves, "Move/Swap")}` : ""}`,
-      reason: `Fill hold — ${hold.reason}; ${isFilled ? `${plural(empty, "Cook")} fill the Board` : `the fuel is there for ${plural(holdCooks, "Cook")}`}, then ${priority === "auto" ? HELD_AUTO_TEXT : PRIORITY_TEXT[priority]}${full.gained === null ? "; no Merge gains Progress or frees a Slot" : `: ${full.gained}`}; sorted first — ${arrangementText(arrangement, context.comboMeterOwned)}`,
+      decision: `Burst on the ${emptyLeft === 0 ? "full Board" : `Board with ${plural(emptyLeft, "empty Slot")}`}: ${plural(merges, "Merge")}${full.moves > 0 ? ` and ${plural(full.moves, "Move/Swap")}` : ""}`,
+      reason: `Fill hold — ${hold.reason}; ${emptyLeft === 0 ? `${plural(cooksIn, "Cook")} fill the Board` : `the fuel is there for ${plural(cooksIn, "Cook")}`}, then ${WIND_TEXT}${full.gained === null ? `; ${noMerge}` : `: ${full.gained}`}; sorted first — ${arrangementText(arrangement, context.comboMeterOwned)}`,
       youDoThis: false,
       sources: ["board read"],
     });
     // The Consolidation (#275, ADR 0019) right after the held Burst.
-    const c = consolidation(
-      after,
-      contextFromSave({ upgrades: levels, discovery: numbers(sushi[5]) }, after)
-    );
+    const c = consolidationOn(after);
     after = c.steps.at(-1)?.prediction ?? after;
-    burstSteps.push({
-      kind: "consolidation",
-      decision:
-        c.freed === 0
-          ? "no Consolidation"
-          : `Consolidation: ${plural(c.freed, "Merge")} of Stranded sushi`,
-      reason: `after the held Burst every pair of Stranded sushi (above the Tier limit ${c.limitBefore}, below Tier ${TOP_TIER}) Merges, lowest Tier first, so the Slots free up for the next fill: ${
-        c.freed === 0
-          ? "none has a pair"
-          : `${plural(c.freed, "Slot")} freed, Tier limit ${c.limitBefore}${c.limitAfter === c.limitBefore ? "" : ` -> ${c.limitAfter}`}`
-      }`,
-      youDoThis: false,
-      sources: ["board read"],
-    });
+    burstSteps.push(consolidationStep(c, "after the held Burst"));
   } else {
-    const result = priorityPlan(holding ? cooked : before);
+    // With the Wind Cook merges after its Cooks, which are the fodder.
+    const board = onCooked ? cooked : before;
+    const result = priorityPlan(board);
     merges = result.merges;
     after = result.after;
     burstSteps.push({
@@ -765,8 +876,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
           : `Burst of ${plural(merges, "Merge")}${result.moves > 0 ? ` and ${plural(result.moves, "Move/Swap")}` : ""}`,
       reason:
         result.gained === null
-          ? `${PRIORITY_TEXT[priority]}; no Merge gains Progress or frees a Slot`
-          : `${PRIORITY_TEXT[priority]}: ${result.gained}${context.windOwned ? "" : "; Heat of the East Wind is not owned, so no Wind chains"}`,
+          ? `${burstText}; ${noMerge}`
+          : `${burstText}: ${result.gained}${context.windOwned ? "" : "; Heat of the East Wind is not owned, so no Wind chains"}`,
       youDoThis: false,
       sources: ["board read"],
     });
@@ -774,7 +885,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
 
   // Cooks and Merges repeat while fuel and Slots allow: the Board ends full
   // when the fuel covers every Slot the Merges free.
-  const cooks = short ? 0 : Math.min(empty + merges, affordable);
+  const cooks = short ? 0 : Math.min(empty + freedFirst + merges, affordable);
 
   // Shakers (#242), each by the Spice Script (ADR 0120). For Salt and Pepper it
   // Cooks the Board full first, so they go before the Merges free Slots again.
@@ -832,7 +943,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
 
   // Saffron on the parked Board, with the fuel the Cooks and the uses leave.
   const filled = parkedLayout(
-    cookedInto(after, cookTier, heldBurst ? cooks - holdCooks : cooks),
+    cookedInto(after, cookTier, onCooked ? cooks - cooksIn : cooks),
     model
   ).board;
   const saffronFuel = fuelOn(filled, Math.max(0, fuel - cooks * cost));

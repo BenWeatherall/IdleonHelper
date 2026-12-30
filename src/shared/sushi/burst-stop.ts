@@ -6,13 +6,18 @@
  * Tier limit keeps from pairing, so the next Burst climbs from the Cook band
  * to about T50 and stops.
  *
- * Eight next-Burst forecasts take seconds on a full Board, so the Cook Script asks the
+ * Eight next-Burst forecasts sort and play a full Board each, so the Cook Script asks the
  * planning worker for the stop while the Burst plays (ADR 0014).
  */
 import { arrangementOrder } from "./arrange";
 import type { Board, SushiContext } from "./board";
-import { type BurstForecast, cookedFull, HOLD_BUDGET, planBurst } from "./hold";
-import { type Budget, comboObjective, liftProgress } from "./planner";
+import {
+  type BurstForecast,
+  type CookBand,
+  cookedFull,
+  highestFirstBurst,
+} from "./hold";
+import { liftProgress } from "./planner";
 import { planPark } from "./sort";
 
 /** Only the last 8 plan ends are weighed (ADR 0048). */
@@ -55,21 +60,18 @@ export const planEndsOf = (
 
 /**
  * The next Burst after a stop at `end`: its Board cooked full at the Cook
- * tier with no Cook bonus, put in the descending Arrangement and played
- * Combo first under `budget`; its lift Progress.
+ * tier with no Cook bonus, put in the descending Arrangement and played the
+ * highest pair first (ADR 0121); its lift Progress.
  */
 export const nextBurstProgress = (
   end: Pick<PlanEnd, "board" | "context">,
-  cookTier: number,
-  budget: Budget = HOLD_BUDGET
+  band: CookBand
 ): number => {
-  const filled = cookedFull(end.board, cookTier);
+  const filled = cookedFull(end.board, band.tier);
   const arranged =
     planPark(filled, end.context, arrangementOrder(filled, "descending")).at(-1)
       ?.prediction ?? filled;
-  return liftProgress(
-    planBurst(arranged, end.context, () => comboObjective(), budget).steps
-  );
+  return liftProgress(highestFirstBurst(arranged, end.context, band).steps);
 };
 
 /** One plan end as the stop weighs it. */
@@ -94,8 +96,7 @@ export type BurstStop = {
 export type BurstStopInputs = {
   /** The forecast Burst's plan ends, in order (`planEndsOf`). */
   readonly ends: readonly PlanEnd[];
-  readonly cookTier: number;
-  readonly budget?: Budget;
+  readonly band: CookBand;
 };
 
 /**
@@ -106,8 +107,7 @@ export type BurstStopInputs = {
  */
 export const burstStop = (
   inputs: BurstStopInputs,
-  next: (end: PlanEnd) => number = (end) =>
-    nextBurstProgress(end, inputs.cookTier, inputs.budget)
+  next: (end: PlanEnd) => number = (end) => nextBurstProgress(end, inputs.band)
 ): BurstStop | null => {
   const ends = inputs.ends.slice(-STOP_PLAN_ENDS);
   const last = ends.at(-1);
