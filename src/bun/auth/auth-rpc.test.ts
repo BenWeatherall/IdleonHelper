@@ -22,6 +22,7 @@ mock.module("./google-device-flow", () => ({
     expires_in: 1800,
     interval: 5,
   }),
+  refreshIdToken: async () => "id",
   pollForToken: ({ signal }: { signal: AbortSignal }) => {
     pollSignals.push(signal);
     return new Promise((_, reject) => {
@@ -31,6 +32,10 @@ mock.module("./google-device-flow", () => ({
     });
   },
 }));
+
+// Never the real one of this PC.
+mock.module("./app-sign-in-file", () => ({ appSignInFile: {} }));
+mock.module("./app-sign-out-mark", () => ({ appSignOutMark: {} }));
 
 mock.module("../utils/index", () => ({
   logger: { log: () => {}, warn: () => {}, error: () => {} },
