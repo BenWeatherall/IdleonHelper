@@ -1,6 +1,6 @@
 # 02 Run it on a PC with a scaled display
 
-State: open. Needs the PC on which the helper failed.
+State: works at 150 % on the owner's PC (2026-12-30). Open: the PC on which the helper failed, and 125, 175 and 200 %.
 
 1. Note Windows' display scaling (Settings, System, Display, Scale).
 2. Start a Script that opens a panel, and look for the log lines that begin with `Game window`. The first names the size, the title bar, the scale and the misfit. A misfit under 0.05 is good; 0.003 to 0.01 was usual here.

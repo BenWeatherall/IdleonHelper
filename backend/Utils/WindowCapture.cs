@@ -91,7 +91,9 @@ public static class WindowCapture
             if (Known(hwnd, (client.Width, client.Height)) is { } known) return (client, known);
             if (Measure(hwnd, client) is { } at)
             {
-                if (!window.IsFit(hwnd) || Viewport.Exact(at.TitleBar) is not { } exact) return (client, at);
+                if (!window.IsFit(hwnd)) return (client, at);
+                // At this size the picture begins right under the title bar.
+                var exact = Viewport.Exact(at.Top);
                 using (client)
                 using (var frame = PictureScaler.ToFrame(client, at))
                 {
@@ -114,7 +116,8 @@ public static class WindowCapture
     /// <summary>
     /// The window made the size in which the picture is exact, and its client
     /// area once it shows there what `frame` shows. Null, and the size as it
-    /// was, when it does not: the picture may lie half a pixel off.
+    /// was, when it does not: with some display scalings the rounding leaves it
+    /// a pixel larger.
     /// </summary>
     private static Mat? PrintExact(GameWindow window, IntPtr hwnd, Viewport exact, Mat frame, CancellationToken ct)
     {
@@ -172,7 +175,7 @@ public static class WindowCapture
         var at = found.At;
         _measured = new Measured(hwnd, dpi, at);
         Log.Info($"Game window {client.Width}x{client.Height} at display scaling {Scaling(hwnd)} %: "
-            + $"title bar {at.TitleBar:F2}, picture at {at.Left:F1},{at.Top:F1}, scale {at.Scale:F4}, misfit {found.Misfit:F4}");
+            + $"title bar {at.TitleBar}, picture {at.Width}x{at.Height} at {at.Left},{at.Top}, misfit {found.Misfit:F4}");
         return at;
     }
 

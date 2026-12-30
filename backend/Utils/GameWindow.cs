@@ -65,10 +65,10 @@ internal sealed class GameWindow(GameProgram program)
   private const double ScaledFit = 1.25;
 
   /// <summary>
-  /// Rows left out of that, so that the window's height sets the scale for any
-  /// title bar ViewportFinder looks for: only then can it tell each from the next.
+  /// Rows left out of that, so that the window's height sets the scale. Then
+  /// the picture begins right under the title bar, which so is measured with it.
   /// </summary>
-  private const int ScaledFitLess = (int)ViewportFinder.Around + 2;
+  private const int ScaledFitLess = 8;
   private const int UnscaledDpi = 96;
 
   /// <summary>How long the window may take to leave the maximized state. A guess: the game can stall.</summary>

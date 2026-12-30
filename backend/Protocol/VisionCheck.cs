@@ -11,14 +11,18 @@ namespace IdleonHelperBackend.Protocol;
 /// </summary>
 internal static class VisionCheck
 {
-  /// <summary>Window size, title bar, and the display scaling that Windows would name for it.</summary>
-  private static readonly (int Width, int Height, double Bar, int Dpi)[] Windows =
+  /// <summary>The picture in its window, and the dots per inch Windows names for the display.</summary>
+  private static readonly (Viewport At, int Dpi)[] Windows =
   [
-    // The window's own size on a scaled display: 125, 150 and 200 %, and bars that are not as expected.
-    (1200, 707, 40, 120), (1200, 715, 48, 144), (1200, 715, 46.5, 144), (1200, 715, 43, 144), (1200, 731, 64, 192),
-    (1200, 715, 32, 144),
-    // Sizes the window may keep.
-    (1440, 842, 32, 96), (1920, 1040, 48, 144), (3440, 1400, 32, 96), (1200, 723, 46.5, 144), (1300, 1000, 48, 144),
+    // As measured on the live game at 150 %: the picture on whole pixels, one side a little more than the other.
+    (new(1200, 715, 48, 6, 48, 1188, 668), 144), (new(1200, 714, 48, 8, 48, 1184, 666), 144),
+    (new(1200, 716, 48, 5, 48, 1190, 669), 144), (new(1201, 723, 48, 1, 48, 1200, 675), 144),
+    (new(1440, 858, 48, 0, 48, 1440, 810), 144),
+    // At 100 %, also when Windows names another scaling.
+    (Viewport.Below(1200, 707, 32), 96), (Viewport.Below(1440, 842, 32), 96), (Viewport.Below(1920, 1112, 32), 96),
+    (Viewport.Below(3440, 1400, 32), 96), (Viewport.Below(1200, 715, 32), 144),
+    // Other scalings, as reckoned: 125 and 200 %.
+    (Viewport.Below(1200, 707, 40), 120), (Viewport.Below(1200, 731, 64), 192), (Viewport.Below(1300, 1000, 48), 144),
   ];
 
   /// <summary>Of 255. The window holds whole levels, and winning pixels back makes that rounding larger. The readers ask for far more.</summary>
@@ -28,24 +32,22 @@ internal static class VisionCheck
   {
     var failures = 0;
     using var picture = Picture();
-    foreach (var (width, height, bar, dpi) in Windows)
+    foreach (var (truth, dpi) in Windows)
     {
-      var truth = new Viewport(width, height, bar);
       using var client = Draw(picture, truth);
-      var found = ViewportFinder.Find(client, Viewport.Expected(width, height, dpi));
-      var off = found is { } it ? Math.Abs(it.At.TitleBar - bar) : double.PositiveInfinity;
-      var worst = found is { } at ? Worst(picture, client, at.At) : double.PositiveInfinity;
-      failures += Report(off <= 0.07 && worst <= WorstAllowed, $"{width}x{height}, title bar {bar}",
-        $"title bar off by {off:F3}, pixels by up to {worst}");
+      var found = ViewportFinder.Find(client, Viewport.Expected(truth.ClientWidth, truth.ClientHeight, dpi));
+      var worst = found is { } it ? Worst(picture, client, it.At) : double.PositiveInfinity;
+      failures += Report(found?.At == truth && worst <= WorstAllowed,
+        $"{truth.ClientWidth}x{truth.ClientHeight}, title bar {truth.TitleBar}, {dpi} dpi", $"found {found}, pixels off by up to {worst}");
     }
 
     using (var flat = new Mat(723, 1200, MatType.CV_8UC3, new Scalar(40, 40, 40)))
       failures += Report(ViewportFinder.Find(flat, Viewport.Expected(1200, 723, 144)) == null,
         "a window with no picture is not measured", "it was");
 
-    var frame = new Viewport(960, 572, 32);
+    var frame = Viewport.Expected(960, 572, 96);
     failures += Report(frame.IsFrame && frame.ToClient(714, 539) == (714, 539), "a Frame's points stay", "they moved");
-    var scaled = new Viewport(1200, 723, 48);
+    var scaled = Viewport.Expected(1200, 723, 144);
     // The middle of a game pixel, 1.25 times as far from the picture's corner.
     failures += Report(scaled.ToClient(0, 32) == (0, 48) && scaled.ToClient(714, 539) == (893, 682),
       "a point goes to the pixel that shows it", $"{scaled.ToClient(0, 32)}, {scaled.ToClient(714, 539)}");
@@ -61,27 +63,31 @@ internal static class VisionCheck
     return isRight ? 0 : 1;
   }
 
-  /// <summary>With a title bar of whole pixels there is a size that shows the picture as it is.</summary>
+  /// <summary>One size shows the picture as it is, and a picture that is not quite so is told from it.</summary>
   private static int Exact(Mat picture)
   {
     var failures = 0;
     foreach (var bar in new[] { 40, 48, 64 })
     {
-      var at = Viewport.Exact(bar)!.Value;
+      var at = Viewport.Exact(bar);
       using var client = Draw(picture, at);
       using var frame = PictureScaler.ToFrame(client, at);
       using var own = new Mat(frame, new Rect(0, Viewport.FrameTitleBar, picture.Width, picture.Height));
       var worst = Cv2.Norm(own, picture, NormTypes.INF);
       failures += Report(at.IsExact && worst == 0, $"{at.ClientWidth}x{at.ClientHeight}, title bar {bar}: exact", $"off by up to {worst}");
 
-      using var large = Draw(picture, new Viewport(1200, 675 + bar - 8, bar));
-      using var wonBack = PictureScaler.ToFrame(large, new Viewport(1200, 675 + bar - 8, bar));
-      using var half = Draw(picture, at with { TitleBar = bar - 1 });
-      using var halfOff = PictureScaler.ToFrame(half, at);
-      failures += Report(PictureScaler.IsSamePlace(frame, wonBack) && !PictureScaler.IsSamePlace(halfOff, wonBack),
-        $"title bar {bar}: half a pixel off is told from the right place", "it is not");
+      var larger = Viewport.Below(1200, 667 + bar, bar);
+      using var large = Draw(picture, larger);
+      using var wonBack = PictureScaler.ToFrame(large, larger);
+      failures += Report(PictureScaler.IsSamePlace(frame, wonBack), $"title bar {bar}: the exact picture is known again", "it is not");
+      foreach (var other in new[] { at with { Width = 961 }, at with { Height = 541 }, at with { Left = 1 }, at with { Top = bar - 1 } })
+      {
+        using var drawn = Draw(picture, other);
+        using var wrong = PictureScaler.ToFrame(drawn, at);
+        failures += Report(!PictureScaler.IsSamePlace(wrong, wonBack),
+          $"title bar {bar}: {other.Width}x{other.Height} at {other.Left},{other.Top} is not taken for it", "it is");
+      }
     }
-    failures += Report(Viewport.Exact(46.5) is null, "a bar between two pixels has no exact size", "it has");
     return failures;
   }
 
@@ -114,7 +120,7 @@ internal static class VisionCheck
     Bilinear(exact, drawn, at);
     var client = new Mat();
     drawn.ConvertTo(client, MatType.CV_8U);
-    using var bar = new Mat(client, new Rect(0, 0, client.Width, (int)Math.Ceiling(at.TitleBar)));
+    using var bar = new Mat(client, new Rect(0, 0, client.Width, at.TitleBar));
     bar.SetTo(new Scalar(90, 80, 70));
     return client;
   }
@@ -127,12 +133,12 @@ internal static class VisionCheck
     to.Create(at.ClientHeight, at.ClientWidth, MatType.CV_32FC3);
     Parallel.For(0, to.Height, y =>
     {
-      var sy = Math.Clamp((y + 0.5 - at.Top) / at.Scale - 0.5, 0, from.Height - 1);
+      var sy = Math.Clamp((y + 0.5 - at.Top) * from.Height / at.Height - 0.5, 0, from.Height - 1);
       var y0 = Math.Min((int)sy, from.Height - 2);
       var fy = Weight(sy - y0);
       for (var x = 0; x < to.Width; x++)
       {
-        var sx = Math.Clamp((x + 0.5 - at.Left) / at.Scale - 0.5, 0, from.Width - 1);
+        var sx = Math.Clamp((x + 0.5 - at.Left) * from.Width / at.Width - 0.5, 0, from.Width - 1);
         var x0 = Math.Min((int)sx, from.Width - 2);
         var fx = Weight(sx - x0);
         var mixed = new Vec3f();

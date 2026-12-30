@@ -283,7 +283,15 @@ internal static class RestartCheck
   private static Task FitLeftAlone()
   {
     using var standIn = new StandIn();
-    new GameWindow(standIn.Program).Fitted(default);
+    var window = new GameWindow(standIn.Program);
+    // It opens at the size for 100 % display scaling. This PC may use another.
+    var (width, height) = GameWindow.FitSize(GameWindow.Dpi(window.Handle()));
+    if ((width, height) != (StandIn.Width, StandIn.Height))
+    {
+      window.Fitted(default);
+      Equal($"{width}x{height}", standIn.NextLine(), "the size on this display");
+    }
+    window.Fitted(default);
     standIn.ExpectNotAsked();
     return Task.CompletedTask;
   }
@@ -301,7 +309,7 @@ internal static class RestartCheck
     var hwnd = window.Fitted(default);
     if (IsZoomed(hwnd)) throw new Exception("the window is still maximized");
     GetWindowRect(hwnd, out var r);
-    Equal((GameWindow.FitWidth, GameWindow.FitHeight), (r.Right - r.Left, r.Bottom - r.Top), "the size");
+    Equal(GameWindow.FitSize(GameWindow.Dpi(hwnd)), (r.Right - r.Left, r.Bottom - r.Top), "the size");
   }
 
   private static async Task StaysLargeWindow()

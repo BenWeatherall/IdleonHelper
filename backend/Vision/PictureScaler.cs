@@ -36,7 +36,7 @@ public static class PictureScaler
   {
     if (at.IsFrame) return client.Clone();
     var frame = new Mat(Viewport.FrameHeight, Viewport.PictureWidth, MatType.CV_8UC3);
-    var barHeight = Math.Clamp((int)Math.Round(at.TitleBar), 1, client.Height);
+    var barHeight = Math.Clamp(at.TitleBar, 1, client.Height);
     using (var bar = new Mat(client, new Rect(0, 0, client.Width, barHeight)))
     using (var to = new Mat(frame, new Rect(0, 0, frame.Width, Viewport.FrameTitleBar)))
       Cv2.Resize(bar, to, to.Size(), 0, 0, InterpolationFlags.Area);
@@ -44,16 +44,16 @@ public static class PictureScaler
     using var place = new Mat(frame, new Rect(0, Viewport.FrameTitleBar, Viewport.PictureWidth, Viewport.PictureHeight));
     if (at.IsExact)
     {
-      using var own = new Mat(client, new Rect((int)at.Left, (int)at.Top, Viewport.PictureWidth, Viewport.PictureHeight));
+      using var own = new Mat(client, new Rect(at.Left, at.Top, Viewport.PictureWidth, Viewport.PictureHeight));
       own.CopyTo(place);
       return frame;
     }
 
     using var wide = new Mat();
     client.ConvertTo(wide, MatType.CV_32F);
-    using var rows = Solve(wide, Viewport.PictureHeight, at.Scale, at.Top);
+    using var rows = Solve(wide, Viewport.PictureHeight, at.Top, at.Height);
     using var turned = rows.T().ToMat();
-    using var columns = Solve(turned, Viewport.PictureWidth, at.Scale, at.Left);
+    using var columns = Solve(turned, Viewport.PictureWidth, at.Left, at.Width);
     using var picture = columns.T().ToMat();
     picture.ConvertTo(place, MatType.CV_8U);
     using var ends = Mat.FromPixelData(1, 256, MatType.CV_8U, Ends);
@@ -61,24 +61,20 @@ public static class PictureScaler
     return frame;
   }
 
-  /// <summary>The window rows whose middle lies in the picture.</summary>
-  private static (int First, int Last) Covered(int seen, int size, double scale, double start) =>
-    (Math.Max(0, (int)Math.Ceiling(start - 0.5)),
-      Math.Min(seen - 1, (int)Math.Ceiling(start + size * scale - 0.5) - 1));
-
   /// <summary>
   /// The `size` source rows behind the rows of `seen`. Each seen row mixes two
   /// neighbours, so the normal equations are tridiagonal; whole rows are
   /// eliminated at once.
   /// </summary>
-  private static Mat Solve(Mat seen, int size, double scale, double start)
+  private static Mat Solve(Mat seen, int size, int start, int length)
   {
+    var scale = length / (double)size;
     var width = seen.Width * seen.Channels();
     var diagonal = new float[size];
     var next = new float[size];
     var solved = new Mat(size, seen.Width, seen.Type(), Scalar.All(0));
 
-    var (first, last) = Covered(seen.Height, size, scale, start);
+    var (first, last) = (Math.Max(0, start), Math.Min(seen.Height, start + length) - 1);
     for (var row = first; row <= last; row++)
     {
       var (i, share) = Mix((row + 0.5 - start) / scale - 0.5, size);
@@ -116,7 +112,7 @@ public static class PictureScaler
   /// <summary>
   /// Whether two Frames show one picture at the same place, though parts of it
   /// moved in between: far fewer pixels differ than with one of them a pixel
-  /// aside. Half a pixel off, it is no better.
+  /// aside. A picture that is a pixel too wide is no better than one aside.
   /// </summary>
   internal static bool IsSamePlace(Mat one, Mat two)
   {
@@ -137,24 +133,26 @@ public static class PictureScaler
 
   /// <summary>Levels, of 255: more than winning back leaves, and less than an edge moved by half a pixel.</summary>
   private const int SameWithin = 6;
-  private const double SameShare = 0.5;
+  private const double SameShare = 0.3;
 
   /// <summary>
-  /// How badly game pixels explain what is seen in some columns of the window,
+  /// How badly `size` game pixels, drawn from `start` over `length`, explain
+  /// what is seen in some columns (or turned rows) of the window,
   /// 0 to 1 of its contrast. Only from scale 1 up does it say anything: then
   /// there are more window pixels than game pixels, and only the right place
   /// and scale fit them all.
   /// </summary>
-  internal static double Misfit(Mat columns, Viewport at)
+  internal static double Misfit(Mat columns, int size, int start, int length)
   {
-    using var solved = Solve(columns, Viewport.PictureHeight, at.Scale, at.Top);
+    var scale = length / (double)size;
+    using var solved = Solve(columns, size, start, length);
     var width = columns.Width * columns.Channels();
-    var first = Math.Max(0, (int)Math.Ceiling(at.Top - 0.5) + 2);
-    var last = Math.Min(columns.Height - 1, (int)Math.Floor(at.Top + Viewport.PictureHeight * at.Scale - 0.5) - 2);
+    var first = Math.Max(0, start) + 2;
+    var last = Math.Min(columns.Height, start + length) - 3;
     double wrong = 0, contrast = 0;
     for (var row = first; row <= last; row++)
     {
-      var (i, share) = Mix((row + 0.5 - at.Top) / at.Scale - 0.5, Viewport.PictureHeight);
+      var (i, share) = Mix((row + 0.5 - start) / scale - 0.5, size);
       var seen = Row(columns, row, width);
       var before = Row(columns, row - 1, width);
       var one = Row(solved, i, width);
