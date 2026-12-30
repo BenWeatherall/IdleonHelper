@@ -243,16 +243,12 @@ try {
     log: at("backend.log"),
   });
 
-  step("Package it and run every test, side by side (a few minutes)");
+  step("Package it");
   // Both are waited for, so that nothing still runs when the copy goes.
   const jobs = await Promise.allSettled([
     must("bun run package", [bun, "run", "package"], {
       cwd: source,
       log: at("package.log"),
-    }),
-    must("bun run test", [bun, "run", "test"], {
-      cwd: source,
-      log: at("test.log"),
     }),
     tryWrapper(),
   ]);
@@ -261,6 +257,13 @@ try {
       throw job.reason;
     }
   }
+
+  // Alone: some tests have a time limit, and packaging beside them breaks it.
+  step("Run every test (a few minutes)");
+  await must("bun run test", [bun, "run", "test"], {
+    cwd: source,
+    log: at("test.log"),
+  });
   const testLog = await readFile(at("test.log"), "utf8");
   console.log(/^ *\d+ pass$[\s\S]*^Ran .*$/m.exec(testLog)?.[0] ?? "tests ok");
 
