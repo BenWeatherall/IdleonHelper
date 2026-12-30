@@ -144,10 +144,10 @@ describe("the Cook Script's planning off the Bun main thread, timed", () => {
   it("a cancel during planning ends the wait at once, and the next request is answered", async () => {
     const token = createCancellationToken();
     const started = performance.now();
-    const pending = planning.answer(holdRequest, token);
+    const pending = planning.answer(planRequest, token);
     setTimeout(() => token.cancel(), 20);
     await expect(pending).rejects.toBeInstanceOf(OperationCancelledError);
-    // The forecast alone takes hundreds of ms; the cancel does not wait for it.
+    // The plan alone takes hundreds of ms; the cancel does not wait for it.
     expect(performance.now() - started).toBeLessThan(20 + BUDGET_MS);
 
     const again = createCancellationToken();
