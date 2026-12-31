@@ -4,7 +4,7 @@ _Builds on ADR 0079. Changes its rule 4 and ADR 0064's rule 1 for elements that 
 
 Every **Script** finds its own way to its screen today, by images, fixed points and keys held for fixed times. From now on one model knows where the game is and how to get elsewhere: a Script asks for "Sushi Station open", and the helper finds the way there from any map.
 
-1. **Several small states, not one machine.** Map, position, **Open screen** and what lies over it are tracked apart. One machine would need a state for every mix of them.
+1. _(Replaced by ADR 0200: one machine for the **Location**, with AUTO, the keys and the camera as attributes.)_ **Several small states, not one machine.** Map, position, **Open screen** and what lies over it are tracked apart. One machine would need a state for every mix of them.
 2. **A move says four things**: what must be true before it, what to do, what is true after it, and what it costs. The route is the cheapest row of moves from here to the goal.
 3. **The game says where it is, not the model.** After each move the state is read again. When it is not the one expected, the route is planned anew, up to a limit. "Cannot tell" stays an answer, and nothing is clicked on it.
 4. **An element has two sources**: the game's own **Drawn picture**, and the image as before. Where only one can be had, it is used alone. Where both are had and disagree, nothing is clicked.

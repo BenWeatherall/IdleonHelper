@@ -1,0 +1,39 @@
+# One location machine, and each game-node knows its way out
+
+_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Nothing of it is built yet._
+
+ADR 0123 gave each trip its own list of moves. A place that one trip knows is unknown to the next, AUTO is part of the state of one trip, and what is open is closed with Escape, whatever it is. One machine was rejected because "the states multiply". They do only when AUTO, the keys and the camera count as states. They do not.
+
+## The decision
+
+1. **One machine knows the Location**: the map the character is on, and the **Game-node** open over it, if any. Leaving the **Game-node** leads back to that same map.
+2. **A self-contained part of the game is one Game-node**, such as the Sushi Station, Construction or Alchemy. The location machine does not see inside it.
+3. **An edge into a Game-node starts anywhere or on a certain map.** By the Codex or the attacks it starts anywhere, and no teleport is planned. By a thing on a map it starts on that map. A **Game-node** can have several edges in: the Sushi Station opens in the World 7 town and at Sushi Perimeter.
+4. **AUTO, the keys, the camera and the teleports left are attributes, not states.** An edge or a **Game-node** says what it needs, such as AUTO off, and that is seen to right before it acts. They never make two places out of one.
+5. **A walk, a rope and a look for a button are steps of an edge**, not places.
+6. **Every Game-node can say whether it is open, and has a way out from each state inside it.** The way out answers "out", "blocked" with the reason, or "cannot tell". Going from one **Game-node** to another always takes the first one's way out.
+7. **A Game-node may have a machine of its own** for its tabs, panels and modes. Only that machine moves inside it.
+
+## What follows
+
+- **Blocked is an answer, not a failure to hide.** An unfinished Minehead game takes every click, so its way out says so and gives nothing up. A Summoning match under way and the Emperor's fight do the same.
+- **Legumulyte's ledge is a spot on a map**, not a **Game-node**: nothing opens there. The Emperor's fight is a map of its own.
+- **A mode is never left on**, such as MOVE in the Sushi Station or trash in Construction: the way out turns it off. An Escape does not.
+- Leaving first costs about one input more than letting the Codex take the open screen's place.
+
+## Which Game-nodes start anywhere
+
+Read in the game's code on 2027-01-01, all 14 buttons of Quick Ref: `docs/game-data/whereabouts.md`. Of the parts our **Scripts** use, only Storage, Alchemy and Construction have one. Farming, Summoning, the Weekly Battle, the Sushi Station, Research and Minehead open only from things on certain maps, so their teleports stay.
+
+## Considered Options
+
+- **Keep a list of moves for each trip.** Rejected: each new place is written again for every trip, and no trip can start from another's screen in a way made for that screen.
+- **One machine with every tab and mode in it.** Rejected: that is where the states multiply.
+- **Let the Codex take the place of the open screen.** Faster by about one input. Rejected: a mode could stay on.
+
+## Consequences
+
+- The planner (`_shared/route/route.ts`) stays. The lists of the trips and of the shared panels become edges of the one machine, one at a time, beside the old ones.
+- A test asks of every **Game-node**: can it be entered, can it be left from each state, and can each other one be reached from it.
+- The five ways to change the map become one.
+- Without the debug port the images are the way, as before.

@@ -83,7 +83,28 @@ From N.js, on map 258: place 10, from x 58 to 260 at y 727. The character walks 
 
 ## Quick Ref
 
-From N.js: with the Codex open on tab 2 and drawn, a click in x 399 to 940, y 125 to 417 of the game counts for button `floor((x - 399) / 108) + 5 * floor((y - 122) / 108)`, when that button's flag is 1. Construction's middle is so (777, 316) on a **Frame**, the point our Scripts clicked before. When the game sets a flag to 1 is `unknown`: a 0 is not taken for "locked", only for "no click now".
+From N.js: with the Codex open on tab 2 and drawn, a click in x 399 to 940, y 125 to 417 of the game counts for button `floor((x - 399) / 108) + 5 * floor((y - 122) / 108)`, when that button's flag is 1. Construction's middle is so (777, 316) on a **Frame**, the point our Scripts clicked before. The flags are set in the `init` of the script (N.js), by what is unlocked then: see the table. How often that runs is `unknown`, so a 0 is not taken for "locked", only for "no click now".
 
 - **AUTO and the bottom bar** are read along: `PlayerAutoMoveTOGGLE`, and the middle of ATTACKS, AUTO, ITEMS, CODEX, MAP and PLAYERS as drawn (names in `open-screen.md`). Live on 2026-12-28 the six places matched the recorded boxes.
-- **Quick Ref buttons** by number (N.js): 1 Storage, 5 Alchemy, 8 Construction.
+- **Quick Ref buttons** by number are in the table below.
+
+What each button sets, `MenuType` and `MenuType2`, and what sets its flag: `game code`, from `_event_cardQuickRef` and `init` of `ActorEvents_312`, read 2027-01-01. The same day all 14 flags were 1 live. The names of 1, 5 and 8 are `verified`; the others are `inferred` from the code that handles their screen, and none of those was opened live.
+
+| Button | Opens                                                                       | Sets            | Its flag is 1                                          |
+| ------ | --------------------------------------------------------------------------- | --------------- | ------------------------------------------------------ |
+| 0      | Anvil                                                                       | 0.1, 2          | always                                                 |
+| 1      | Storage; not in a dungeon                                                   | 1, 6            | always                                                 |
+| 2      | Stamps                                                                      | 1, 14           | `NPCdialogue.Mr_Pigibank` >= 9999                      |
+| 3      | Tasks                                                                       | 0, 23           | `NPCdialogue.Grasslands_Gary` >= 9999                  |
+| 4      | Obols                                                                       | 0.2, 5          | `NPCdialogue.Obol_Altar` >= 2                          |
+| 5      | Alchemy                                                                     | 0.78, 21        | `NPCdialogue.Builder_Bird` >= 2                        |
+| 6      | By `OptionsListAccount[489]`: 2 Bubba, 1 the kangaroo (`Roo`), else the owl | 0, 94, 65 or 64 | always                                                 |
+| 7      | Arcade; not in a dungeon                                                    | 0, 35           | `NPCdialogue.Builder_Bird` >= 2                        |
+| 8      | Construction                                                                | 0, 28           | `KillsLeft2Advance[50][0]` < 1                         |
+| 9      | Gaming; not in a dungeon                                                    | 0, 45           | `KillsLeft2Advance[150][0]` < 1                        |
+| 10     | 3D Printer                                                                  | 0, 30           | `KillsLeft2Advance[50][0]` < 1 and `TowerInfo[0]` >= 1 |
+| 11     | Sneaking (`Ninja`)                                                          | 0, 56           | `Ninja("EmporiumBonus", 0)` is 1                       |
+| 12     | Spelunking                                                                  | 0, 82           | `Spelunk("QuickRefUnlocked")` is 1                     |
+| 13     | The tournament                                                              | 0, 98           | always                                                 |
+
+Farming, Summoning, the Weekly Battle, the Sushi Station, Research and Minehead have no button. In N.js things on a map open them. Two open from more than the World 7 town: the Sushi Station also at place 0 of map 318, Sushi Perimeter, and Minehead also from a scene of its own (`SceneEvents_151`), with `Grid_Bonus` 129; which map that is, is `unknown`. Neither was tried live.

@@ -117,7 +117,15 @@ _Avoid_: Current menu, layout, page
 
 **Live whereabouts**:
 Where the character is by the game's own state, with what a teleport would take and whether the game lets it move, read over its debug port. Like the **Open screen** it often cannot be told.
-_Avoid_: Position, location; whereabouts alone, which are those read from a **Save**
+_Avoid_: Position; whereabouts alone, which are those read from a **Save**
+
+**Location**:
+Where the player is in the game as a whole: the map the character is on, and the **Game-node** open over it, if any. AUTO, the camera and where on the map the character stands are not part of it. The helper learns it from the **Live whereabouts** or a **Frame**.
+_Avoid_: Place, position, state (alone)
+
+**Game-node**:
+A self-contained part of the game that opens over a map and is left back to that same map, such as the Sushi Station, Construction or Alchemy. It has its own way out, and may have places of its own inside. Some open from any map, by the Codex or the attacks; others only on certain maps.
+_Avoid_: Minigame, screen, panel, map node
 
 **Drawn picture**:
 A picture the game is drawing at this moment, with its box and the name of the place its scripts keep it in, read over its debug port. It is the game's own, not cut from a **Frame**, and says nothing of what lies over it.
