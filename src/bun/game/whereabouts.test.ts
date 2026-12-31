@@ -220,6 +220,21 @@ test("is not settled between maps or while the game holds the character", () => 
   );
 });
 
+test("changes maps from the fade out until the next one is there", () => {
+  const isChanging = (engine: object): boolean => {
+    const game = townGame();
+    Object.assign(game.engine, engine);
+    return whereaboutsOf(read(game), null)!.isChangingMap;
+  };
+  expect(isChanging({ sceneInitialized: true })).toBe(false);
+  expect(isChanging({ leave: { active: true } })).toBe(true);
+  // Faded out, the next map not entered yet.
+  expect(isChanging({ leave: { active: false } })).toBe(true);
+  expect(isChanging({ sceneInitialized: false })).toBe(true);
+  expect(isChanging({ enter: { active: true } })).toBe(true);
+  expect(isChanging({ enter: { active: false } })).toBe(false);
+});
+
 test("the Quick Ref buttons that take a click, only while the tab is drawn", () => {
   const game = townGame();
   expect(whereaboutsOf(read(game), null)?.quickRef).toBeNull();

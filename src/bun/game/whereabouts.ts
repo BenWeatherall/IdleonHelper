@@ -173,7 +173,10 @@ export const READ_WHEREABOUTS = `function () {
     scene: ask(() => engine.scene.name, "string"),
     character: number(() => all.GetPlayersUsernames.indexOf(all.UserInfo[0])),
     map: number(() => all.CurrentMap),
-    isChanging: active(engine.enter) || active(engine.leave),
+    // The fade out is over some moments before the next map is entered, and
+    // "leave" is there until then.
+    isChanging:
+      Boolean(engine.leave) || active(engine.enter) || engine.sceneInitialized === false,
     hasFocus: ask(() => document.hasFocus(), "boolean"),
     blockMovement: number(() => all.BlockMovement),
     camera: cameraX === null || cameraY === null ? null : { x: cameraX, y: cameraY },

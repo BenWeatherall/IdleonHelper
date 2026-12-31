@@ -62,8 +62,12 @@ const READ_MS = 1000;
 /** Late answers in a row after which the game counts as gone. Questions that
  *  wait for the same stall count as one. */
 const MOST_LATE = 3;
-/** Windows takes seconds to say that a port is closed, so it is asked rarely. */
+/** Windows takes seconds to say that a port is closed, so after a failed try
+ *  nobody waits for the next ones for this long. */
 const RETRY_MS = 30_000;
+/** They are made meanwhile all the same, this long after the last one failed:
+ *  the game may have started after the app, or only have loaded a map. */
+const AGAIN_MS = 2000;
 
 // ── What the numbers mean ───────────────────────────────────────────────────
 
@@ -213,25 +217,45 @@ export type ScreenReader = {
   close: () => void;
 };
 
+/** The screen and the place in one go, so that no map change lies between. */
+export const READ_PLACE = `function () {
+  return {
+    fields: (${READ_FIELDS}).call(this),
+    raw: (${READ_WHEREABOUTS}).call(this),
+  };
+}`;
+
 /**
  * Reads the open screen over the debug port. It attaches at the first read and
- * stays attached. After a failure it answers null for a while without asking.
+ * stays attached. After a failure it answers null at once, and a read some
+ * seconds later has it attach again meanwhile.
  */
 export const createScreenReader = ({
   port = DEBUG_PORT,
   retryMs = RETRY_MS,
-}: { port?: number; retryMs?: number } = {}): ScreenReader => {
+  againMs = AGAIN_MS,
+}: {
+  port?: number;
+  retryMs?: number;
+  againMs?: number;
+} = {}): ScreenReader => {
   let session: Session | null = null;
   let attaching: Promise<void> | null = null;
-  let retryAt = 0;
+  let againAt = 0;
+  let waitsAt = 0;
   let late = 0;
   let lateAt = 0;
   let isClosed = false;
 
+  const failed = (): void => {
+    againAt = Date.now() + Math.min(againMs, retryMs);
+    waitsAt = Date.now() + retryMs;
+  };
+
   const lose = (lost: Session): void => {
     if (session === lost) {
       session = null;
-      retryAt = Date.now() + retryMs;
+      failed();
     }
     lost.close();
   };
@@ -247,7 +271,12 @@ export const createScreenReader = ({
       late = 0;
       void opened.closed.then(() => lose(opened));
     } catch {
-      retryAt = Date.now() + retryMs;
+      // Tries that nobody waits for do not put off the next one that is.
+      const isWaitedFor = Date.now() >= waitsAt;
+      againAt = Date.now() + Math.min(againMs, retryMs);
+      if (isWaitedFor) {
+        waitsAt = Date.now() + retryMs;
+      }
     } finally {
       attaching = null;
     }
@@ -260,10 +289,13 @@ export const createScreenReader = ({
       return null;
     }
     if (session === null) {
-      if (attaching === null && Date.now() < retryAt) {
+      if (attaching === null && Date.now() < againAt) {
         return null;
       }
       attaching ??= start();
+      if (Date.now() < waitsAt) {
+        return null;
+      }
       await within(READ_MS, attaching).catch(() => {});
     }
     // Set by `start` meanwhile, which the compiler does not see.
@@ -296,11 +328,11 @@ export const createScreenReader = ({
     read: () => ask(askScreen),
     readWhereabouts: () =>
       ask(async (current) => {
-        const screen = startOfWay(
-          await current.read<ScreenFields>(READ_FIELDS)
-        );
-        const raw = await current.read<RawWhereabouts>(READ_WHEREABOUTS);
-        return whereaboutsOf(raw, screen);
+        const { fields, raw } = await current.read<{
+          fields: ScreenFields;
+          raw: RawWhereabouts;
+        }>(READ_PLACE);
+        return whereaboutsOf(raw, startOfWay(fields));
       }),
     readEmperor: () =>
       ask(async (current) =>

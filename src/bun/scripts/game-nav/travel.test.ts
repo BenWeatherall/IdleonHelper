@@ -7,7 +7,7 @@ import sampleSave from "../../../../docs/game-data/sample-save.json";
 import { GAME_MAPS, townOf, WORLDS } from "../../../shared/world-map/maps";
 import type { RawJson } from "../../../types/raw-json";
 import type { Whereabouts } from "../../../types/whereabouts";
-import type { ReadTextRequest } from "../../game/game";
+import type { LiveWhereabouts, ReadTextRequest } from "../../game/game";
 import {
   createSim,
   type SimOptions,
@@ -79,6 +79,59 @@ describe("where the character is", () => {
     run.deps.game.readText = async () => ({ text: "", places: [] });
     expect(await run.travel.whereAmI()).toBe("unread");
     expect(await run.travel.isOn(START)).toBe("unread");
+  });
+});
+
+describe("where the game itself has the character", () => {
+  /** The game's answers one after another; the last one stays. */
+  const telling = (
+    run: ReturnType<typeof setUp>,
+    answers: (() => Partial<LiveWhereabouts> | null)[]
+  ) => {
+    let asked = 0;
+    run.deps.game.whereabouts = async () => {
+      const at = answers[Math.min(asked++, answers.length - 1)]!();
+      return (
+        at &&
+        ({
+          character: SAVED.character,
+          isChangingMap: false,
+          ...at,
+        } as LiveWhereabouts)
+      );
+    };
+    // The world map must not be needed.
+    run.deps.game.readText = async () => ({ text: "", places: [] });
+    return run;
+  };
+
+  test("a map change is waited for", async () => {
+    const { travel } = telling(setUp(), [
+      () => ({ map: START, isChangingMap: true }),
+      () => ({ map: START, isChangingMap: true }),
+      () => ({ map: 163 }),
+    ]);
+    expect(await travel.whereAmI()).toBe(163);
+  });
+
+  test("for another character than the Save's the world map tells", async () => {
+    const run = setUp({ map: 163 }, { character: 2 });
+    run.deps.game.whereabouts = async () =>
+      ({ map: 12, character: 5, isChangingMap: false }) as LiveWhereabouts;
+    expect(await run.travel.whereAmI()).toBe(163);
+  });
+
+  test("a TELEPORT that shows late has still arrived", async () => {
+    const run = setUp();
+    let looks = 0;
+    run.deps.game.whereabouts = async () =>
+      ({
+        character: SAVED.character,
+        map: run.state.map === START || ++looks < 4 ? START : run.state.map,
+        isChangingMap: false,
+      }) as LiveWhereabouts;
+    expect(await run.travel.goTo(163)).toBe("arrived");
+    expect(looks).toBeGreaterThan(3);
   });
 });
 

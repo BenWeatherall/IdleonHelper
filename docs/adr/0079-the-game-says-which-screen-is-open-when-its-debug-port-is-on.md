@@ -8,7 +8,7 @@ The game is an Electron app that draws to a canvas, so the only way to see a scr
 2. **It only reads.** The port could change the game too. `src/bun/game/open-screen.ts` is the one place that talks to it, sends a fixed handful of calls, and sets nothing. A test holds it to that.
 3. **A number that is not known is "cannot tell"**, never "nothing open". Only screens seen live are named; `docs/game-data/open-screen.md` lists them.
 4. **The picture has the last word before a click on a screen's own controls.** The game's state says nothing of what is drawn already or what lies over it, such as a **Lava message**. So the state replaces the search for images on the way, and the read of the open tab stays.
-5. **It never holds a Script up**: 0.3 s for an answer, and after a failure it is not asked for 30 s.
+5. **It never holds a Script up**: 1 s for an answer. After a failure a read attaches again from 2 s on, and no Script waits for that for 30 s. So the game is found soon after it starts, starts again or has loaded a map for long, whichever of the two was started first.
 
 Construction's way in and out is the first to use it.
 
@@ -36,6 +36,6 @@ The engine is in no global. The page's own key listener was made in the closure 
 - **While the port is open, any program on the PC can control the game and its signed-in session.** The README says so where it names the option.
 - What the game's rules say of this is **unknown**: none were found. Cheat tools use the same port.
 - A game update can change a number or move a field. Then the answer is null, or wrong if a number gets a new meaning; the picture check before a click catches the latter.
-- For some seconds after the game starts, and up to 30 s after a failed try, the answer is null.
+- For some seconds after the game starts, and for about 2 s after a failed try, the answer is null.
 - How long after the state changes the game takes a click is not measured. The way in waits 0.3 s, a guess that was enough the one time it was tried.
 - Recordings keep the answers; older ones replay as "cannot tell".

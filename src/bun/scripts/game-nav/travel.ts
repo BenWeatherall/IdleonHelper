@@ -19,7 +19,7 @@ import {
   openWorlds,
 } from "../../../shared/world-map/reach";
 import type { Whereabouts } from "../../../types/whereabouts";
-import type { Game, LiveWhereabouts } from "../../game/game";
+import type { LiveWhereabouts } from "../../game/game";
 import {
   lookOnMap,
   type OnMap,
@@ -28,23 +28,33 @@ import {
   type Whereabout,
   whereAmI,
 } from "./teleport";
+import { readReady, readUntil, type Reads } from "./trip";
 
 export type TravelDeps = Omit<Teleporter, "worlds"> & {
   log: (level: "info" | "warn", msg: string) => void;
 };
 
-/** Where the game itself has the character of the Save. Null when it does not
- *  tell, while a map loads, and while another character is played: the Save's
- *  worlds and kills would not hold for that one. */
+const isOnAMap = (at: LiveWhereabouts): boolean => !at.isChangingMap;
+
+/** Where the game itself has the character of the Save, a map change waited
+ *  for. Null when it does not tell, and while another character is played: the
+ *  Save's worlds and kills would not hold for that one. */
 export const toldWhereabouts = async (
-  game: Pick<Game, "whereabouts">,
+  deps: Reads,
   { character }: Whereabouts
 ): Promise<LiveWhereabouts | null> => {
-  const live = character === undefined ? null : await game.whereabouts();
-  return live !== null && live.character === character && !live.isChangingMap
-    ? live
-    : null;
+  if (character === undefined) {
+    return null;
+  }
+  const now = await deps.game.whereabouts();
+  const live =
+    now === null || isOnAMap(now) ? now : await readReady(deps, isOnAMap);
+  return live?.character === character ? live : null;
 };
+
+/** A TELEPORT may show this late on a slow game: until then it has the
+ *  character on the map before. A guess. */
+const LANDS_MS = 5000;
 
 /** How a trip to a map ended. Only "here" and "arrived" say the character is
  *  on it. */
@@ -95,7 +105,7 @@ export const createTravel = (
   let guess = whereabouts.currentMap;
 
   const toldMap = async (): Promise<number | null> =>
-    (await toldWhereabouts(deps.game, whereabouts))?.map ?? null;
+    (await toldWhereabouts(deps, whereabouts))?.map ?? null;
 
   const where: Travel["whereAmI"] = async () => {
     const at = (await toldMap()) ?? (await whereAmI(teleporter, guess));
@@ -140,6 +150,10 @@ export const createTravel = (
     }
     if (went !== "arrived") {
       return went;
+    }
+    const told = await toldMap();
+    if (told !== null && told !== map) {
+      await readUntil(deps, (at) => at.map === map && isOnAMap(at), LANDS_MS);
     }
     // The map is loaded anew, so the world map opens with nothing selected.
     const seen = await isOn(map);

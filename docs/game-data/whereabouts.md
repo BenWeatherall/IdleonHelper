@@ -34,6 +34,18 @@ Where the character in play is, what a teleport would take, and where the Sushi 
 | `OtherPlayers[name].realX` (not a save key) | px | The middle of the character on the map | N.js | game code | 2026-12-29 |
 | `ActorEvents_20._PlayerNode` (not a save key) | int | The place of the map it stands on. In the script of `OtherPlayers[name]` | N.js. 2 live on map 256 | game code | 2026-12-29 |
 
+## Between two maps
+
+From N.js, 2026-12-31 (`switchScene`, `enterScene`):
+
+- `Engine.leave` is set when a change begins and is null again once the next map is entered. Its `active` is false a moment earlier, when the fade out is over, so the reader goes by whether `leave` is there.
+- `Engine.sceneInitialized` is false while the next map loads. `Engine.enter` is active while it fades in.
+- `CurrentMap` is set by the next map itself, once it is entered. Until then it is the map before.
+- The map and the **Open screen** are read in one call, so that no change lies between them.
+- `createTravel` waits for a change to end, up to 15 s. After a TELEPORT it gives the game 5 s more to show the new map; that number is a guess.
+
+Live on 2026-12-31, standing in the World 2 town: `leave` and `enter` null, `sceneInitialized` true. A change was not watched live.
+
 ## What a teleport takes
 
 From N.js. Nothing when companion 30 is 1, when the map is in the free list, or from town to town with `OptionsListAccount[95]`. Else one, which must be left; with companion 30 at 1.5 it is not taken.

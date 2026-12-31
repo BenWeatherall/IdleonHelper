@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { BAR } from "../scripts/_shared/testing/fake-game";
 import {
   createScreenReader,
+  READ_PLACE,
   type ScreenFields,
   type ScreenReader,
   screenOf,
@@ -85,10 +86,34 @@ type Sent = { id: number; method: string; params: Record<string, unknown> };
 const GAME_URL =
   "file:///E:/Legends%20of%20Idleon/resources/app.asar/distBuild/app.html";
 
+/** The character on a map, with nothing else told. */
+const place = (map: number) => ({
+  scene: "uAquaA10",
+  map,
+  isChanging: false,
+  blockMovement: 0,
+  camera: { x: 0, y: 0 },
+  teleports: 1,
+  companion: 0,
+  townsFree: 0,
+  freeMaps: [],
+  hasRelic: false,
+  button: null,
+  farm: null,
+  table: null,
+  weeklyBoss: null,
+  walk: null,
+  player: null,
+  quickRef: null,
+  auto: null,
+  bar: {},
+});
+
 /** Answers as the game's page did on 2026-12-28. */
-const fakePort = (url = GAME_URL) => {
+const fakePort = (url = GAME_URL, at = 0) => {
   const state = {
     fields: fields(),
+    place: place(1),
     hasEngine: true,
     isStuck: false,
     attached: 0,
@@ -132,7 +157,15 @@ const fakePort = (url = GAME_URL) => {
             };
       case "Runtime.callFunctionOn":
         if (params.objectId === "engine") {
-          return { result: { type: "object", value: state.fields } };
+          return {
+            result: {
+              type: "object",
+              value:
+                params.functionDeclaration === READ_PLACE
+                  ? { fields: state.fields, raw: state.place }
+                  : state.fields,
+            },
+          };
         }
         return params.objectId === "c1" && state.hasEngine
           ? { result: { type: "function", objectId: "engine" } }
@@ -142,7 +175,7 @@ const fakePort = (url = GAME_URL) => {
     }
   };
   const server = Bun.serve({
-    port: 0,
+    port: at,
     hostname: "127.0.0.1",
     fetch: (request, self) => {
       const { pathname } = new URL(request.url);
@@ -194,19 +227,91 @@ describe("the debug port", () => {
       await end();
     }
   });
-  const openPort = (url?: string) => {
-    const game = fakePort(url);
+  const openPort = (url?: string, at?: number) => {
+    const game = fakePort(url, at);
     ends.push(game.stop);
     return game;
   };
-  const readerOf = (port: number, retryMs?: number): ScreenReader => {
+  const readerOf = (
+    port: number,
+    retryMs?: number,
+    againMs?: number
+  ): ScreenReader => {
     const reader = createScreenReader({
       port,
       ...(retryMs === undefined ? {} : { retryMs }),
+      ...(againMs === undefined ? {} : { againMs }),
     });
     ends.push(reader.close);
     return reader;
   };
+  /** Reads as a Script does, until the map is told. */
+  const mapSoon = async (reader: ScreenReader): Promise<number | null> => {
+    for (const end = performance.now() + 5000; performance.now() < end;) {
+      const at = await reader.readWhereabouts();
+      if (at !== null) {
+        return at.map;
+      }
+      await Bun.sleep(20);
+    }
+    return null;
+  };
+
+  test("an app started before the game finds the map once it is up", async () => {
+    const early = fakePort();
+    const { port } = early;
+    await early.stop();
+    // Nobody waits again for 30 s: it is found by the tries in between.
+    const reader = readerOf(port, 30_000, 50);
+    expect(await reader.readWhereabouts()).toBeNull();
+    openPort(undefined, port).state.place = place(163);
+    expect(await mapSoon(reader)).toBe(163);
+  });
+
+  test("an app started while the game loads finds the map after it", async () => {
+    const { port, state } = openPort();
+    state.hasEngine = false;
+    const reader = readerOf(port, 30_000, 50);
+    expect(await reader.readWhereabouts()).toBeNull();
+    state.hasEngine = true;
+    expect(await mapSoon(reader)).toBe(1);
+  });
+
+  test("a game started again is found, on its new map", async () => {
+    const before = fakePort();
+    const reader = readerOf(before.port, 30_000, 50);
+    expect(await mapSoon(reader)).toBe(1);
+    await before.stop();
+    expect(await reader.readWhereabouts()).toBeNull();
+    openPort(undefined, before.port).state.place = place(300);
+    expect(await mapSoon(reader)).toBe(300);
+  });
+
+  test("a load that takes long is followed onto the next map", async () => {
+    const { port, state } = openPort();
+    const reader = readerOf(port, 30_000, 50);
+    expect(await mapSoon(reader)).toBe(1);
+    state.isStuck = true;
+    for (let i = 0; i < 3; i++) {
+      expect(await reader.readWhereabouts()).toBeNull();
+    }
+    state.isStuck = false;
+    state.place = place(50);
+    expect(await mapSoon(reader)).toBe(50);
+  });
+
+  test("the screen and the map are of one moment", async () => {
+    const { port, state } = openPort();
+    const reader = readerOf(port);
+    await reader.read();
+    const asked = state.sent.length;
+    state.fields = fields({ menuType: 4 });
+    expect(await reader.readWhereabouts()).toMatchObject({
+      map: 1,
+      screen: { name: "map" },
+    });
+    expect(state.sent.length - asked).toBe(1);
+  });
 
   test("attaches once and follows the game", async () => {
     const { port, state } = openPort();

@@ -15,6 +15,11 @@ export type TripDeps = {
   closePanels: () => Promise<unknown>;
 };
 
+/** What reading the live whereabouts takes. */
+export type Reads = Pick<TripDeps, "wait" | "now"> & {
+  game: Pick<Game, "whereabouts">;
+};
+
 /** "cannot tell": without the game's debug port, or when it stopped answering;
  *  "failed": the moves did not work. The images may still get there. "barred":
  *  there is no way, and none is to be tried. */
@@ -30,7 +35,7 @@ const SILENT_MS = 5000;
 /** Reads until it is so; the last read, or null when it cannot be told, also
  *  when the game stopped answering. */
 export const readUntil = async (
-  { game, wait, now }: Pick<TripDeps, "game" | "wait" | "now">,
+  { game, wait, now }: Reads,
   isSo: (at: LiveWhereabouts) => boolean,
   forMs: number
 ): Promise<LiveWhereabouts | null> => {
@@ -54,7 +59,7 @@ export const readUntil = async (
 
 /** Reads until the game is ready for a move; null when it does not get so. */
 export const readReady = async (
-  deps: Pick<TripDeps, "game" | "wait" | "now">,
+  deps: Reads,
   isReady: (at: LiveWhereabouts) => boolean
 ): Promise<LiveWhereabouts | null> => {
   const at = await readUntil(deps, isReady, SETTLES_MS);

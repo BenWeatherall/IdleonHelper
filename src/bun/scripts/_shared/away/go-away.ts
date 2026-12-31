@@ -135,7 +135,7 @@ export const goAway = async (
 ): Promise<void> => {
   const { log, clearScreen } = deps;
   // The game's own word goes over the Save's, which lags it (ADR 0123).
-  const told = await toldWhereabouts(deps.game, saved);
+  const told = await toldWhereabouts(deps, saved);
   const whereabouts: Whereabouts =
     told === null
       ? saved
