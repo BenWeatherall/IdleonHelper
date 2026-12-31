@@ -1,6 +1,6 @@
 # One location machine, and each game-node knows its way out
 
-_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Nothing of it is built yet._
+_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Built so far: the machine itself (`game-nav/location`), tested on a simulated game only. No **Script** uses it yet, and it has no moves of its own: they come with the routes that go over to it._
 
 ADR 0123 gave each trip its own list of moves. A place that one trip knows is unknown to the next, AUTO is part of the state of one trip, and what is open is closed with Escape, whatever it is. One machine was rejected because "the states multiply". They do only when AUTO, the keys and the camera count as states. They do not.
 
