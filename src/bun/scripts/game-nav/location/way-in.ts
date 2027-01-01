@@ -5,7 +5,6 @@
 import type { Game, LiveWhereabouts } from "../../../game/game";
 import type { Move } from "../../_shared/route/route";
 import { keepAuto } from "../auto";
-import { giveFocus } from "../quick-ref-moves";
 import { COST, townTeleport } from "../town-moves";
 import { followTrip, isOnMap, type TripDeps, type TripEnd } from "../trip";
 import { Blocked, type Exit, mayLeaveMap } from "./exits";
@@ -14,8 +13,6 @@ import { Blocked, type Exit, mayLeaveMap } from "./exits";
  *  two places out of one. */
 export type Needs = {
   auto?: "off";
-  /** The game takes keys, as for a walk. */
-  keys?: true;
 };
 
 export type Step = Move<LiveWhereabouts> & { needs?: Needs };
@@ -52,12 +49,8 @@ export type ExitOf = (at: LiveWhereabouts) => Exit;
 const meetNeeds = (deps: TripDeps, { needs = {}, ...step }: Step): Step => ({
   ...step,
   make: async (at) => {
-    // One at a time: the Location is read again after each, and to give the
-    // game keys opens the Codex.
-    if (needs.keys && !at.takesKeys) {
-      deps.log("info", `"${step.name}" needs the game to take keys`);
-      await giveFocus(deps, at);
-    } else if (needs.auto === "off" && at.auto === "on") {
+    // The Location is read again after it.
+    if (needs.auto === "off" && at.auto === "on") {
       deps.log("info", `"${step.name}" needs AUTO off`);
       await keepAuto(deps, "off");
     } else {
@@ -119,7 +112,7 @@ export const followWayIn = async (
     placeOf,
     // An attribute that changed is progress, though the place is the same.
     progressOf: (at: LiveWhereabouts) =>
-      `${placeOf(at)} ${at.takesKeys} ${at.auto} ${progressOf?.(at)}`,
+      `${placeOf(at)} ${at.auto} ${progressOf?.(at)}`,
   };
   try {
     if (from === "anywhere") {

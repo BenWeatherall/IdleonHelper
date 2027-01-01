@@ -26,7 +26,7 @@ The Farming plots by the game's own state (ADR 0123), read from the running game
 
 ## How it opens
 
-By a click on the farm in the World 6 town, see [whereabouts.md](whereabouts.md#the-farm). `src/bun/scripts/game-nav/to-farming.ts` goes there from any map.
+By a click on the farm in the World 6 town, see [whereabouts.md](whereabouts.md#the-farm). `FARMING` in `src/bun/scripts/game-nav/location/things.ts` goes there from any map.
 
 ## Trading crops for beans
 

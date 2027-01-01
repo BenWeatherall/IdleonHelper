@@ -3,7 +3,7 @@
 // the bar is turned to the right page and no image is searched for.
 
 import type { LiveWhereabouts, OpenScreen, Point } from "../../../game/game";
-import { SHOWS, TAKES_CLICKS_MS } from "../quick-ref-moves";
+import { SHOWS, TAKES_CLICKS_MS } from "../codex-bar";
 import { readUntil, type TripDeps } from "../trip";
 import { ATTACKS, isAttacks } from "./panels";
 import { Barred, type WayIn } from "./way-in";

@@ -11,11 +11,12 @@ import type {
 } from "../../../game/game";
 import {
   BOTTOM_BAR,
+  QUICK_REF,
   QUICK_REF_BUTTON,
-  quickRefMoves,
+  quickRefPoint,
   SHOWS,
   TAKES_CLICKS_MS,
-} from "../quick-ref-moves";
+} from "../codex-bar";
 import { readUntil, type TripDeps } from "../trip";
 import type { WayIn } from "./way-in";
 
@@ -88,19 +89,6 @@ const byBar = (button: keyof typeof BUTTONS): WayIn => {
   };
 };
 
-const byQuickRef = (
-  button: keyof typeof QUICK_REF_BUTTON,
-  name: string,
-  opens: OpenScreen
-): WayIn => ({
-  name,
-  isThere: ({ screen }) => screen?.name === opens.name,
-  from: "anywhere",
-  passes: isCodex,
-  steps: (deps) =>
-    quickRefMoves(deps, { button: QUICK_REF_BUTTON[button], name, opens }),
-});
-
 export const ITEMS = byBar("items");
 export const MAP = byBar("map");
 export const PLAYERS = byBar("players");
@@ -108,45 +96,88 @@ export const CODEX = byBar("codex");
 export const ATTACKS = byBar("attacks");
 export const isAttacks = ({ screen }: LiveWhereabouts): boolean =>
   screen?.name === "attacks";
+
+/** A tab of the Codex. */
+const byTab = (
+  name: string,
+  at: Point,
+  isThere: (at: LiveWhereabouts) => boolean,
+  opens: OpenScreen
+): WayIn => ({
+  name,
+  isThere,
+  from: "anywhere",
+  passes: isCodex,
+  steps: (deps) => [
+    ...CODEX.steps(deps),
+    {
+      name: `open the ${name} tab`,
+      cost: (now) => (isCodex(now) && !isThere(now) ? 1 : null),
+      after: (now) => ({ ...now, screen: opens }),
+      make: async () => {
+        await deps.wait(TAKES_CLICKS_MS);
+        await deps.game.click(at);
+        await readUntil(deps, isThere, SHOWS.timeoutMs);
+      },
+    },
+  ],
+});
+
+/** Not a Game-node of its own. */
+export const QUICK_REF_TAB = byTab(
+  "Quick Ref",
+  QUICK_REF,
+  ({ screen }) => screen?.name === "codex" && screen.isQuickRef,
+  { name: "codex", isQuickRef: true }
+);
+export const CARDS = byTab(
+  "Cards",
+  CARDS_TAB,
+  ({ screen }) => screen?.name === "codex" && screen.isCards === true,
+  { name: "codex", isQuickRef: false, isCards: true }
+);
+
+/** By its button on the Quick Ref tab. */
+const byQuickRef = (
+  id: keyof typeof QUICK_REF_BUTTON,
+  name: string,
+  opens: OpenScreen
+): WayIn => {
+  const isThere = ({ screen }: LiveWhereabouts) => screen?.name === opens.name;
+  const button = QUICK_REF_BUTTON[id];
+  const takes = ({ quickRef }: LiveWhereabouts) =>
+    quickRef?.includes(button) ?? false;
+  return {
+    name,
+    isThere,
+    from: "anywhere",
+    passes: isCodex,
+    steps: (deps) => [
+      ...QUICK_REF_TAB.steps(deps),
+      {
+        name: `open ${name}`,
+        cost: (at) => (QUICK_REF_TAB.isThere(at) ? 1 : null),
+        after: (at) => ({ ...at, screen: opens }),
+        make: async () => {
+          const at = await readUntil(deps, takes, SHOWS.timeoutMs);
+          if (at === null || !takes(at)) {
+            deps.log(
+              "warn",
+              `no click: the game takes none on ${name} in Quick Ref`
+            );
+            return;
+          }
+          await deps.game.click(quickRefPoint(button));
+          await readUntil(deps, isThere, SHOWS.timeoutMs);
+        },
+      },
+    ],
+  };
+};
+
 export const STORAGE = byQuickRef("storage", "Storage", { name: "storage" });
 export const ALCHEMY = byQuickRef("alchemy", "Alchemy", { name: "alchemy" });
 export const CONSTRUCTION = byQuickRef("construction", "Construction", {
   name: "construction",
   tab: "buildings",
 });
-
-/** A tab of the Codex, not a Game-node of its own. */
-export const QUICK_REF_TAB: WayIn = {
-  name: "Quick Ref",
-  isThere: ({ screen }) => screen?.name === "codex" && screen.isQuickRef,
-  from: "anywhere",
-  passes: isCodex,
-  // Its last step opens a feature, which no way to the tab needs.
-  steps: (deps) => STORAGE.steps(deps).slice(0, -1),
-};
-
-const isCards = ({ screen }: LiveWhereabouts): boolean =>
-  screen?.name === "codex" && screen.isCards === true;
-
-export const CARDS: WayIn = {
-  name: "Cards",
-  isThere: isCards,
-  from: "anywhere",
-  passes: isCodex,
-  steps: (deps) => [
-    ...CODEX.steps(deps),
-    {
-      name: "open the Cards tab",
-      cost: ({ screen }) => (screen?.name === "codex" ? 1 : null),
-      after: (at) => ({
-        ...at,
-        screen: { name: "codex", isQuickRef: false, isCards: true },
-      }),
-      make: async () => {
-        await deps.wait(TAKES_CLICKS_MS);
-        await deps.game.click(CARDS_TAB);
-        await readUntil(deps, isCards, SHOWS.timeoutMs);
-      },
-    },
-  ],
-};

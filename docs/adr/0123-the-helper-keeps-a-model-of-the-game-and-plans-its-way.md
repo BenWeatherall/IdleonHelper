@@ -1,6 +1,6 @@
 # The helper keeps a model of the game and plans its way
 
-_Builds on ADR 0079. Changes its rule 4 and ADR 0064's rule 1 for elements that are paired. Decided 2026-12-28. Built so far: the read of the drawn pictures, the recorder and the pairing. The first pairs are in `docs/game-data/open-screen.md`. Since then also the read of where the character is (`docs/game-data/whereabouts.md`), the route finder (`_shared/route/route.ts`) and the first trip, to the Sushi Station from any map (`game-nav/to-sushi-station.ts`). The trip ran on the live game once, on 2026-12-28. The second trip, to Construction (`game-nav/to-construction.ts`), ran there the same day. ADR 0200 made one `goTo` of all these trips: `goToTrader` and the like below are its ways in now, and Construction's is in `game-nav/location/panels.ts`._
+_Builds on ADR 0079. Changes its rule 4 and ADR 0064's rule 1 for elements that are paired. Decided 2026-12-28. Built so far: the read of the drawn pictures, the recorder and the pairing. The first pairs are in `docs/game-data/open-screen.md`. Since then also the read of where the character is (`docs/game-data/whereabouts.md`), the route finder (`_shared/route/route.ts`) and the first trip, to the Sushi Station from any map (`game-nav/to-sushi-station.ts`). The trip ran on the live game once, on 2026-12-28. The second trip, to Construction (`game-nav/to-construction.ts`), ran there the same day. ADR 0200 made one `goTo` of all these trips: `goToTrader` and the like below are its ways in now, all in `game-nav/location/`; the files named here are gone._
 
 Every **Script** finds its own way to its screen today, by images, fixed points and keys held for fixed times. From now on one model knows where the game is and how to get elsewhere: a Script asks for "Sushi Station open", and the helper finds the way there from any map.
 
@@ -34,9 +34,9 @@ Live on 2026-12-28, at 960x572: from map 1 to the open station in 5.3 s, with on
 - `openConstruction` plans it: CODEX, which takes the place of any open screen, then Quick Ref and Construction. It needs no teleport, so the character stays where it is.
 - The game says which Quick Ref buttons it takes a click on (`docs/game-data/whereabouts.md`). The point is worked out from the game's own rule, as no image of that button is kept.
 - CODEX is found by its image, as ATTACKS can cover it. A screen that is not known may be just that, so the trip leaves it to the images.
-- What the trips share is in `game-nav/trip.ts`, and the way over Quick Ref to any feature in `game-nav/quick-ref-moves.ts`.
+- What the trips share is in `game-nav/trip.ts`, and the way over Quick Ref to any feature in `game-nav/location/panels.ts`.
 
-Live on 2026-12-28, at 960x572: from the open Sushi Station to Construction in 1.0 s, and back to the station in 1.0 s after it was closed. The first try failed: it closed the station with Escape, and the game dropped the key. So **whether the game takes keys is a state too** (`docs/game-input.md`): Escape and the walk are planned only while it does, and a click on CODEX gives it the focus where one is needed.
+Live on 2026-12-28, at 960x572: from the open Sushi Station to Construction in 1.0 s, and back to the station in 1.0 s after it was closed. The first try failed: it closed the station with Escape, and the game dropped the key. Since 2027-01-01 every key gives the game the focus itself, so no plan asks for it (`docs/game-input.md`).
 
 ## The third trip
 

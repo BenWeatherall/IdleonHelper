@@ -116,19 +116,6 @@ describe("attributes", () => {
     expect(teleported).toBeGreaterThanOrEqual(0);
     expect(needed).toBeGreaterThan(teleported);
   });
-
-  test("keys lost and AUTO on: one after the other", async () => {
-    const { end } = await go(
-      {
-        map: MUSHROOMS,
-        screen: { name: "research" },
-        takesKeys: false,
-        auto: "on",
-      },
-      "Legumulyte's ledge"
-    );
-    expect(end).toBe("there");
-  });
 });
 
 describe("when it does not get there", () => {

@@ -97,7 +97,6 @@ const createGame = ({
             screen,
             isSettled: true,
             isChangingMap: false,
-            takesKeys: false,
             teleport: {
               left: 0,
               companion: 0,
@@ -120,6 +119,10 @@ const createGame = ({
             bar: BAR,
           }
         : null,
+    key: async () => {
+      input.push("Escape");
+      screen = { name: "none" };
+    },
     click: async ({ x, y }) => {
       input.push(`${x},${y}`);
       if (clicks++ >= losesClicks) {
@@ -163,10 +166,10 @@ describe("openByData", () => {
     expect(sim.input).toEqual([]);
   });
 
-  test("from another screen: the Codex takes its place", async () => {
+  test("from another screen: it is closed first", async () => {
     const sim = createGame({ screen: { name: "research" } });
     expect(await openByData(sim.game, "storage")).toBe("there");
-    expect(sim.input).toEqual([CODEX, "593,132", "561,208"]);
+    expect(sim.input).toEqual(["Escape", CODEX, "593,132", "561,208"]);
   });
 
   test("ATTACKS lies over the bar: it is closed first", async () => {
@@ -210,7 +213,6 @@ describe("openByData", () => {
 describe("the navigation of the Scripts", () => {
   test.each([
     ["Items", navigation.ui.toItems, "items"],
-    ["Map", navigation.ui.toMap, "map"],
     ["Players", openPlayers, "players"],
     ["Storage", navigation.quickRef.toStorage, "storage"],
     ["Cards", navigation.codex.toCards, "codex"],

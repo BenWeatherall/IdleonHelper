@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { goTo } from "./location/go-to";
-import { createTownSim, type TownSimOptions } from "./testing/town-sim";
+import { createTownSim, type TownSimOptions } from "../testing/town-sim";
+import { goTo } from "./go-to";
 
 const FARM_TOWN = 250;
 const BROODNEST = 258;

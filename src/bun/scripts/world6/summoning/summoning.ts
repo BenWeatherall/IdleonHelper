@@ -4,7 +4,7 @@ import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { mustBeOpen } from "../../game-nav/ask-screen";
-import { tableBy } from "../../game-nav/to-summoning";
+import { tableBy } from "../../game-nav/location/things";
 import type { TripDeps } from "../../game-nav/trip";
 import { playEndlessByData, playOneByData } from "./match-by-data";
 import { openSummoning } from "./open-summoning";

@@ -3,6 +3,7 @@
 // button's point and how to tell that its screen is open.
 
 import type { Game, Point } from "../../game/game";
+import { BOTTOM_BAR, findCodex, SHOWS } from "../game-nav/codex-bar";
 import type { ReachDeps } from "./reach-state";
 
 export type WayInDeps = ReachDeps & {
@@ -22,12 +23,6 @@ export type QuickRefScreen = {
   isOpen: () => Promise<boolean>;
 };
 
-/** The buttons of the bottom bar. ATTACKS puts the attacks over CODEX while
- *  it is open. */
-export const BOTTOM_BAR = {
-  codex: { image: "ui/codex" },
-  attacks: { image: "ui/attacks/attacks" },
-} as const;
 /** The Quick Ref tab of the open Codex, and what is only on that tab. */
 export const QUICK_REF_TAB = { image: "ui/codex/quik-ref" } as const;
 export const QUICK_REF_PAGE = {
@@ -35,8 +30,6 @@ export const QUICK_REF_PAGE = {
 } as const;
 
 const OPEN_TRIES = 3;
-/** Longer than a slow game takes to show a click (#292, #314). */
-const SHOWS = { timeoutMs: 3500 } as const;
 const POLL_MS = 100;
 
 /** One try; the reason when it did not open. */
@@ -51,20 +44,11 @@ const tryToOpen = async (
   const seen = await game.look({ ...BOTTOM_BAR, tab: QUICK_REF_TAB });
   let tab = seen.tab[0];
   if (tab === undefined) {
-    let codex = seen.codex[0];
-    if (codex === undefined) {
-      const attacks = seen.attacks[0];
-      if (attacks === undefined) {
-        return "neither CODEX nor ATTACKS is in view";
-      }
-      log("info", "close ATTACKS: it covers CODEX");
-      await game.click(attacks.point);
-      [codex] = await game.waitFor(BOTTOM_BAR.codex, SHOWS);
-      if (codex === undefined) {
-        return "CODEX did not come into view after a click on ATTACKS";
-      }
+    const codex = await findCodex({ game, log }, seen);
+    if (typeof codex === "string") {
+      return codex;
     }
-    await game.click(codex.point);
+    await game.click(codex);
     [tab] = await game.waitFor(QUICK_REF_TAB, SHOWS);
     if (tab === undefined) {
       return "the Codex did not open";

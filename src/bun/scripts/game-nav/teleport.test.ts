@@ -12,7 +12,7 @@ import {
 } from "../../game/test-backend";
 import { titleText } from "../_shared/game-text";
 import { createFrameGame } from "../_shared/testing/frame-game";
-import { readMapTitle, shownWorld } from "./teleport";
+import { readMapTitle, shownTab } from "./teleport";
 import { isWorldMapOpen } from "./world-map";
 
 describe.skipIf(!hasBackend())("the open world map", () => {
@@ -23,18 +23,18 @@ describe.skipIf(!hasBackend())("the open world map", () => {
   afterAll(() => backend.stop());
 
   test.each([
-    ["world-map-current-w6.png", "current", 263, 6],
-    ["world-map-selected-w7.png", "selected", 300, 7],
-    ["world-map-selected-w4.png", "selected", 163, 4],
+    ["world-map-current-w6.png", "current", 263, 1],
+    ["world-map-selected-w7.png", "selected", 300, 0],
+    ["world-map-selected-w4.png", "selected", 163, 3],
   ] as const)(
     "%s names its map and shows its tab",
-    async (frame, kind, map, world) => {
+    async (frame, kind, map, tab) => {
       const game = createFrameGame(
         backend,
         join(import.meta.dir, "frames", frame)
       );
       expect(await readMapTitle(game)).toEqual({ kind, map });
-      expect(await shownWorld({ game, worlds: 7 })).toBe(world);
+      expect(await shownTab(game)).toBe(tab);
       expect(await isWorldMapOpen(game)).toBe(true);
     }
   );
@@ -45,7 +45,7 @@ describe.skipIf(!hasBackend())("the open world map", () => {
       join(import.meta.dir, "../world7/research/frames/panel-29.png")
     );
     expect(await readMapTitle(game)).toBeNull();
-    expect(await shownWorld({ game, worlds: 7 })).toBeNull();
+    expect(await shownTab(game)).toBeNull();
     expect(await isWorldMapOpen(game)).toBe(false);
   });
 });

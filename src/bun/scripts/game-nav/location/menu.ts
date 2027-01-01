@@ -4,7 +4,7 @@
 
 import type { LiveWhereabouts, Target } from "../../../game/game";
 import { Key } from "../../keys";
-import { SHOWS, TAKES_CLICKS_MS } from "../quick-ref-moves";
+import { SHOWS, TAKES_CLICKS_MS } from "../codex-bar";
 import { isOnMap, readUntil } from "../trip";
 import type { WayIn } from "./way-in";
 
@@ -23,7 +23,6 @@ export const GAME_MENU: WayIn = {
     {
       name: "open the game menu",
       cost: (at) => (isOnMap(at) ? 1 : null),
-      needs: { keys: true },
       after: (at) => ({ ...at, screen: { name: "game menu" } }),
       make: async () => {
         await deps.game.key(Key.ESCAPE);

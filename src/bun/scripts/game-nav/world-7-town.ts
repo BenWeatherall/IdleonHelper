@@ -13,7 +13,10 @@ import type {
 import { type CancellationToken, delay } from "../../utils/cancellation-token";
 import { Key } from "../keys";
 import { closeLavaMessage } from "./lava-message";
-import { closePanels, teleportToWorld7 } from "./world-map";
+import { teleporterOf, teleportTo } from "./teleport";
+import { closePanels, MAP_BUTTON } from "./world-map";
+
+const TOWN = 300;
 
 const STATION_PATH = "ui/map/world-7/sushi-station";
 
@@ -112,7 +115,7 @@ const WALK_HOME_MS = STEP_BACK_MS - STEP_OFF_MS;
 /**
  * Where the Sushi Station label is, with nothing over it: as the World 7 town
  * shows it, else after Escape closes open panels, and a walk to either side
- * when `walks`; else after MAP, WORLD 7, TELEPORT. The reason when it does not
+ * when `walks`; else after a teleport to the town. The reason when it does not
  * come into view, or the game menu does not close. The click, and the look for what it opens, are the caller's.
  */
 export const findTownLabel = async (
@@ -195,8 +198,21 @@ export const findTownLabel = async (
       "info",
       "teleport to the World 7 town — the Sushi Station label is not in view"
     );
-    if (!(await teleportToWorld7(game))) {
+    if ((await game.waitFor(MAP_BUTTON)).length === 0) {
       return "no MAP button";
+    }
+    const went = await teleportTo(
+      teleporterOf({
+        game,
+        wait: (ms) => delay(ms, token),
+        now: Date.now,
+        closeMessage: () => closeLavaMessage(game, token, log),
+        closePanels: () => closePanels(game, token, log),
+      }),
+      TOWN
+    );
+    if (went !== "arrived" && went !== "here") {
+      return `the teleport to the World 7 town did not go: ${went}`;
     }
     label = await labelOf(await game.waitFor(TOWN_STATION));
   }

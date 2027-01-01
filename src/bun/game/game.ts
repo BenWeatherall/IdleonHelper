@@ -287,9 +287,6 @@ export type LiveWhereabouts = {
   isSettled: boolean;
   /** Between two maps. */
   isChangingMap: boolean;
-  /** False while the game's page has no focus: it drops every key then, until
-   *  a click gives it the focus (docs/game-input.md). */
-  takesKeys: boolean;
   teleport: {
     left: number;
     /** Companion 30: 1 makes every teleport free, 1.5 needs one but keeps it. */

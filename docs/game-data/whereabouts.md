@@ -1,6 +1,6 @@
 # Live whereabouts
 
-Where the character in play is, what a teleport would take, and where the Sushi Station's button, the farm, the Summoning table, the weekly boss and Legumulyte's ledge are, by the game's own state (ADR 0123). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `to-sushi-station.ts`, `to-farming.ts`, `to-summoning.ts`, `to-weekly-battle.ts`, `to-trader.ts` and `to-construction.ts` in `src/bun/scripts/game-nav`.
+Where the character in play is, what a teleport would take, and where the Sushi Station's button, the farm, the Summoning table, the weekly boss and Legumulyte's ledge are, by the game's own state (ADR 0123). Read from the running game over its debug port, not from a **Save**. Reader: `src/bun/game/whereabouts.ts`; the ways it is used for: `src/bun/scripts/game-nav/location` (ADR 0200).
 
 ## Sources
 
@@ -25,7 +25,6 @@ Where the character in play is, what a teleport would take, and where the Sushi 
 | `ActorEvents_741._UIinventory17[73]` (not a save key)        | pictures    | 0: the bubble over the paper stack. 1 to 4: the buttons. The second opens the Sushi Station                                     | N.js: it sets `MenuType2` to 102                                        | game code  | 2026-12-28 |
 | `ActorEvents_312._GenINFO[54]` (not a save key)              | list        | For each button of the Codex' Quick Ref tab, 1 when it takes a click. In the script of `PixelHelperActor[6]`. 8 is Construction | N.js, `cardQuickRef`. All 14 were 1 live                                | game code  | 2026-12-28 |
 | `ActorEvents_312._UIinventoryOn7[46]` (not a save key)       | int         | 1 while the Quick Ref tab is drawn                                                                                              | N.js                                                                    | game code  | 2026-12-28 |
-| `document.hasFocus()` (not a save key)                       | boolean     | False: the game drops every key, see [game-input.md](../game-input.md)                                                          | Live: Escape did nothing, and worked after a click                      | verified   | 2026-12-28 |
 
 | `Engine.regions`, ID 11, on map 250 (not a save key) | box | What takes the click for Farming in the World 6 town: `realX`, `realY`, `regionWidth`, `regionHeight` | N.js. 485, 527, 104x76 live | game code | 2026-12-29 |
 | `Engine.regions`, ID 23, on map 250 (not a save key) | box | What takes the click for Summoning in the World 6 town, as above | N.js. 475, 734, 88x100 live | game code | 2026-12-29 |

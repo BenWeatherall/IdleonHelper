@@ -474,7 +474,6 @@ test("a Recording from before this look replays as cannot tell", async () => {
     screen: null,
     isSettled: true,
     isChangingMap: false,
-    takesKeys: true,
     quickRef: null,
     teleport: {
       left: 1,

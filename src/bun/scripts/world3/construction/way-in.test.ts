@@ -8,12 +8,9 @@ import {
   startTestBackend,
   type TestBackend,
 } from "../../../game/test-backend";
-import {
-  BOTTOM_BAR,
-  QUICK_REF_PAGE,
-  QUICK_REF_TAB,
-} from "../../_shared/quick-ref-way-in";
+import { QUICK_REF_PAGE, QUICK_REF_TAB } from "../../_shared/quick-ref-way-in";
 import { createFrameGame } from "../../_shared/testing/frame-game";
+import { BOTTOM_BAR } from "../../game-nav/codex-bar";
 import { goTo } from "../../game-nav/location/go-to";
 import {
   createConstructionSim,
@@ -114,7 +111,7 @@ describe("the way in, with the game saying what is open", () => {
     await openConstruction(run.deps);
     expect(clicksOf(run)).toEqual([...WAY_IN]);
     expect(run.state.at).toBe("construction");
-    expect(looked).toEqual([JSON.stringify(BOTTOM_BAR)]);
+    expect(looked).toEqual([JSON.stringify(BOTTOM_BAR.codex)]);
   });
 
   test("closes ATTACKS first, which covers CODEX", async () => {

@@ -552,7 +552,6 @@ export const createConstructionSim = (options: SimOptions) => {
               screen: await openScreen(),
               isSettled: true,
               isChangingMap: false,
-              takesKeys: false,
               teleport: {
                 left: 0,
                 companion: 0,

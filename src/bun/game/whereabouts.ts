@@ -109,7 +109,6 @@ export type RawWhereabouts = {
   character: number | null;
   map: number | null;
   isChanging: boolean;
-  hasFocus: boolean | null;
   blockMovement: number | null;
   camera: Point | null;
   teleports: number | null;
@@ -244,7 +243,6 @@ export const READ_WHEREABOUTS = `function () {
     // "leave" is there until then.
     isChanging:
       Boolean(engine.leave) || active(engine.enter) || engine.sceneInitialized === false,
-    hasFocus: ask(() => document.hasFocus(), "boolean"),
     blockMovement: number(() => all.BlockMovement),
     camera: cameraX === null || cameraY === null ? null : { x: cameraX, y: cameraY },
     teleports: number(() => all.CurrenciesOwned.h.WorldTeleports),
@@ -476,7 +474,6 @@ export const whereaboutsOf = (
     map,
     screen,
     isChangingMap: raw.isChanging,
-    takesKeys: raw.hasFocus !== false,
     isSettled:
       !raw.isChanging &&
       raw.blockMovement === 0 &&

@@ -9,7 +9,7 @@ import {
 } from "../../../utils/cancellation-token";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { goTo } from "../../game-nav/location/go-to";
-import { FARM } from "../../game-nav/to-farming";
+import { FARM } from "../../game-nav/location/things";
 import type { TripDeps } from "../../game-nav/trip";
 import { closePanels } from "../../game-nav/world-map";
 

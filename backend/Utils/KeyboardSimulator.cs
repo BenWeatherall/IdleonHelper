@@ -12,6 +12,9 @@ public static class KeyboardSimulator
 
     var hWnd = WindowCapture.GetWindowHandle(ct);
 
+    // The game's page drops every key without the focus. This gives it that, and
+    // leaves the window in front where it is (docs/game-input.md).
+    PostMessage(hWnd, WmActivate, WaActive, IntPtr.Zero);
     PostMessage(hWnd, WmKeydown, (IntPtr)virtualKeyCode, IntPtr.Zero);
     try
     {
@@ -24,6 +27,8 @@ public static class KeyboardSimulator
     }
   }
 
+  private const uint WmActivate = 0x0006;
+  private static readonly IntPtr WaActive = 1;
   private const uint WmKeydown = 0x0100;
   private const uint WmKeyup = 0x0101;
 

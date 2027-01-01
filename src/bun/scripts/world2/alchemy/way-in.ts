@@ -13,13 +13,10 @@ import type { RunSave } from "../../../save/run-save";
 import { endsHere } from "../../_shared/away/go-away";
 import { FrozenFrames } from "../../_shared/back-off";
 import { keepOffGiftBar } from "../../_shared/gift-bar";
-import {
-  BOTTOM_BAR,
-  openByQuickRef,
-  type WayInDeps,
-} from "../../_shared/quick-ref-way-in";
+import { openByQuickRef, type WayInDeps } from "../../_shared/quick-ref-way-in";
 import { reachOrStop, reachState } from "../../_shared/reach-state";
 import { mustGoInside } from "../../_shared/route/inside";
+import { BOTTOM_BAR } from "../../game-nav/codex-bar";
 import {
   type AlchemyScreen,
   type AlchemyTab,

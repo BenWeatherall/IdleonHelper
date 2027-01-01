@@ -60,13 +60,12 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 
 ## Keys are dropped without the focus
 
-The game's page drops **every key** while it has not the focus, as after the player used another window. A click gives it the focus. Seen live on 2026-12-28: three Escapes did nothing to the open Sushi Station with `document.hasFocus()` false; after one click on CODEX it was true, and the next Escape closed the Codex. None of the conditions in the game's own Escape code stood in the way.
+The game's page drops **every key** while it has not the focus, as after the player used another window. Seen live on 2026-12-28: three Escapes did nothing to the open Sushi Station with `document.hasFocus()` false. Clicks and `hover` work without it.
 
-- Clicks and `hover` work without the focus.
-- With the debug port, `game.whereabouts()` says it: `takesKeys`. The trips of ADR 0123 plan with it.
-- **`closePanels` and `closeMenu` see to it** (`game-nav/give-keys.ts`): while the game takes no keys they click CODEX, which takes the place of any open screen, and then send the Escape. A click that did not land is sent again, 3 times at most. Seen live once, on 2026-12-28: `closePanels` closed the open Sushi Station with one click and one Escape, with `takesKeys` false before.
-- **Use them only where all is to be closed.** For a popup within a screen send the key alone, right after a click, as Alchemy and Collect Traps do.
-- **Without the debug port** it cannot be told, and the first key may still be lost. So may one of a long walk, when another window takes the focus meanwhile.
+- **Every key sees to it itself:** the backend posts `WM_ACTIVATE` to the game's window right before the key (`KeyboardSimulator.cs`). That gives the page the focus without a click, and leaves the window in front where it is. Live on 2027-01-01: 10 of 10 Escapes sent right behind the message landed, each with the focus gone before; of 23 messages none brought the game to the front. `WM_SETFOCUS` alone did nothing.
+- So no **Script** clicks for the focus. It works without the debug port too.
+- **An Escape with nothing open opens the game menu.** `closePanels` and `closeMenu` send none when the game says that nothing is open. Without the debug port that cannot be told, and `closePanels` closes the menu that it opened.
+- **Use them only where all is to be closed.** For a popup within a screen send the key alone, as Alchemy and Collect Traps do.
 
 ## What does not help
 

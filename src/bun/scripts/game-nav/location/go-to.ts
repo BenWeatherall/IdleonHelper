@@ -2,11 +2,6 @@
 // way into it and out of it, and the spots on a map that a Script goes to.
 
 import type { OpenScreen } from "../../../game/game";
-import { FARMING } from "../to-farming";
-import { SUMMONING } from "../to-summoning";
-import { MINEHEAD, SUSHI_STATION } from "../to-sushi-station";
-import { LEGUMULYTE_LEDGE } from "../to-trader";
-import { WEEKLY_BATTLE } from "../to-weekly-battle";
 import type { TripDeps, TripEnd } from "../trip";
 import { byEscape, type Exit, EXITS } from "./exits";
 import { AFK_INFO, GAME_MENU } from "./menu";
@@ -22,7 +17,16 @@ import {
   STORAGE,
 } from "./panels";
 import { COMPASS, EAGLE_EYE, GRIMOIRE, TESSERACT } from "./skills";
-import { EMPEROR, RESEARCH, TRAP_DRONE } from "./things";
+import {
+  EMPEROR,
+  FARMING,
+  RESEARCH,
+  SUMMONING,
+  TRAP_DRONE,
+  WEEKLY_BATTLE,
+} from "./things";
+import { MINEHEAD, SUSHI_STATION } from "./town-menu";
+import { LEGUMULYTE_LEDGE } from "./trader";
 import { type ExitOf, followWayIn, type WayIn } from "./way-in";
 
 export type GameNodeId = Exclude<OpenScreen["name"], "none">;

@@ -1,11 +1,10 @@
 // The moves that every way to a place in a town shares (ADR 0123): the teleport
 // to the town, and the walk until the place is in the window.
 
-import { WORLDS } from "../../../shared/world-map/maps";
 import type { LiveWhereabouts, Point } from "../../game/game";
 import type { Move } from "../_shared/route/route";
 import { Key } from "../keys";
-import { type Teleporter, teleportTo } from "./teleport";
+import { teleporterOf, teleportTo } from "./teleport";
 import { isOnMap, readReady, type TripDeps } from "./trip";
 
 const MAPS_PER_WORLD = 50;
@@ -83,21 +82,11 @@ export const townTeleport = (
   /** Says why there is no way to the place in the town. */
   sayNoWay: (at: LiveWhereabouts, place: string) => void;
 } => {
-  const { game, log, wait, now, closeMessage, closePanels } = deps;
+  const { log } = deps;
   /** By the game's own count, so that one that lands late counts too. */
   const usedBy = ({ teleport }: LiveWhereabouts): number =>
     Math.max(0, start.teleport.left - teleport.left);
-  const teleporter: Teleporter = {
-    game,
-    wait,
-    now,
-    worlds: WORLDS,
-    clearScreen: async () => {
-      const isClear = (await closePanels()) !== false;
-      await closeMessage();
-      return isClear;
-    },
-  };
+  const teleporter = teleporterOf(deps);
   return {
     move: {
       name: `teleport to the ${town.name}`,

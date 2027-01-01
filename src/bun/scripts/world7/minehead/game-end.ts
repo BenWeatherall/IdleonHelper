@@ -53,8 +53,8 @@ export const until = async <T>(
   }
 };
 
-/** Opens the screen from the town: by the game's own state (ADR 0200), else by
- *  the images; a reason when it does not open. It uses no teleport up.
+/** Opens the screen from the town: by the game's own state (ADR 0200), which
+ *  uses no teleport up, else by the images; a reason when it does not open.
  *  @param walks - Whether to look for the button at both sides: a character
  *   that just came to the town can stand far from it. */
 export const openScreen = async (

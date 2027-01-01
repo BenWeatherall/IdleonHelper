@@ -55,7 +55,7 @@ export const OPEN_ATTEMPTS = 3;
  * Opens the station on its SUSHI tab, the message from Lava closed first
  * (#393: it sits over the label): already open; else a click on the
  * Sushi Station label if the World 7 town shows it (after Escape closes open
- * panels, and a walk to either side); else MAP, WORLD 7, TELEPORT and the
+ * panels, and a walk to either side); else a teleport to that town and the
  * label. Gives up after `OPEN_ATTEMPTS`.
  *
  * With the game's debug port the way is planned by the game's own state first

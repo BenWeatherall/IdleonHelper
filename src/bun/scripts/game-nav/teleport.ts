@@ -19,8 +19,10 @@ import {
   GAME_MAPS,
   mapOfReadName,
   WORLDS,
+  worldOf,
 } from "../../../shared/world-map/maps";
 import type { ClassifyRequest, Game, Point } from "../../game/game";
+import type { TripDeps } from "./trip";
 import {
   isWorldMapOpen,
   MAP_BUTTON,
@@ -36,9 +38,27 @@ export type Teleporter = {
   /** Closes whatever panel or message is open; false when the game menu is
    *  still open after it. */
   clearScreen: () => Promise<boolean>;
-  /** How many tabs the world map has for this character. */
-  worlds: number;
+  /** How many tabs the world map has for this character, when the Save says. */
+  worlds?: number;
 };
+
+/** What a trip's own parts make of it. */
+export const teleporterOf = ({
+  game,
+  wait,
+  now,
+  closeMessage,
+  closePanels,
+}: Omit<TripDeps, "log">): Teleporter => ({
+  game,
+  wait,
+  now,
+  clearScreen: async () => {
+    const isClear = (await closePanels()) !== false;
+    await closeMessage();
+    return isClear;
+  },
+});
 
 /** The highest world's tab, and the way down to the next. */
 const TOP_TAB: Point = { x: 38, y: 86 };
@@ -91,16 +111,15 @@ export const readMapTitle = async (
 const names = (title: MapTitle | null, map: number): boolean =>
   title?.map === map;
 
-/** The world whose tab is shown; null when not just one is. */
-export const shownWorld = async ({
-  game,
-  worlds,
-}: Pick<Teleporter, "game" | "worlds">): Promise<number | null> => {
+/** Which tab is shown, from the top one, 0; null when not just one is. */
+export const shownTab = async (
+  game: Pick<Game, "classify">
+): Promise<number | null> => {
   const tabs = await game.classify(TABS_REQUEST);
   const shown = tabs.flatMap(({ nonZeroPixels }, i) =>
     nonZeroPixels >= SHOWN_TAB_PIXELS ? [i] : []
   );
-  return shown.length === 1 ? worlds - shown[0]! : null;
+  return shown.length === 1 ? shown[0]! : null;
 };
 
 /** Asks until it is answered with something, or null after `forMs`. */
@@ -138,9 +157,9 @@ const selectFrom = async (
   map: number,
   title: MapTitle | null
 ): Promise<MapTitle["kind"] | "closed" | null> => {
-  const { game, worlds } = teleporter;
+  const { game } = teleporter;
   const target = GAME_MAPS.get(map);
-  if (!target?.point || target.world > worlds) {
+  if (!target?.point || target.world > (teleporter.worlds ?? WORLDS)) {
     return "closed";
   }
   if (title === null) {
@@ -154,17 +173,21 @@ const selectFrom = async (
       const now = await readMapTitle(game);
       return names(now, map) ? now : null;
     });
-  const shown = await shownWorld(teleporter);
+  const shown = await shownTab(game);
   if (shown === null) {
     return null;
   }
-  if (shown !== target.world) {
-    await game.click({
-      x: TOP_TAB.x,
-      y: TOP_TAB.y + (worlds - target.world) * TAB_STEP,
-    });
+  // The highest world that is open has the top tab, and the title names a map
+  // of the tab that is shown.
+  const worlds = teleporter.worlds ?? worldOf(title.map) + shown;
+  if (target.world > worlds) {
+    return "closed";
+  }
+  const tab = worlds - target.world;
+  if (shown !== tab) {
+    await game.click({ x: TOP_TAB.x, y: TOP_TAB.y + tab * TAB_STEP });
     const isShown = await until(teleporter, CLICK_SHOWS_MS, async () =>
-      (await shownWorld(teleporter)) === target.world ? true : null
+      (await shownTab(game)) === tab ? true : null
     );
     if (isShown === null) {
       return null;

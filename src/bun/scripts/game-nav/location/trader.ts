@@ -2,10 +2,10 @@
 // nothing opens there. From where his ledge is out of the window the character
 // goes nearer first, from place to place. A ticket dropped from that ledge is his.
 
-import type { LiveWhereabouts, Point, Target } from "../../game/game";
-import type { WayIn } from "./location/way-in";
-import { COST } from "./town-moves";
-import { isOnMap, readUntil, type TripDeps } from "./trip";
+import type { LiveWhereabouts, Point, Target } from "../../../game/game";
+import { COST } from "../town-moves";
+import { isOnMap, readUntil, type TripDeps } from "../trip";
+import type { WayIn } from "./way-in";
 
 const BROODNEST = { map: 258, name: "Troll Broodnest" };
 export const LEGUMULYTE: Target = {

@@ -16,13 +16,13 @@ import {
 } from "../../_shared/quick-ref-way-in";
 import { reachOrStop } from "../../_shared/reach-state";
 import { mustGoInside } from "../../_shared/route/inside";
-import { goTo } from "../../game-nav/location/go-to";
 import {
   BOTTOM_BAR,
   QUICK_REF_BUTTON,
   quickRefPoint,
   SHOWS,
-} from "../../game-nav/quick-ref-moves";
+} from "../../game-nav/codex-bar";
+import { goTo } from "../../game-nav/location/go-to";
 import type { CogMemory } from "./cog-memory";
 import {
   CLOSE,

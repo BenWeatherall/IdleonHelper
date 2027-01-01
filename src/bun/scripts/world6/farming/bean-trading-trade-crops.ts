@@ -1,3 +1,4 @@
+import { mapName } from "../../../../shared/world-map/maps";
 import type { Game, Point } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
@@ -5,6 +6,7 @@ import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { goTo } from "../../game-nav/location/go-to";
+import { teleporterOf, teleportTo } from "../../game-nav/teleport";
 import type { TripDeps } from "../../game-nav/trip";
 import { closePanels } from "../../game-nav/world-map";
 import { closeMenu } from "../../keys";
@@ -17,11 +19,9 @@ import {
 import { openFarming } from "./open-farming";
 import { tradeByData } from "./trade-by-data";
 
-const MAP_PATH = "ui/map";
-const WORLD6_PATH = "ui/map/world-6";
+const BROODNEST = 258;
+const TOWN = 250;
 const TRADER_PATH = "ui/map/world-6/troll-broodnest";
-const TOWN_PATH = "ui/map/world-6/town";
-const FARMING_PATH = "ui/map/world-6/town/farming";
 const SCROLL_DELTA = 120;
 const MAX_INVENTORY_PAGES = 10;
 
@@ -55,34 +55,6 @@ const findTicket = async (
   }
 
   return null;
-};
-
-const teleportToTrader = async (game: Game): Promise<boolean> => {
-  logger.log("bean-trading-trade-crops - teleporting to trader map");
-  const mapClicked = await game.clickWhenSeen({ image: MAP_PATH });
-  if (mapClicked === null) {
-    logger.log("bean-trading-trade-crops - map button not found");
-    return false;
-  }
-
-  const world6Clicked = await game.clickWhenSeen({
-    image: `${MAP_PATH}/world_6`,
-  });
-  if (world6Clicked === null) {
-    logger.log("bean-trading-trade-crops - world 6 tab not found");
-    return false;
-  }
-
-  const broodnest = await game.clickWhenSeen(
-    { image: `${WORLD6_PATH}/troll_broodnest` },
-    { click: { times: 2 } }
-  );
-  if (broodnest === null) {
-    logger.log("bean-trading-trade-crops - troll broodnest not found");
-    return false;
-  }
-
-  return true;
 };
 
 const walkToTrader = async (game: Game): Promise<boolean> => {
@@ -134,57 +106,30 @@ const dropTicket = async (
   return true;
 };
 
-/** By the images: to the World 6 town, and into Farming. */
-const goByImages = async (game: Game): Promise<boolean> => {
-  logger.log("bean-trading-trade-crops - teleporting to town");
-  const mapClicked = await game.clickWhenSeen({ image: MAP_PATH });
-  if (mapClicked === null) {
-    logger.log("bean-trading-trade-crops - map button not found");
-    return false;
-  }
-
-  const world6 = await game.clickWhenSeen(
-    { image: `${MAP_PATH}/world_6` },
-    { click: { times: 2 } }
-  );
-  if (world6 === null) {
-    logger.log("bean-trading-trade-crops - world 6 not found");
-    return false;
-  }
-
-  const stationClicked = await game.clickWhenSeen({
-    image: `${TOWN_PATH}/farming_station`,
-  });
-  if (stationClicked === null) {
-    logger.log("bean-trading-trade-crops - farming station not found");
-    return false;
-  }
-
-  const compostBag = await game.waitFor({
-    image: `${FARMING_PATH}/compost_bag`,
-  });
-  if (compostBag.length === 0) {
-    logger.log("bean-trading-trade-crops - farming station did not open");
-    return false;
-  }
-  return true;
-};
-
 const log = (level: "info" | "warn" | "error", msg: string): void =>
   logger[level](`bean-trading-trade-crops - ${msg}`);
+
+const tripOf = (game: Game, token: CancellationToken): TripDeps => ({
+  game,
+  log,
+  wait: (ms) => delay(ms, token),
+  now: Date.now,
+  closeMessage: () => closeLavaMessage(game, token, log),
+  closePanels: () => closePanels(game, token, log),
+});
+
+/** By the world map, as the images are the way: false when it did not go. */
+const teleport = async (trip: TripDeps, map: number): Promise<boolean> => {
+  const went = await teleportTo(teleporterOf(trip), map);
+  log("info", `teleport to ${mapName(map)}: ${went}`);
+  return went === "arrived" || went === "here";
+};
 
 const tradeCrops = async (
   game: Game,
   token: CancellationToken
 ): Promise<void> => {
-  const trip: TripDeps = {
-    game,
-    log,
-    wait: (ms) => delay(ms, token),
-    now: Date.now,
-    closeMessage: () => closeLavaMessage(game, token, log),
-    closePanels: () => closePanels(game, token, log),
-  };
+  const trip = tripOf(game, token);
   await tradeByData(
     {
       ...trip,
@@ -251,6 +196,7 @@ export default defineScript({
       return;
     }
 
+    const trip = tripOf(game, token);
     for (let i = 1; i <= BEAN_TRADING_TICKET_COUNT; i++) {
       token.throwIfCancelled();
       logger.log(
@@ -259,7 +205,11 @@ export default defineScript({
 
       // Collect crop (iterations 2-37)
       if (i > 1) {
-        if (!(await goByImages(game))) {
+        // The images see the farm only in the town.
+        if (
+          !(await teleport(trip, TOWN)) ||
+          (await openFarming(game, token, log)) !== "open"
+        ) {
           throw new Error("Farming did not open");
         }
 
@@ -267,7 +217,7 @@ export default defineScript({
       }
 
       // Teleport to trader and trade
-      const traderOk = await teleportToTrader(game);
+      const traderOk = await teleport(trip, BROODNEST);
       if (!traderOk) {
         throw new Error("The trader map was not reached");
       }

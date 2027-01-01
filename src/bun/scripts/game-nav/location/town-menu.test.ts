@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { LiveWhereabouts } from "../../game/game";
-import { goTo } from "./location/go-to";
-import { createTownSim, type TownSimOptions } from "./testing/town-sim";
-import { teleportsFor } from "./town-moves";
+import type { LiveWhereabouts } from "../../../game/game";
+import { createTownSim, type TownSimOptions } from "../testing/town-sim";
+import { teleportsFor } from "../town-moves";
+import { goTo } from "./go-to";
 
 /** Spore Meadows, the Green Mushrooms' map in World 1. */
 const MUSHROOMS = 1;
@@ -90,46 +90,6 @@ describe("the way to the Sushi Station", () => {
     });
     expect(end).toBe("there");
     expect(state.left).toBe(9);
-  });
-
-  test("from another screen while the game drops keys: CODEX, twice", async () => {
-    const { end, input } = await go({
-      map: TOWN,
-      screen: { name: "research" },
-      takesKeys: false,
-    });
-    expect(end).toBe("there");
-    expect(input).toEqual(["click 714,537", "click 714,539", ...OPENS]);
-  });
-
-  test("an open Codex is closed by its button while the game drops keys", async () => {
-    const { end, input } = await go({
-      map: TOWN,
-      screen: { name: "codex", isQuickRef: false },
-      takesKeys: false,
-    });
-    expect(end).toBe("there");
-    expect(input[0]).toBe("click 714,539");
-    expect(input).not.toContain("key escape");
-  });
-
-  test("walks only once the game takes keys", async () => {
-    const { end, input } = await go({
-      map: TOWN,
-      cameraX: 1952,
-      takesKeys: false,
-    });
-    expect(end).toBe("there");
-    expect(input.slice(0, 3)).toEqual([
-      "click 714,537",
-      "click 714,539",
-      "key left",
-    ]);
-  });
-
-  test("no click for the keys where none are needed", async () => {
-    const { input } = await go({ map: TOWN, takesKeys: false });
-    expect(input).toEqual(OPENS);
   });
 
   test("waits for a map that loads slowly", async () => {

@@ -12,9 +12,4 @@ export const ui = {
       navigateTo("ui/items/lock", "ui/items", undefined, game, "Items")
     );
   },
-  toMap: async (game: Game): Promise<boolean> => {
-    return await openPanel("map", "ui/map/world_1", game, (game) =>
-      navigateTo("ui/map/world_1", "ui/map", undefined, game, "Map")
-    );
-  },
 } as const;

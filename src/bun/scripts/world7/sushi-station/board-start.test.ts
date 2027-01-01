@@ -31,8 +31,8 @@ import {
 import {
   GAME_MENU,
   MAP_BUTTON,
+  MAP_TITLE,
   TELEPORT_BUTTON,
-  WORLD_7_TAB,
 } from "../../game-nav/world-map";
 import { createBoardReader, sushiSaveOf } from "./board-reader";
 import { firstRead, parkLayout } from "./board-start";
@@ -1359,7 +1359,7 @@ describe("opening the station", () => {
     ]);
   });
 
-  test("elsewhere: Escape and the walk to either side and back, then MAP, WORLD 7 and TELEPORT before the label", async () => {
+  test("elsewhere: Escape and the walk to either side and back, then the teleport, once the world map names the town, before the label", async () => {
     const MAP = { x: 778, y: 540 };
     const { replay, lines, result } = await run(
       "open",
@@ -1372,12 +1372,34 @@ describe("opening the station", () => {
           {
             looks: [
               { op: "waitFor", target: MAP_BUTTON, sightings: seen(MAP) },
+              menuShut,
+            ],
+            input: ESCAPE,
+          },
+          {
+            looks: [
+              noMenu,
+              { op: "waitFor", target: MAP_BUTTON, sightings: seen(MAP) },
             ],
             input: click(MAP),
           },
-          { looks: [], input: click(WORLD_7_TAB, { times: 2 }) },
-          { looks: [], input: click(TELEPORT_BUTTON) },
-          { looks: [labelSeen], input: click(LABEL) },
+          {
+            looks: [
+              {
+                op: "readText",
+                request: MAP_TITLE,
+                result: { text: "SelectedMap:ShimmerfinGrove", places: [] },
+              },
+            ],
+            input: click(TELEPORT_BUTTON),
+          },
+          {
+            looks: [
+              { op: "waitFor", target: MAP_BUTTON, sightings: seen(MAP) },
+              labelSeen,
+            ],
+            input: click(LABEL),
+          },
           { looks: opened },
         ],
         { rows: b0, highestTierEver: 4 }
@@ -1390,8 +1412,8 @@ describe("opening the station", () => {
       STEP_OFF,
       STEP_BACK,
       WALK_HOME,
+      ESCAPE,
       click(MAP),
-      click(WORLD_7_TAB, { times: 2 }),
       click(TELEPORT_BUTTON),
       click(LABEL),
     ]);

@@ -3,8 +3,8 @@
 
 import { expect, test } from "bun:test";
 import type { Point } from "../../game/game";
+import { BOTTOM_BAR } from "../game-nav/codex-bar";
 import {
-  BOTTOM_BAR,
   openByQuickRef,
   QUICK_REF_PAGE,
   QUICK_REF_TAB,

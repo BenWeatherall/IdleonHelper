@@ -111,7 +111,6 @@ const read = (game: unknown): RawWhereabouts =>
   structuredClone(
     runInNewContext(`"use strict"; (${READ_WHEREABOUTS}).call(game)`, {
       game: freeze(game),
-      document: { hasFocus: () => false },
     })
   ) as RawWhereabouts;
 
@@ -122,7 +121,6 @@ test("reads the game's own fields, and no name", () => {
     scene: "uAquaaTown",
     map: 300,
     isChanging: false,
-    hasFocus: false,
     blockMovement: 0,
     camera: { x: 768, y: 484 },
     teleports: 260,
@@ -164,7 +162,6 @@ test("a game with none of it answers null for each, and does not throw", () => {
     scene: null,
     map: null,
     isChanging: false,
-    hasFocus: false,
     blockMovement: null,
     camera: null,
     teleports: null,
@@ -253,13 +250,6 @@ test("the Quick Ref buttons that take a click, only while the tab is drawn", () 
   const drawn = townGame();
   drawn.engine.gameAttributes.h.PixelHelperActor[6]!.behaviors.cache.h.ActorEvents_312!.script._UIinventoryOn7[46] = 1;
   expect(whereaboutsOf(read(drawn), null)?.quickRef).toEqual([0, 2]);
-});
-
-test("takes no keys without the focus, and is not held to it when unknown", () => {
-  const raw = read(townGame());
-  const keys = (hasFocus: boolean | null) =>
-    whereaboutsOf({ ...raw, hasFocus }, null)?.takesKeys;
-  expect([keys(false), keys(true), keys(null)]).toEqual([false, true, true]);
 });
 
 test("cannot tell on the character list", () => {

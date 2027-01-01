@@ -16,7 +16,7 @@ import { CLOSE as CONSTRUCTION_CLOSE } from "../../world3/construction/construct
 import { CLOSE_POINT, isScreenOpen } from "../../world7/minehead/opponent-tab";
 import { EXIT as RESEARCH_EXIT } from "../../world7/research/research-screen";
 import { insideStation } from "../../world7/sushi-station/inside";
-import { giveFocus, SHOWS, TAKES_CLICKS_MS } from "../quick-ref-moves";
+import { SHOWS, TAKES_CLICKS_MS } from "../codex-bar";
 import { readUntil, type TripDeps } from "../trip";
 
 /** It may not be left now, or that cannot be told: no input is to be sent. */
@@ -39,11 +39,6 @@ const isLeft = async (deps: TripDeps, from: LiveWhereabouts): Promise<void> => {
 
 /** For any screen, also one that the helper has no name for. */
 export const byEscape: Exit = async (deps, at) => {
-  if (!at.takesKeys) {
-    // Opens the Codex over it, which is left next.
-    await giveFocus(deps, at);
-    return;
-  }
   await deps.game.key(Key.ESCAPE);
   await isLeft(deps, at);
 };

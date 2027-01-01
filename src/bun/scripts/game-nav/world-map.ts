@@ -7,7 +7,7 @@ import { isCancellation } from "../../game/protocol";
 import { type CancellationToken, delay } from "../../utils/cancellation-token";
 import { runContext, type RunContextStore } from "../../utils/run-context";
 import { titleText } from "../_shared/game-text";
-import { closeMenu } from "../keys";
+import { escape, isNothingOpen } from "../keys";
 import { nextKeptFrame } from "../world7/sushi-station/board-reader";
 
 export const MAP_BUTTON: Target = { image: "ui/map" };
@@ -16,8 +16,7 @@ export const MAP_BUTTON: Target = { image: "ui/map" };
  * open opens this menu, and the menu takes the arrow keys.
  */
 export const GAME_MENU: Target = { image: "ui/menu/change_server" };
-/** On the world map (#209): the WORLD 7 tab, double-clicked, then TELEPORT. */
-export const WORLD_7_TAB: Point = { x: 38, y: 86 };
+/** On the world map (#209). Only `teleportTo` clicks it. */
 export const TELEPORT_BUTTON: Point = { x: 316, y: 464 };
 
 /** Where the open world map names a map. */
@@ -129,7 +128,7 @@ const closeGameMenu = async (
 ): Promise<boolean> => {
   let seen: Sighting[] = [];
   for (let escapes = 1; escapes <= MAX_ESCAPES; escapes++) {
-    await closeMenu(game, token, log);
+    await escape(game, token);
     const deadline = Date.now() + ESCAPE_SHOWS_MS;
     for (;;) {
       // Asked before the look, so the last look is never an early one.
@@ -179,7 +178,7 @@ const closeWorldMap = async (
   log("info", "close the world map: it is open");
   let isGone = false;
   for (let tries = 0; !isGone && tries < MAX_ESCAPES; tries++) {
-    await closeMenu(game, token);
+    await escape(game, token);
     isGone = await goes();
     if (isGone) {
       break;
@@ -217,8 +216,9 @@ const closeWorldMap = async (
 };
 
 /**
- * Escape closes an open panel; with none open it opens the game menu, closed
- * again here. A slow game shows the menu late (#526), so this waits for it,
+ * Escape closes an open panel; with none open it opens the game menu. So none is
+ * sent when the game says that nothing is open. When that cannot be told, a menu
+ * that it opened is closed again here. A slow game shows the menu late (#526), so this waits for it,
  * the full time when a panel was open. A menu already open is only closed.
  * An open world map is seen closed instead, with the same wait for the menu; it
  * throws `WorldMapOpen` when it stays. An Escape lost with another panel open is
@@ -237,7 +237,10 @@ export const closePanels = async (
     log("info", "close the game menu — it was open already");
     return closeGameMenu(game, token, log);
   }
-  await closeMenu(game, token, log);
+  if (await isNothingOpen(game)) {
+    return true;
+  }
+  await escape(game, token);
   const opened = await game.waitFor(GAME_MENU, { timeoutMs: ESCAPE_SHOWS_MS });
   if (opened.length > 0) {
     log(
@@ -246,18 +249,5 @@ export const closePanels = async (
     );
     return closeGameMenu(game, token, log);
   }
-  return true;
-};
-
-/**
- * MAP, WORLD 7, TELEPORT. False when the MAP button is not seen; true once
- * TELEPORT is clicked: the arrival is the caller's to look for.
- */
-export const teleportToWorld7 = async (game: Game): Promise<boolean> => {
-  if ((await game.clickWhenSeen(MAP_BUTTON)) === null) {
-    return false;
-  }
-  await game.click(WORLD_7_TAB, { times: 2 });
-  await game.click(TELEPORT_BUTTON);
   return true;
 };

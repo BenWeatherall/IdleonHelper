@@ -4,11 +4,11 @@
 // The buttons open to the mouse, not to the character: they are drawn while the
 // mouse is over the paper stack, and take a click from anywhere in view.
 
-import type { LiveWhereabouts, OpenScreen } from "../../game/game";
-import { Barred, type WayIn } from "./location/way-in";
-import { COST, HARMLESS, isInView, MIDDLE_X, walkTowards } from "./town-moves";
-import { isOnMap, readUntil, type TripDeps } from "./trip";
-import { STATION_LABEL } from "./world-7-town";
+import type { LiveWhereabouts, OpenScreen } from "../../../game/game";
+import { COST, HARMLESS, isInView, MIDDLE_X, walkTowards } from "../town-moves";
+import { isOnMap, readUntil, type TripDeps } from "../trip";
+import { STATION_LABEL } from "../world-7-town";
+import { Barred, type WayIn } from "./way-in";
 
 const TOWN = { map: 300, name: "World 7 town" };
 
@@ -76,7 +76,6 @@ const byTownMenu = ({
             isOnMap(at) && at[id] !== null && !isInView(at[id].at)
               ? COST.walk
               : null,
-          needs: { keys: true },
           after: (at) => ({ ...at, [id]: IN_VIEW }),
           make: (at) => walkTowards(deps, at[id]!.at),
         },

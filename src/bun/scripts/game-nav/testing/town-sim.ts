@@ -14,8 +14,7 @@ import type {
 } from "../../../game/game";
 import { BAR, createFakeGame } from "../../_shared/testing/fake-game";
 import { Key } from "../../keys";
-import { FARM } from "../to-farming";
-import { FIGURE_OFF, TABLE } from "../to-summoning";
+import { FARM, FIGURE_OFF, TABLE } from "../location/things";
 import { STATION_LABEL } from "../world-7-town";
 import { MAP_BUTTON, TELEPORT_BUTTON } from "../world-map";
 
@@ -101,8 +100,6 @@ export type TownSimOptions = {
   arrivesAt?: number;
   teleport?: Partial<LiveWhereabouts["teleport"]>;
   isUnlocked?: boolean;
-  /** False as when another window was used: keys are dropped until a click. */
-  takesKeys?: boolean;
   /** How many of each input are lost, from the first. */
   loses?: Partial<Record<"click" | "key" | "hover" | "teleport", number>>;
   /** How long the maps take to change. */
@@ -137,6 +134,8 @@ export type TownSimOptions = {
   match?: LiveSummoning | null;
   /** The Emperor's health, on the map of his fight. */
   emperorHp?: number | null;
+  /** How many worlds are open: the highest has the top tab. */
+  worlds?: number;
   /** False as without the debug port. */
   says?: boolean;
 };
@@ -144,6 +143,7 @@ export type TownSimOptions = {
 export const createTownSim = (options: TownSimOptions) => {
   let waited = 0;
   const clock = (): number => options.now?.() ?? waited;
+  const worlds = options.worlds ?? WORLDS;
   const loses = { click: 0, key: 0, hover: 0, teleport: 0, ...options.loses };
   const state = {
     map: options.map,
@@ -162,7 +162,6 @@ export const createTownSim = (options: TownSimOptions) => {
     loadedAt: number;
     mouse: { at: Point; since: number } | null;
   };
-  let takesKeys = options.takesKeys ?? true;
   let takesMove = false;
   const CODEX: Point = { x: 714, y: 537 };
   const input: string[] = [];
@@ -289,7 +288,6 @@ export const createTownSim = (options: TownSimOptions) => {
   };
 
   const clicked = (at: Point) => {
-    takesKeys = true;
     if (state.screen?.name === "attacks" && at.x > 552) {
       if (at.x > 915) {
         page = (page + skills.length - 1) % skills.length;
@@ -340,7 +338,10 @@ export const createTownSim = (options: TownSimOptions) => {
       if (isOver(at, TELEPORT_BUTTON)) {
         travel();
       } else if (at.x === 38) {
-        const world = WORLDS - (at.y - 86) / 32;
+        const world = worlds - (at.y - 86) / 32;
+        if (world < 1) {
+          return;
+        }
         if (world === worldOf(state.selected)) {
           travel();
         } else {
@@ -523,7 +524,6 @@ export const createTownSim = (options: TownSimOptions) => {
       }
       input.push("click MAP");
       if (!isLost("click")) {
-        takesKeys = true;
         state.screen = { name: "map" };
       }
       return { x: 779, y: 537 };
@@ -540,7 +540,7 @@ export const createTownSim = (options: TownSimOptions) => {
       if (key === Key.ESCAPE) {
         // By the game's code it closes whatever is open.
         input.push("key escape");
-        if (takesKeys && !isLost("key")) {
+        if (!isLost("key")) {
           state.screen = {
             name: state.screen?.name === "none" ? "game menu" : "none",
           };
@@ -551,7 +551,7 @@ export const createTownSim = (options: TownSimOptions) => {
       const way = key === Key.RIGHT ? 1 : -1;
       input.push(`key ${way > 0 ? "right" : "left"}`);
       waited += ms;
-      if (takesKeys && !isLost("key")) {
+      if (!isLost("key")) {
         state.cameraX = Math.max(
           0,
           Math.min(MOST_CAMERA_X, state.cameraX + way * ms * PX_PER_MS)
@@ -569,7 +569,7 @@ export const createTownSim = (options: TownSimOptions) => {
       regions.map((_, i) => ({
         image: null,
         score: 0,
-        nonZeroPixels: WORLDS - i === worldOf(state.selected) ? 300 : 0,
+        nonZeroPixels: worlds - i === worldOf(state.selected) ? 300 : 0,
       })),
     summoning: async () =>
       options.match === undefined ? NO_MATCH : options.match,
@@ -622,7 +622,6 @@ export const createTownSim = (options: TownSimOptions) => {
             attackBar: { page, pages: skills },
             isSettled: !isLoading(),
             isChangingMap: isLoading(),
-            takesKeys,
             quickRef:
               state.screen?.name === "codex" && state.screen.isQuickRef
                 ? [1, 5, 8]
@@ -665,9 +664,7 @@ export const createTownSim = (options: TownSimOptions) => {
   };
   const closePanels = async () => {
     input.push("close panels");
-    if (takesKeys) {
-      state.screen = { name: "none" };
-    }
+    state.screen = { name: "none" };
   };
   const log: string[] = [];
   return {

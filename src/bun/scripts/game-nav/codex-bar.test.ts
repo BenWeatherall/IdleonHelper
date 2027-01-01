@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { QUICK_REF_BUTTON, quickRefPoint } from "./quick-ref-moves";
+import { QUICK_REF_BUTTON, quickRefPoint } from "./codex-bar";
 
 test("a button's point is the middle of the box the game takes a click in", () => {
   // floor((x - 399) / 108) + 5 * floor((y - 122) / 108), under a title bar of
