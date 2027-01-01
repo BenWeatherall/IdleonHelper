@@ -79,9 +79,8 @@ const clickCodex = async (
   await readUntil(deps, isSo, SHOWS.timeoutMs);
 };
 
-/** The Codex takes the place of whatever screen is open (game code). The click
- *  also gives the game's page the focus, so that it takes keys. */
-export const openCodex = (
+/** The Codex takes the place of whatever screen is open (game code). */
+const openCodex = (
   deps: TripDeps,
   isFrom: (at: LiveWhereabouts) => boolean
 ): Move<LiveWhereabouts> => ({
@@ -98,13 +97,18 @@ export const openCodex = (
   },
 });
 
-/** With a click, for while the game takes no keys. */
-export const closeCodex = (deps: TripDeps): Move<LiveWhereabouts> => ({
-  name: "close the Codex",
-  cost: (at) => (isCodex(at) && !at.takesKeys ? 1 : null),
-  after: (at) => ({ ...at, screen: { name: "none" }, takesKeys: true }),
-  make: () => clickCodex(deps, (at) => !isCodex(at)),
-});
+/** A click on CODEX gives the game's page the focus, so that it takes keys. It
+ *  opens the Codex over whatever is there, or closes it. */
+export const giveFocus = async (
+  deps: TripDeps,
+  at: LiveWhereabouts
+): Promise<void> => {
+  const isOpen = isCodex(at);
+  await clickCodex(deps, (next) => isCodex(next) !== isOpen);
+  if (!isOpen) {
+    await deps.wait(TAKES_CLICKS_MS);
+  }
+};
 
 /** From any known screen to a feature's, by its button on the Quick Ref tab. */
 export const quickRefMoves = (

@@ -15,7 +15,7 @@ import {
 } from "../../../utils/cancellation-token";
 import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
 import { closeLavaMessage } from "../../game-nav/lava-message";
-import { goToSushiStation } from "../../game-nav/to-sushi-station";
+import { goTo } from "../../game-nav/location/go-to";
 import { findTownLabel } from "../../game-nav/world-7-town";
 import { closePanels } from "../../game-nav/world-map";
 import { TIER_LABEL } from "./board-reader";
@@ -338,14 +338,17 @@ export const openStation = async (
     return switchTab(game, "sushi");
   };
 
-  const trip = await goToSushiStation({
-    game,
-    log,
-    wait: (ms) => delay(ms, token),
-    now: Date.now,
-    closeMessage: () => closeLavaMessage(game, token, log),
-    closePanels: () => closePanels(game, token, log),
-  });
+  const trip = await goTo(
+    {
+      game,
+      log,
+      wait: (ms) => delay(ms, token),
+      now: Date.now,
+      closeMessage: () => closeLavaMessage(game, token, log),
+      closePanels: () => closePanels(game, token, log),
+    },
+    "sushi station"
+  );
   if (trip === "barred") {
     return false;
   }

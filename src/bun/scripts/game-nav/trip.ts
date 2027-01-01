@@ -1,5 +1,5 @@
 // What every trip by the game's own state shares (ADR 0123): reading until the
-// game is ready, closing what is open, and going the planned route.
+// game is ready, and going the planned route.
 
 import type { Game, LiveWhereabouts } from "../../game/game";
 import { followRoute, type Move } from "../_shared/route/route";
@@ -68,17 +68,6 @@ export const readReady = async (
 
 export const isOnMap = (at: LiveWhereabouts): boolean =>
   at.screen?.name === "none";
-
-/** With Escape, so only while the game takes keys. */
-export const closeWhatIsOpen = (
-  { closePanels }: Pick<TripDeps, "closePanels">,
-  isInWay: (at: LiveWhereabouts) => boolean
-): Move<LiveWhereabouts> => ({
-  name: "close what is open",
-  cost: (at) => (isInWay(at) && at.takesKeys ? 1 : null),
-  after: (at) => ({ ...at, screen: { name: "none" } }),
-  make: async () => void (await closePanels()),
-});
 
 /** Goes there, a message from Lava closed before each move. */
 export const followTrip = async (

@@ -1,6 +1,6 @@
 # One location machine, and each game-node knows its way out
 
-_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Built so far: the machine itself (`game-nav/location`), tested on a simulated game only. No **Script** uses it yet, and it has no moves of its own: they come with the routes that go over to it._
+_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Built so far: `goTo` in `game-nav/location/go-to.ts`, with every way that ADR 0123 planned: the shared panels, Construction, the Sushi Station, Farming, Summoning, the Weekly Battle and Legumulyte's ledge. Not built: the **Game-nodes**' own ways out (Escape closes them all), and the ways into those marked "none yet" there._
 
 ADR 0123 gave each trip its own list of moves. A place that one trip knows is unknown to the next, AUTO is part of the state of one trip, and what is open is closed with Escape, whatever it is. One machine was rejected because "the states multiply". They do only when AUTO, the keys and the camera count as states. They do not.
 
@@ -12,10 +12,13 @@ ADR 0123 gave each trip its own list of moves. A place that one trip knows is un
 4. **AUTO, the keys, the camera and the teleports left are attributes, not states.** An edge or a **Game-node** says what it needs, such as AUTO off, and that is seen to right before it acts. They never make two places out of one.
 5. **A walk, a rope and a look for a button are steps of an edge**, not places.
 6. **Every Game-node can say whether it is open, and has a way out from each state inside it.** The way out answers "out", "blocked" with the reason, or "cannot tell". Going from one **Game-node** to another always takes the first one's way out.
-7. **A Game-node may have a machine of its own** for its tabs, panels and modes. Only that machine moves inside it.
+7. **A change of the map closes the Game-node.** The character is on the bare map then, whatever was open. A mode in it is still turned off first, so its way out comes before a teleport.
+8. **A Game-node may have a machine of its own** for its tabs, panels and modes. Only that machine moves inside it.
 
 ## What follows
 
+- **What all ways share is written once**, in `location/way-in.ts`: the close, the teleport, the keys and AUTO. A way in names its map, its steps and what each step needs.
+- **Until the ways out are built, a panel that opens from anywhere takes the place of what is open**, as ADR 0123 has it.
 - **Blocked is an answer, not a failure to hide.** An unfinished Minehead game takes every click, so its way out says so and gives nothing up. A Summoning match under way and the Emperor's fight do the same.
 - **Legumulyte's ledge is a spot on a map**, not a **Game-node**: nothing opens there. The Emperor's fight is a map of its own.
 - **A mode is never left on**, such as MOVE in the Sushi Station or trash in Construction: the way out turns it off. An Escape does not.
@@ -37,3 +40,7 @@ Read in the game's code on 2027-01-01, all 14 buttons of Quick Ref: `docs/game-d
 - A test asks of every **Game-node**: can it be entered, can it be left from each state, and can each other one be reached from it.
 - The five ways to change the map become one.
 - Without the debug port the images are the way, as before.
+
+## Tried live
+
+On 2027-01-01, through `goTo`, with free teleports only: the Sushi Station, Construction, Farming, Summoning by the rope, Legumulyte's ledge, the Weekly Battle and Storage in one row over four maps, 34 s, no input sent twice. Alchemy, Cards, Map and Players, a teleport that uses one up, AUTO on, lost keys and lost input were tried on the simulator only.

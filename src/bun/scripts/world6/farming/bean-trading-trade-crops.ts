@@ -4,7 +4,7 @@ import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 import { closeLavaMessage } from "../../game-nav/lava-message";
-import { goToTrader } from "../../game-nav/to-trader";
+import { goTo } from "../../game-nav/location/go-to";
 import type { TripDeps } from "../../game-nav/trip";
 import { closePanels } from "../../game-nav/world-map";
 import { closeMenu } from "../../keys";
@@ -189,7 +189,7 @@ const tradeCrops = async (
     {
       ...trip,
       openFarming: () => openFarming(game, token, log),
-      goToTrader: () => goToTrader(trip),
+      goToTrader: () => goTo(trip, "Legumulyte's ledge"),
       openItems: () => navigation.ui.toItems(game),
     },
     BEAN_TRADING_TICKET_COUNT

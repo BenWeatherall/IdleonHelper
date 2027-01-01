@@ -1,20 +1,11 @@
-// The way to Legumulyte in the Troll Broodnest from any map, planned by what
-// the game says of itself (ADR 0123): close what is open, teleport there, turn
-// AUTO off, and click his ledge. A ticket dropped from that ledge is his.
+// The way to Legumulyte in the Troll Broodnest (ADR 0200): a spot on the map, for
+// nothing opens there. From where his ledge is out of the window the character
+// goes nearer first, from place to place. A ticket dropped from that ledge is his.
 
-import type { LiveWhereabouts, Target } from "../../game/game";
-import type { Move } from "../_shared/route/route";
-import { keepAuto } from "./auto";
-import { closeCodex, openCodex } from "./quick-ref-moves";
-import { COST, townTeleport } from "./town-moves";
-import {
-  closeWhatIsOpen,
-  followTrip,
-  isOnMap,
-  readUntil,
-  type TripDeps,
-  type TripEnd,
-} from "./trip";
+import type { LiveWhereabouts, Point, Target } from "../../game/game";
+import type { WayIn } from "./location/way-in";
+import { COST } from "./town-moves";
+import { isOnMap, readUntil, type TripDeps } from "./trip";
 
 const BROODNEST = { map: 258, name: "Troll Broodnest" };
 export const LEGUMULYTE: Target = {
@@ -28,7 +19,6 @@ const SHOWS_MS = 3500;
 /** The walk down to him. A guess. */
 const WALKS_MS = 30_000;
 
-const isReady = (at: LiveWhereabouts): boolean => at.isSettled;
 const isBy = (at: LiveWhereabouts): boolean =>
   isOnMap(at) && at.isSettled && at.trader?.isBy === true;
 const canWalk = (at: LiveWhereabouts): boolean =>
@@ -39,90 +29,80 @@ const canWalk = (at: LiveWhereabouts): boolean =>
   at.trader.at.x <= REACH.right &&
   at.trader.at.y >= REACH.top &&
   at.trader.at.y <= REACH.bottom;
+/** Where a click brings the character nearer, when his ledge takes none. */
+const nearerFrom = (at: LiveWhereabouts): Point | null =>
+  isOnMap(at) && at.isSettled && !canWalk(at)
+    ? (at.trader?.nearer ?? null)
+    : null;
 
-export const goToTrader = async (
-  deps: TripDeps,
-  /** Teleports the trip may use up; free ones do not count. */
-  { mayUse = 1 }: { mayUse?: number } = {}
-): Promise<TripEnd> => {
-  const { game, now } = deps;
-  const start = await game.whereabouts();
-  if (start === null) {
-    return "cannot tell";
+/** Clicks where `to` says, once the window has its size, and waits while the
+ *  character moves. */
+const walk = async (
+  { game, wait, now }: TripDeps,
+  to: (at: LiveWhereabouts) => Point | null,
+  isDone: (at: LiveWhereabouts) => boolean
+): Promise<void> => {
+  // Brings the Game window to its size, which the point is for. A click that is
+  // wrong here only walks somewhere else.
+  await game.look(LEGUMULYTE);
+  const at = await game.whereabouts();
+  const point = at && to(at);
+  if (!point) {
+    return;
   }
-  const teleport = townTeleport(deps, {
-    town: BROODNEST,
-    mayUse,
-    start,
-    isReady,
-    arrived: (at) => ({
-      ...at,
-      map: BROODNEST.map,
-      trader: {
-        at: { x: 150, y: 450 },
-        isBy: false,
-        isHeading: false,
-        away: 500,
-      },
-    }),
-  });
+  await game.click(point);
+  // As long as the character moves, the click landed.
+  let last = -1;
+  let movedAt = now();
+  await readUntil(
+    { game, wait, now },
+    (next) => {
+      const away = next.trader?.away ?? -1;
+      if (away !== last || next.trader?.isHeading) {
+        last = away;
+        movedAt = now();
+      }
+      return isDone(next) || now() - movedAt >= SHOWS_MS;
+    },
+    WALKS_MS
+  );
+};
 
-  const moves: readonly Move<LiveWhereabouts>[] = [
-    closeWhatIsOpen(deps, (at) => !isOnMap(at)),
-    // Escape is lost while the game takes no keys.
-    openCodex(deps, (at) => !at.takesKeys),
-    closeCodex(deps),
-    teleport.move,
+const PLANNED = {
+  at: { x: 150, y: 450 },
+  isBy: false,
+  isHeading: false,
+  away: 500,
+};
+
+export const LEGUMULYTE_LEDGE: WayIn = {
+  name: "Legumulyte",
+  isThere: isBy,
+  from: { ...BROODNEST, shows: { trader: PLANNED } },
+  spotOf: (at) => `${canWalk(at)} ${at.trader?.isBy}`,
+  progressOf: ({ trader }) => JSON.stringify(trader),
+  steps: (deps) => [
     {
-      // With it on, the game takes no click for a walk.
-      name: "turn AUTO off",
-      cost: (at) =>
-        isOnMap(at) && at.map === BROODNEST.map && at.auto === "on"
-          ? COST.small
-          : null,
-      after: (at) => ({ ...at, auto: "off" }),
-      make: () => keepAuto(deps, "off"),
+      // His ledge is out of the window from the right of the map.
+      name: "walk nearer to Legumulyte",
+      cost: (at) => (nearerFrom(at) === null ? null : COST.walk),
+      // With AUTO on, the game takes no click for a walk.
+      needs: { auto: "off" },
+      after: (at) => ({ ...at, trader: PLANNED }),
+      make: () =>
+        walk(
+          deps,
+          nearerFrom,
+          (at) => canWalk(at) && at.trader?.isHeading === false
+        ),
     },
     {
       name: "walk to Legumulyte",
-      cost: (at) => (canWalk(at) && at.auto !== "on" ? COST.walk : null),
+      cost: (at) => (canWalk(at) ? COST.walk : null),
+      needs: { auto: "off" },
       after: (at) => ({ ...at, trader: { ...at.trader!, isBy: true } }),
-      make: async () => {
-        // Brings the Game window to its size, which the point is for. A click
-        // that is wrong here only walks somewhere else.
-        await game.look(LEGUMULYTE);
-        const at = await game.whereabouts();
-        if (at === null || !canWalk(at)) {
-          return;
-        }
-        await game.click(at.trader!.at);
-        // As long as the character moves, the click landed.
-        let last = -1;
-        let movedAt = now();
-        await readUntil(
-          deps,
-          (next) => {
-            const away = next.trader?.away ?? -1;
-            if (away !== last || next.trader?.isHeading) {
-              last = away;
-              movedAt = now();
-            }
-            return isBy(next) || now() - movedAt >= SHOWS_MS;
-          },
-          WALKS_MS
-        );
-      },
+      make: () =>
+        walk(deps, (at) => (canWalk(at) ? at.trader!.at : null), isBy),
     },
-  ];
-
-  return followTrip(deps, {
-    isThere: isBy,
-    isReady,
-    moves,
-    placeOf: ({ map, screen, trader, auto, takesKeys }) =>
-      `${map} ${screen?.name} ${takesKeys} ${auto} ${trader?.isBy}`,
-    progressOf: ({ map, screen, trader, auto, takesKeys }) =>
-      `${map} ${screen?.name} ${takesKeys} ${auto} ${JSON.stringify(trader)}`,
-    onNoWay: (at) => teleport.sayNoWay(at, "Legumulyte"),
-  });
+  ],
 };

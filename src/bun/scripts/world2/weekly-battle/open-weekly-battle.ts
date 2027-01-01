@@ -8,7 +8,7 @@ import {
 } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { closeLavaMessage } from "../../game-nav/lava-message";
-import { goToWeeklyBattle } from "../../game-nav/to-weekly-battle";
+import { goTo } from "../../game-nav/location/go-to";
 import type { TripDeps } from "../../game-nav/trip";
 import { closePanels } from "../../game-nav/world-map";
 
@@ -19,14 +19,17 @@ export const openWeeklyBattle = async (
 ): Promise<void> => {
   const log: TripDeps["log"] = (level, msg) =>
     logger[level](`weekly battle - ${msg}`);
-  const trip = await goToWeeklyBattle({
-    game,
-    log,
-    wait: (ms) => delay(ms, token),
-    now: Date.now,
-    closeMessage: () => closeLavaMessage(game, token, log),
-    closePanels: () => closePanels(game, token, log),
-  });
+  const trip = await goTo(
+    {
+      game,
+      log,
+      wait: (ms) => delay(ms, token),
+      now: Date.now,
+      closeMessage: () => closeLavaMessage(game, token, log),
+      closePanels: () => closePanels(game, token, log),
+    },
+    "weekly battle"
+  );
   if (trip !== "there") {
     throw new Error(
       trip === "barred"

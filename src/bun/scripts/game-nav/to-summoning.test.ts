@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { goTo } from "./location/go-to";
 import { createTownSim, type TownSimOptions } from "./testing/town-sim";
-import { goToSummoning } from "./to-summoning";
 
 const MUSHROOMS = 1;
 const TOWN = 250;
@@ -11,8 +11,9 @@ const ROPE_CLICK = "click 409,499";
 
 const go = async (options: TownSimOptions, mayUse?: number) => {
   const sim = createTownSim({ arrivesAt: NEAR, ...options });
-  const end = await goToSummoning(
+  const end = await goTo(
     sim.deps,
+    "summoning",
     mayUse === undefined ? {} : { mayUse }
   );
   return { ...sim, end };

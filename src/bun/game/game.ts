@@ -339,6 +339,9 @@ export type LiveWhereabouts = {
     isHeading: boolean;
     /** How far it stands from there along the map, in pixels. */
     away: number;
+    /** Where a click sends the character nearer to him; not there while his
+     *  ledge takes a click itself, or nothing nearer is in the window. */
+    nearer?: Point;
   } | null;
   /** The buttons of the Codex' Quick Ref tab that the game takes a click on,
    *  by its own numbers; null while that tab is not drawn. */

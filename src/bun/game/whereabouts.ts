@@ -41,6 +41,28 @@ const SPARE = 10;
 /** Below this the game takes no click for a walk, and the bottom bar begins.
  *  A click on the ledge may be some way above the point. */
 const WALKS_TO = 465;
+/** The places of that map by the game's own numbers: from x, to x, y. */
+const BROODNEST_PLACES: readonly (readonly [number, number, number])[] = [
+  [1055, 1212, 218],
+  [904, 1048, 271],
+  [737, 895, 319],
+  [427, 766, 376],
+  [36, 419, 404],
+  [773, 1211, 423],
+  [77, 568, 552],
+  [775, 1164, 548],
+  [574, 769, 573],
+  [270, 1140, 704],
+  [58, 260, 727],
+];
+/** Room to the edges of the window for a click on one of them. */
+const SIDE = 20;
+const UNDER_TOP = 40;
+/** The game took no click on the very end of a place (live, 2027-01-01). */
+const INSIDE = 15;
+/** A walk that brings the character less than this nearer is not worth it. */
+const NEARER_BY = 30;
+const WIDTH = 960;
 
 /** The game takes a click for a walk or a rope above this. */
 const CLICKS_TO = 470;
@@ -241,6 +263,32 @@ const ropeOn = (camera: Point): { at: Point; takesClick: boolean } => {
   };
 };
 
+/** The nearest place to Legumulyte's ledge that takes a click for a walk now,
+ *  when the ledge does not and the character is not as near already. */
+const nearerToLedge = (
+  camera: Point,
+  player: { x: number; node: number }
+): Point | null => {
+  const from = (x: number, y: number): number =>
+    Math.hypot(x - LEDGE_AT.x, y - LEDGE_AT.y);
+  const clicks = BROODNEST_PLACES.flatMap(([left, right, y]) => {
+    const x = Math.max(left + INSIDE, camera.x + SIDE);
+    const isSeen =
+      x <= Math.min(right - INSIDE, camera.x + WIDTH - SIDE) &&
+      y - camera.y >= UNDER_TOP &&
+      y - camera.y <= WALKS_TO;
+    return isSeen ? [{ x, y, away: from(x, y) }] : [];
+  }).toSorted((a, b) => a.away - b.away);
+  const [best] = clicks;
+  const here = BROODNEST_PLACES[player.node];
+  return best && (!here || best.away < from(player.x, here[2]) - NEARER_BY)
+    ? {
+        x: Math.round(best.x - camera.x),
+        y: Math.round(best.y - camera.y) + TITLE_BAR,
+      }
+    : null;
+};
+
 const onFrame = (at: Point | null): Point | null =>
   at && { x: Math.round(at.x), y: Math.round(at.y) + TITLE_BAR };
 
@@ -281,6 +329,12 @@ export const whereaboutsOf = (
       ? { at: middleOn(raw.weeklyBoss, camera) }
       : null;
   const { player } = raw;
+  const isLedgeSeen =
+    camera.x <= LEDGE_AT.x - SIDE && LEDGE_AT.y - camera.y <= WALKS_TO + 30;
+  const nearer =
+    map === BROODNEST && player !== null && !isLedgeSeen
+      ? nearerToLedge(camera, player)
+      : null;
   const trader =
     map === BROODNEST && player !== null
       ? {
@@ -300,6 +354,7 @@ export const whereaboutsOf = (
             player.x + DROPS_AT < HIS_TO - SPARE,
           isHeading: raw.walk?.kind === HEADING,
           away: Math.round(Math.abs(player.x - LEDGE_AT.x)),
+          ...(nearer && { nearer }),
         }
       : null;
   return {

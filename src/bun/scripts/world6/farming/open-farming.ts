@@ -8,7 +8,8 @@ import {
   delay,
 } from "../../../utils/cancellation-token";
 import { closeLavaMessage } from "../../game-nav/lava-message";
-import { FARM, goToFarming } from "../../game-nav/to-farming";
+import { goTo } from "../../game-nav/location/go-to";
+import { FARM } from "../../game-nav/to-farming";
 import type { TripDeps } from "../../game-nav/trip";
 import { closePanels } from "../../game-nav/world-map";
 
@@ -25,14 +26,17 @@ export const openFarming = async (
   token: CancellationToken,
   log: TripDeps["log"]
 ): Promise<FarmingOpened> => {
-  const trip = await goToFarming({
-    game,
-    log,
-    wait: (ms) => delay(ms, token),
-    now: Date.now,
-    closeMessage: () => closeLavaMessage(game, token, log),
-    closePanels: () => closePanels(game, token, log),
-  });
+  const trip = await goTo(
+    {
+      game,
+      log,
+      wait: (ms) => delay(ms, token),
+      now: Date.now,
+      closeMessage: () => closeLavaMessage(game, token, log),
+      closePanels: () => closePanels(game, token, log),
+    },
+    "farming"
+  );
   if (trip === "barred") {
     return "barred";
   }

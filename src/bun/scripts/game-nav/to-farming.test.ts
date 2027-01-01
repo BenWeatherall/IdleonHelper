@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { goTo } from "./location/go-to";
 import { createTownSim, type TownSimOptions } from "./testing/town-sim";
-import { goToFarming } from "./to-farming";
 
 const MUSHROOMS = 1;
 const TOWN = 250;
@@ -10,8 +10,9 @@ const FARM_CLICK = "click 337,113";
 
 const go = async (options: TownSimOptions, mayUse?: number) => {
   const sim = createTownSim({ arrivesAt: NEAR, ...options });
-  const end = await goToFarming(
+  const end = await goTo(
     sim.deps,
+    "farming",
     mayUse === undefined ? {} : { mayUse }
   );
   return { ...sim, end };
@@ -116,7 +117,7 @@ describe("the way to Farming", () => {
       sim.state.screen = { name: "farming" };
       return seen;
     }) as typeof look;
-    expect(await goToFarming(sim.deps)).toBe("there");
+    expect(await goTo(sim.deps, "farming")).toBe("there");
     expect(sim.input).toEqual([]);
   });
 

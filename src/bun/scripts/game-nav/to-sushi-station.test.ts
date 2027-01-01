@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { LiveWhereabouts } from "../../game/game";
+import { goTo } from "./location/go-to";
 import { createTownSim, type TownSimOptions } from "./testing/town-sim";
-import { goToSushiStation } from "./to-sushi-station";
 import { teleportsFor } from "./town-moves";
 
 /** Spore Meadows, the Green Mushrooms' map in World 1. */
@@ -10,8 +10,9 @@ const TOWN = 300;
 
 const go = async (options: TownSimOptions, mayUse?: number) => {
   const sim = createTownSim(options);
-  const end = await goToSushiStation(
+  const end = await goTo(
     sim.deps,
+    "sushi station",
     mayUse === undefined ? {} : { mayUse }
   );
   return { ...sim, end };
@@ -182,7 +183,7 @@ describe("the way to the Sushi Station", () => {
     const { whereabouts } = sim.deps.game;
     sim.deps.game.whereabouts = async () =>
       sim.state.map === MUSHROOMS ? whereabouts() : null;
-    expect(await goToSushiStation(sim.deps)).toBe("cannot tell");
+    expect(await goTo(sim.deps, "sushi station")).toBe("cannot tell");
     expect(sim.log).toContain("cannot tell where the teleport led");
     expect(sim.log.join()).not.toContain("free");
   });

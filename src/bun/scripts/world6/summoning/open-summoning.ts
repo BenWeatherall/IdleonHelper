@@ -8,7 +8,8 @@ import {
   delay,
 } from "../../../utils/cancellation-token";
 import { closeLavaMessage } from "../../game-nav/lava-message";
-import { goToSummoning, TABLE, tableBy } from "../../game-nav/to-summoning";
+import { goTo } from "../../game-nav/location/go-to";
+import { TABLE, tableBy } from "../../game-nav/to-summoning";
 import type { TripDeps } from "../../game-nav/trip";
 import { closePanels } from "../../game-nav/world-map";
 import {
@@ -28,14 +29,17 @@ export const openSummoning = async (
   token: CancellationToken,
   log: TripDeps["log"]
 ): Promise<void> => {
-  const trip = await goToSummoning({
-    game,
-    log,
-    wait: (ms) => delay(ms, token),
-    now: Date.now,
-    closeMessage: () => closeLavaMessage(game, token, log),
-    closePanels: () => closePanels(game, token, log),
-  });
+  const trip = await goTo(
+    {
+      game,
+      log,
+      wait: (ms) => delay(ms, token),
+      now: Date.now,
+      closeMessage: () => closeLavaMessage(game, token, log),
+      closePanels: () => closePanels(game, token, log),
+    },
+    "summoning"
+  );
   if (trip === "there") {
     return;
   }

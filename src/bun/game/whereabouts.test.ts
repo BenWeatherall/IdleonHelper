@@ -485,6 +485,61 @@ test("his ledge is clicked where the game takes a walk", () => {
   expect(traderOf({}, { x: 400, y: 0 })?.at).toEqual({ x: -250, y: 777 });
 });
 
+/** Each place of the Broodnest, and where on it the character stands: its
+ *  left end, its middle, its right end. */
+const STANDS = [
+  [1055, 1212, 218],
+  [904, 1048, 271],
+  [737, 895, 319],
+  [427, 766, 376],
+  [36, 419, 404],
+  [773, 1211, 423],
+  [77, 568, 552],
+  [775, 1164, 548],
+  [574, 769, 573],
+  [270, 1140, 704],
+  [58, 260, 727],
+] as const;
+/** As the camera follows the character: seen live in the World 7 town. */
+const cameraAt = (x: number, y: number) => ({
+  x: Math.max(0, Math.min(320, x - 480)),
+  y: Math.max(0, Math.min(292, y - 250)),
+});
+
+test("from every place of the Broodnest, walks in the window lead to his ledge", () => {
+  for (const [first, [left, right]] of STANDS.entries()) {
+    for (const start of [left, (left + right) / 2, right]) {
+      let node = first;
+      let x: number = start;
+      let walks = 0;
+      for (;;) {
+        const camera = cameraAt(x, STANDS[node]![2]);
+        const trader = traderOf({ x, node }, camera);
+        if (!trader?.nearer) {
+          expect({ from: [first, start], ledge: trader?.at }).toEqual({
+            from: [first, start],
+            ledge: { x: 150 - camera.x, y: expect.any(Number) },
+          });
+          // Where the way to Legumulyte takes a click on the ledge.
+          expect(trader!.at.x).toBeGreaterThanOrEqual(10);
+          expect(trader!.at.y).toBeLessThanOrEqual(500);
+          break;
+        }
+        const to = {
+          x: trader.nearer.x + camera.x,
+          y: trader.nearer.y - 32 + camera.y,
+        };
+        node = STANDS.findIndex(
+          ([from, until, y]) => to.x > from && to.x < until && to.y === y
+        );
+        expect(node).toBeGreaterThanOrEqual(0);
+        x = to.x;
+        expect(++walks).toBeLessThanOrEqual(5);
+      }
+    }
+  }
+});
+
 test("the Broodnest waits for the character, and others have no trader", () => {
   const without = whereaboutsOf({ ...read(broodnest()), player: null }, null);
   expect(without?.trader).toBeNull();

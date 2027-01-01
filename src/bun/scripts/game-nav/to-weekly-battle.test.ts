@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { goTo } from "./location/go-to";
 import { createTownSim, type TownSimOptions } from "./testing/town-sim";
-import { goToWeeklyBattle } from "./to-weekly-battle";
 
 const MUSHROOMS = 1;
 const TOWN = 50;
@@ -8,8 +8,9 @@ const BOSS_CLICK = "click 412,248";
 
 const go = async (options: TownSimOptions, mayUse?: number) => {
   const sim = createTownSim(options);
-  const end = await goToWeeklyBattle(
+  const end = await goTo(
     sim.deps,
+    "weekly battle",
     mayUse === undefined ? {} : { mayUse }
   );
   return { ...sim, end };

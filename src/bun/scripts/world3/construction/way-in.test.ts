@@ -14,7 +14,7 @@ import {
   QUICK_REF_TAB,
 } from "../../_shared/quick-ref-way-in";
 import { createFrameGame } from "../../_shared/testing/frame-game";
-import { goToConstruction } from "../../game-nav/to-construction";
+import { goTo } from "../../game-nav/location/go-to";
 import {
   createConstructionSim,
   type SimOptions,
@@ -159,7 +159,7 @@ describe("the way in, with the game saying what is open", () => {
 
   test("no click on a button that the game does not take one on", async () => {
     const run = says({ quickRefTakes: false });
-    const trip = await goToConstruction(run.deps);
+    const trip = await goTo(run.deps, "construction");
     expect(trip).toBe("failed");
     expect(clicksOf(run)).toEqual(["codex", "quick ref"]);
     expect(run.logs).toContain(
@@ -174,7 +174,7 @@ describe("the way in, with the game saying what is open", () => {
       ...(await whereabouts())!,
       screen: null,
     });
-    expect(await goToConstruction(run.deps)).toBe("cannot tell");
+    expect(await goTo(run.deps, "construction")).toBe("cannot tell");
     expect(run.state.clicks).toEqual([]);
   });
 

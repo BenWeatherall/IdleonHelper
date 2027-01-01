@@ -1,8 +1,8 @@
 // A small world to travel in: the maps, the world map, the World 7 town with
 // its camera and the Sushi Station's button that opens to the mouse, and the
 // World 6 town with the farm that the character walks to, the Summoning table
-// the rope down to it, and the weekly boss in the World 2 town. It takes the input
-// as the game does, and can lose some of it.
+// the rope down to it, the weekly boss in the World 2 town, and the panels of the
+// bottom bar, the Codex and its Quick Ref. It takes the input as the game does, and can lose some of it.
 
 import { GAME_MAPS, WORLDS, worldOf } from "../../../../shared/world-map/maps";
 import type {
@@ -28,6 +28,8 @@ const FARM_TOWN = 250;
 const BROODNEST = 258;
 const LEDGE: Point = { x: 150, y: 480 };
 const COMES_IN = 550;
+/** Where a click brings the character nearer to the ledge. Made up. */
+const NEARER: Point = { x: 340, y: 436 };
 const FARM_AT: Point = { x: 537, y: 565 };
 /** The Summoning table and the rope to its floor, in the same town. */
 const TABLE_AT: Point = { x: 519, y: 784 };
@@ -42,6 +44,12 @@ const UP_CAMERA_Y = 189;
 const MOST_CAMERA_X = 1952;
 const PX_PER_MS = 0.35;
 const TITLE_BAR = 32;
+
+const QUICK_REF_OPENS: Readonly<Record<string, OpenScreen>> = {
+  "561,208": { name: "storage" },
+  "453,316": { name: "alchemy" },
+  "777,316": { name: "construction", tab: "buildings" },
+};
 
 export type TownSimOptions = {
   map: number;
@@ -61,6 +69,8 @@ export type TownSimOptions = {
   labelOff?: Point | null;
   /** How long the character walks to the farm. */
   walksMs?: number;
+  /** Legumulyte's ledge is out of the window until the character comes nearer. */
+  isFar?: boolean;
   /** The character starts on the farm's platform, above the floor. */
   isUp?: boolean;
   /** How far the figure by the table is seen from its place; null when it is
@@ -141,11 +151,18 @@ export const createTownSim = (options: TownSimOptions) => {
       arrivesAtFarm = null;
       state.screen = { name: "farming" };
     }
+    if (nearerAt !== null && clock() >= nearerAt) {
+      nearerAt = null;
+      isFar = false;
+    }
     if (downAt !== null && clock() >= downAt) {
       downAt = null;
       isUp = false;
     }
   };
+  let isFar = options.isFar ?? false;
+  /** When the character comes nearer; null while it is not on its way. */
+  let nearerAt: number | null = null;
   let auto = options.auto ?? "on";
   /** The walk to the ledge: when it began; null when none did. */
   let walkedAt: number | null = null;
@@ -192,6 +209,24 @@ export const createTownSim = (options: TownSimOptions) => {
         state.screen?.name === "codex"
           ? { name: "none" }
           : { name: "codex", isQuickRef: false };
+      return;
+    }
+    for (const name of ["items", "map", "players", "attacks"] as const) {
+      const to = BAR[name]!;
+      if (at.x === to.x && at.y === to.y) {
+        state.screen = { name: state.screen?.name === name ? "none" : name };
+        return;
+      }
+    }
+    if (state.screen?.name === "codex") {
+      if (at.y === 132) {
+        state.screen =
+          at.x === 593
+            ? { name: "codex", isQuickRef: true }
+            : { name: "codex", isQuickRef: false, isCards: true };
+      } else if (state.screen.isQuickRef) {
+        state.screen = QUICK_REF_OPENS[`${at.x},${at.y}`] ?? state.screen;
+      }
       return;
     }
     if (state.screen?.name === "map") {
@@ -256,9 +291,13 @@ export const createTownSim = (options: TownSimOptions) => {
       state.screen?.name === "none" &&
       state.map === BROODNEST &&
       auto === "off" &&
-      isOver(at, LEDGE)
+      isOver(at, isFar ? NEARER : LEDGE)
     ) {
-      walkedAt ??= clock();
+      if (isFar) {
+        nearerAt ??= clock() + (options.walksMs ?? 1500);
+      } else {
+        walkedAt ??= clock();
+      }
     }
   };
 
@@ -281,21 +320,23 @@ export const createTownSim = (options: TownSimOptions) => {
   const fake = createFakeGame((target) =>
     target.image === "ui/codex"
       ? [CODEX]
-      : target.image === STATION_LABEL.image && labelOff !== null && isGrown()
-        ? [{ x: button().x + labelOff.x, y: button().y + labelOff.y }]
-        : target.image === FARM.image && isFarmSeen()
-          ? [{ x: farm().x + farmOff!.x, y: farm().y + farmOff!.y }]
-          : target.image === TABLE.image && isTableSeen()
-            ? [
-                {
-                  x: table().x + FIGURE_OFF.x + tableOff!.x,
-                  y: table().y + FIGURE_OFF.y + tableOff!.y,
-                },
-              ]
-            : target.image === `ui/auto/auto_${auto}` &&
-                state.screen?.name === "none"
-              ? [BAR.auto!]
-              : []
+      : /^ui\/(items|map|players)$/.test(target.image)
+        ? [BAR[target.image.slice(3) as "items" | "map" | "players"]!]
+        : target.image === STATION_LABEL.image && labelOff !== null && isGrown()
+          ? [{ x: button().x + labelOff.x, y: button().y + labelOff.y }]
+          : target.image === FARM.image && isFarmSeen()
+            ? [{ x: farm().x + farmOff!.x, y: farm().y + farmOff!.y }]
+            : target.image === TABLE.image && isTableSeen()
+              ? [
+                  {
+                    x: table().x + FIGURE_OFF.x + tableOff!.x,
+                    y: table().y + FIGURE_OFF.y + tableOff!.y,
+                  },
+                ]
+              : target.image === `ui/auto/auto_${auto}` &&
+                  state.screen?.name === "none"
+                ? [BAR.auto!]
+                : []
   );
   const wait = async (ms: number) => {
     waited += ms;
@@ -369,7 +410,10 @@ export const createTownSim = (options: TownSimOptions) => {
             isSettled: !isLoading(),
             isChangingMap: isLoading(),
             takesKeys,
-            quickRef: null,
+            quickRef:
+              state.screen?.name === "codex" && state.screen.isQuickRef
+                ? [1, 5, 8]
+                : null,
             auto,
             bar: BAR,
             teleport: { ...rules, left: state.left },
@@ -396,10 +440,11 @@ export const createTownSim = (options: TownSimOptions) => {
             trader:
               state.map === BROODNEST
                 ? {
-                    at: LEDGE,
+                    at: isFar ? { x: -250, y: 777 } : LEDGE,
                     isBy: away() === 0,
-                    isHeading: false,
+                    isHeading: nearerAt !== null,
                     away: away(),
+                    ...(isFar && { nearer: NEARER }),
                   }
                 : null,
           };

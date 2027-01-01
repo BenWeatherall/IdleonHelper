@@ -44,6 +44,8 @@ From N.js, 2026-12-31 (`switchScene`, `enterScene`):
 - The map and the **Open screen** are read in one call, so that no change lies between them.
 - `createTravel` waits for a change to end, up to 15 s. After a TELEPORT it gives the game 5 s more to show the new map; that number is a guess.
 
+**A new map closes what was open** (N.js, 2027-01-01; told by the player too): the `init` of 162 of the 169 `SceneEvents_*` scripts sets `MenuType2` to 0. The other seven (10, 19, 23, 78, 95, 113, 115) do not in the part that was read; which maps they are is `unknown`. The script of every map also closes Alchemy and others that were opened by Quick Ref (`OptionsListAccount[34]` is 1 then).
+
 Live on 2026-12-31, standing in the World 2 town: `leave` and `enter` null, `sceneInitialized` true. A change was not watched live.
 
 ## What a teleport takes
@@ -77,9 +79,13 @@ The image `summoning.png` is of a small figure that hops at the left of the tabl
 
 From N.js, on map 50. A press in the box opens the Weekly Battle at once, wherever the character is, while the character may move, the mouse is above y 474 of the game, and the account's highest class level is 60 or more. The boss drawn there is another one each week. Live on 2026-12-29: after a teleport the camera was at 164, 0, so the middle of the box was at x 984, right of the window. A walk of 1.4 s brought it in, and one click opened the Weekly Battle within 0.2 s.
 
+From the lowest floor of the town, at y 422 by N.js, the boss is in the window as well: live on 2027-01-01 the camera stayed at the top of the map there, and one click opened the Weekly Battle.
+
 ## Legumulyte's ledge
 
 From N.js, on map 258: place 10, from x 58 to 260 at y 727. The character walks there by a click from 40 above to 30 below that line, above y 470 of the window, with no panel open and **AUTO off**. A ticket falls 23 px left of the character, and is his left of x 254. Live on 2026-12-29: after a teleport the character was 188 px from the middle of the ledge and the camera at 0, 292, so the ledge was in the window. One click at (150, 745) of the map brought it there in 2 s, by a way round, and opened no talk.
+
+From the right of the map the ledge is out of the window. The reader then gives the nearest of the map's 11 places that takes a click (`BROODNEST_PLACES`, from N.js), and the character goes from one to the next. By the numbers at most five such walks lead to the ledge from each place. Live on 2027-01-01: from the right, 786 px away, three clicks and 8.6 s. A click on the very end of a place (x 270 of the one from 270) did nothing three times, and one at x 285 worked, so the points are 15 px inside.
 
 ## Quick Ref
 

@@ -16,13 +16,13 @@ import {
   type WayInDeps,
 } from "../../_shared/quick-ref-way-in";
 import { reachOrStop } from "../../_shared/reach-state";
+import { goTo } from "../../game-nav/location/go-to";
 import {
   BOTTOM_BAR,
   QUICK_REF_BUTTON,
   quickRefPoint,
   SHOWS,
 } from "../../game-nav/quick-ref-moves";
-import { goToConstruction } from "../../game-nav/to-construction";
 import type { CogMemory } from "./cog-memory";
 import {
   CLOSE,
@@ -70,7 +70,7 @@ const tabsShow = async ({ game, wait, now }: ScreenDeps): Promise<boolean> => {
 /** Opens Construction from wherever the character is: by the game's own state
  *  (ADR 0123), else by the picture, which has the last word on what is open. */
 export const openConstruction = async (deps: ScreenDeps): Promise<void> => {
-  const trip = await goToConstruction(deps);
+  const trip = await goTo(deps, "construction");
   if (trip === "there") {
     await deps.closeMessage();
     if (await tabsShow(deps)) {

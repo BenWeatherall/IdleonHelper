@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { goTo } from "./location/go-to";
 import { createTownSim, type TownSimOptions } from "./testing/town-sim";
-import { goToTrader } from "./to-trader";
 
 const FARM_TOWN = 250;
 const BROODNEST = 258;
@@ -8,7 +8,7 @@ const LEDGE_CLICK = "click 150,480";
 
 const go = async (options: TownSimOptions) => {
   const sim = createTownSim(options);
-  return { ...sim, end: await goToTrader(sim.deps) };
+  return { ...sim, end: await goTo(sim.deps, "Legumulyte's ledge") };
 };
 
 describe("the way to Legumulyte", () => {
@@ -32,6 +32,17 @@ describe("the way to Legumulyte", () => {
     });
     expect(end).toBe("there");
     expect(input).toEqual([LEDGE_CLICK]);
+  });
+
+  test("his ledge out of the window: nearer first, then to him", async () => {
+    const { end, input } = await go({
+      map: BROODNEST,
+      auto: "off",
+      isFar: true,
+      walksMs: 5000,
+    });
+    expect(end).toBe("there");
+    expect(input).toEqual(["click 340,436", LEDGE_CLICK]);
   });
 
   test("a lost click is sent again", async () => {
