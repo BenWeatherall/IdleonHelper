@@ -5,7 +5,6 @@
 import { parseConstructionSave } from "../../../../parsers/construction-save";
 import { errorMessage } from "../../../../shared/error-message";
 import type { ConstructionSave } from "../../../../types/construction-save";
-import type { Game } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { endsHere } from "../../_shared/away/go-away";
@@ -16,6 +15,7 @@ import {
   type WayInDeps,
 } from "../../_shared/quick-ref-way-in";
 import { reachOrStop } from "../../_shared/reach-state";
+import { mustGoInside } from "../../_shared/route/inside";
 import { goTo } from "../../game-nav/location/go-to";
 import {
   BOTTOM_BAR,
@@ -35,10 +35,8 @@ import {
   readPageSeen,
   readSwitch,
   readTab,
-  SHELF,
-  TAB_POINTS,
-  TRASH,
 } from "./construction-screen";
+import { insideConstruction } from "./inside";
 
 export { reachOrStop } from "../../_shared/reach-state";
 
@@ -92,26 +90,17 @@ export const openConstruction = async (deps: ScreenDeps): Promise<void> => {
   await openByQuickRef(deps, screen);
 };
 
-/** The open tab in the picture. Null too where the game says otherwise: the
- *  picture is then behind, or of something else. */
-const readOpenTab = async (game: Game): Promise<ConstructionTab | null> => {
-  const at = await game.openScreen();
-  const seen = await readTab(game);
-  if (at === null) {
-    return seen;
-  }
-  return at.name === "construction" && at.tab === seen ? seen : null;
-};
-
-export const openTab = (
+export const openTab = async (
   deps: ScreenDeps,
   tab: ConstructionTab
-): Promise<void> =>
-  reachOrStop(deps, `open the ${tab === "cogs" ? "Cogs" : "Buildings"} tab`, {
-    read: () => readOpenTab(deps.game),
-    isThere: (open) => open === tab,
-    click: TAB_POINTS[tab],
-  });
+): Promise<void> => {
+  await mustGoInside(
+    deps,
+    insideConstruction(deps.game),
+    `open the ${tab === "cogs" ? "Cogs" : "Buildings"} tab`,
+    { tab }
+  );
+};
 
 /** Trash does not read "off": a click there could delete a Cog. */
 export class TrashStaysOn extends Error {
@@ -124,21 +113,16 @@ export class TrashStaysOn extends Error {
 /** The Cogs tab with trash off, before anything else is clicked there. Says
  *  whether trash read on before. */
 const openCogsTrashOff = async (deps: ScreenDeps): Promise<boolean> => {
-  const { game } = deps;
-  let wasOn = false;
   await openTab(deps, "cogs");
-  await reachOrStop(deps, "switch trash off", {
-    read: async () => {
-      const trash = await readSwitch(game, "trash");
-      wasOn ||= trash === "on";
-      return trash;
-    },
-    isThere: (trash) => trash === "off",
-    click: TRASH,
-  }).catch((error: unknown) => {
+  const before = await mustGoInside(
+    deps,
+    insideConstruction(deps.game),
+    "switch trash off",
+    { tab: "cogs", trash: "off" }
+  ).catch((error: unknown) => {
     throw endsHere(error) ? error : new TrashStaysOn(errorMessage(error));
   });
-  return wasOn;
+  return before.trash === "on";
 };
 
 /** The same, and the Cog shelf as it is wanted. */
@@ -150,15 +134,17 @@ export const openCogs = async (
   await switchShelf(deps, shelf);
 };
 
-export const switchShelf = (
+export const switchShelf = async (
   deps: ScreenDeps,
   shelf: "open" | "shut"
-): Promise<void> =>
-  reachOrStop(deps, `have the Cog shelf ${shelf}`, {
-    read: () => readSwitch(deps.game, "shelf"),
-    isThere: (state) => state === (shelf === "open" ? "on" : "off"),
-    click: SHELF,
-  });
+): Promise<void> => {
+  await mustGoInside(
+    deps,
+    insideConstruction(deps.game),
+    `have the Cog shelf ${shelf}`,
+    { tab: "cogs", shelf: shelf === "open" ? "on" : "off" }
+  );
+};
 
 /** Has the Cogs show this rate, or none. */
 export const showDisplay = async (

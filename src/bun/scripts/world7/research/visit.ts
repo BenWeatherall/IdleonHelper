@@ -13,6 +13,7 @@ import {
   type Journey,
 } from "../../_shared/away/go-away";
 import type { KeepFrame } from "../../_shared/frame-keeper";
+import { goTo } from "../../game-nav/location/go-to";
 import { GameMenuOpen } from "../../game-nav/world-map";
 import { Key } from "../../keys";
 import { clearingResearch, findDesk, isResearchOpen } from "./research-screen";
@@ -56,6 +57,17 @@ const walkToDesk = async ({
   return null;
 };
 
+/** Whether the screen comes into view. */
+const showsOpen = async ({ game, wait }: VisitDeps): Promise<boolean> => {
+  for (let polls = 0; polls < DESK_POLLS; polls++) {
+    await wait(DESK_POLL_MS);
+    if (await isResearchOpen(game)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /** In the World 7 town, a click on the desk. */
 const openResearch = async (deps: VisitDeps): Promise<void> => {
   const { game, wait, clearScreen } = deps;
@@ -73,6 +85,26 @@ const openResearch = async (deps: VisitDeps): Promise<void> => {
     if (isStillOpen) {
       continue;
     }
+    // By the game's own state first (ADR 0200), and it uses no teleport up.
+    const trip = await goTo(
+      {
+        ...deps,
+        closeMessage: async () => {},
+        closePanels: clearScreen,
+      },
+      "research",
+      { mayUse: 0 }
+    );
+    if (trip === "there") {
+      if (await showsOpen(deps)) {
+        return;
+      }
+      deps.log("warn", "the game says Research is open, its EXIT is not seen");
+      continue;
+    }
+    if (trip === "failed") {
+      deps.log("warn", "going by the images instead");
+    }
     let desk = await findDesk(game);
     for (let polls = 0; desk === null && polls < DESK_POLLS; polls++) {
       await wait(DESK_POLL_MS);
@@ -86,11 +118,8 @@ const openResearch = async (deps: VisitDeps): Promise<void> => {
       continue;
     }
     await game.click(desk);
-    for (let polls = 0; polls < DESK_POLLS; polls++) {
-      await wait(DESK_POLL_MS);
-      if (await isResearchOpen(game)) {
-        return;
-      }
+    if (await showsOpen(deps)) {
+      return;
     }
   }
   throw new Error(

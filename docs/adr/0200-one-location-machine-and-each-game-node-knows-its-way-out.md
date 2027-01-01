@@ -1,6 +1,6 @@
 # One location machine, and each game-node knows its way out
 
-_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Built so far: `goTo` in `game-nav/location/go-to.ts`, with every way that ADR 0123 planned: the shared panels, Construction, the Sushi Station, Farming, Summoning, the Weekly Battle and Legumulyte's ledge; and the ways out, in `location/exits.ts`. Every **Game-node** the helper has a name for has a way in. Not built: machines inside a **Game-node**, and the **Scripts** for Research, Minehead, the class skills, the traps and the Emperor still open their screens themselves._
+_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Built so far: `goTo` in `game-nav/location/go-to.ts`, with every way that ADR 0123 planned: the shared panels, Construction, the Sushi Station, Farming, Summoning, the Weekly Battle and Legumulyte's ledge; and the ways out, in `location/exits.ts`. Every **Game-node** the helper has a name for has a way in. The **Scripts** go by these ways, and by the images when those cannot tell. Six have a machine inside them: Construction, the Sushi Station, Alchemy, Research, Minehead and Summoning. Still to go: the older ways by the images that are there twice._
 
 ADR 0123 gave each trip its own list of moves. A place that one trip knows is unknown to the next, AUTO is part of the state of one trip, and what is open is closed with Escape, whatever it is. One machine was rejected because "the states multiply". They do only when AUTO, the keys and the camera count as states. They do not.
 
@@ -26,6 +26,10 @@ ADR 0123 gave each trip its own list of moves. A place that one trip knows is un
 - **MOVE is not left on** in the Sushi Station: the way out turns it off. An Escape does not. Trash in Construction needs nothing: the game turns it off when Construction is opened again (ADR 0084).
 - **The trap boxes are inside the trap drone's Game-node**: they open from its panel, once a critter is chosen there.
 - **A skill's screen opens from anywhere**, by the attack bar of the character in play. One that does not have the skill there is told so, before any input.
+- **The machine inside** is one list of moves per **Game-node**, in its own `inside.ts`: what each move needs, what it brings about, and its click. `_shared/route/inside.ts` goes along it with the same planner as the **Location**. It reads before and after each click, sends a lost one again up to three times, and sends none while the state does not read.
+- **What is not in it**: the pages of the Spare places and of the Bubbles, what the Cogs show, and the panels of the traps. Each has a loop of its own that was fitted to what the game does there, such as two turns on one click. Nor is a match or a game that is played.
+- **MOVE can be on behind another tab** of the Sushi Station, where its glove is not. The way out goes to the SUSHI tab first then.
+- **A Script that had to be on the spot before spends no teleport now either**: Minehead, Research, the traps and the Emperor go only where the way is free.
 - **No file of the ways imports them in a circle**, or it depends on what is loaded first whether the app starts. A test looks for it.
 - Leaving first costs about one input more than letting the Codex take the open screen's place.
 
@@ -53,3 +57,5 @@ On 2027-01-01, through `goTo`, with free teleports only: the Sushi Station, Cons
 The same day the ways out, each at the first input: Items, Map, Players, the Codex, Storage, Alchemy, Construction, the Sushi Station, Farming, Summoning and the Weekly Battle, in about half a second each, where Escape with a look for the game menu took two. Research and Minehead (with no game standing) by their own buttons, as quickly. Not tried live: a blocked way out, MOVE on, the Grimoire, the Compass and Eagle Eye.
 
 The same day the ways into the last ones, with free teleports: the trap drone (also from the lowest floor), the Emperor's banner (also with AUTO on), Minehead, Research, the attacks, the Tesseract (also from another page of the bar), the game menu and the AFK info, 13 in a row over three maps in 40 s. Their ways out too. Not tried live: the Grimoire, the Compass and Eagle Eye, which the character in play does not have.
+
+The same day the machines inside, each from tab to tab and then left from an inner one: Construction, Alchemy, Research, Minehead, the Sushi Station with MOVE on behind its UPGRADE tab, and the board of Endless with no match begun. The **Scripts'** own ways to Minehead, Research, the Emperor's banner, the trap drone and the Tesseract too. Not tried live: those to the Compass, Eagle Eye and the AFK info.

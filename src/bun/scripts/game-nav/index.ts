@@ -1,4 +1,4 @@
-import { findAttackSkill } from "./attack-bar";
+import { findAttackSkill, openSkill } from "./attack-bar";
 import { codex } from "./codex";
 import { quickRef } from "./quick-ref";
 import { ui } from "./ui";
@@ -11,4 +11,5 @@ export const navigation = {
   codex,
   quickRef,
   findAttackSkill,
+  openSkill,
 } as const;

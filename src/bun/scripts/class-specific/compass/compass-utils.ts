@@ -59,7 +59,8 @@ export const calibrateCompassCenter = async (game: Game): Promise<Point> => {
 };
 
 export const openCompass = async (game: Game): Promise<void> => {
-  const clicked = await navigation.findAttackSkill(
+  const clicked = await navigation.openSkill(
+    "compass",
     "ui/attacks/attack_compass",
     game,
     "Compass"

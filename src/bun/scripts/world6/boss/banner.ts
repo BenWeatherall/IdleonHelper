@@ -1,6 +1,7 @@
 import type { Game } from "../../../game/game";
 import { logger } from "../../../utils/logger";
 import { reachState } from "../../_shared/reach-state";
+import { openByData } from "../../game-nav/open-by-data";
 import {
   ATTEMPTS_LEFT,
   ATTEMPTS_LINE,
@@ -25,10 +26,20 @@ const attemptsLeft = {
 const resetAgain = { ...attemptsLeft, image: RESET_AGAIN };
 const reset = { image: BANNER_RESET, matcher: W6_BOSS_MATCHER };
 
-/** By the game's own state. The banner opens once the character has walked
- *  there; the click goes to where its image is. */
+/** By the way to it (ADR 0200), which uses no teleport up; else the click goes
+ *  to where its image is. It opens once the character has walked there. */
 export const openBannerByData = async (deps: FightDeps): Promise<void> => {
   const { game } = deps;
+  if ((await game.emperor())?.place !== "banner") {
+    const trip = await openByData(game, "emperor", { ...deps, mayUse: 0 });
+    if (trip === "there") {
+      logger.log("W6 Boss Banner opened");
+      return;
+    }
+    if (trip === "barred") {
+      throw new Error("There is no way to the Emperor's banner from here");
+    }
+  }
   for (let i = 0; i < BANNER_CLICKS; i++) {
     const place = (await game.emperor())?.place;
     if (place === "banner") {

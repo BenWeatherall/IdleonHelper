@@ -27,12 +27,13 @@ describe("attackSkillOpener", () => {
       "class/skill",
       "class/header",
       "Skill",
-      "test"
+      "test",
+      "grimoire"
     )(fake.game);
 
     expect(opened).toBe(true);
-    expect(fake.ops()).toEqual(["look", "click", "waitFor"]);
-    expect(fake.calls[2]).toEqual({
+    expect(fake.calls.filter(({ op }) => op === "click")).toHaveLength(1);
+    expect(fake.calls.at(-1)).toEqual({
       op: "waitFor",
       targets: { target: { image: "class/header", matcher } },
       options: undefined,

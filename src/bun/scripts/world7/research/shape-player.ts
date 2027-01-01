@@ -16,9 +16,11 @@ import { type Point, SHAPES } from "../../../../shared/research/tables";
 import type { GridShape } from "../../../../types/research";
 import type { Game } from "../../../game/game";
 import type { AwayLog } from "../../_shared/away/away";
+import { goInside } from "../../_shared/route/inside";
+import { insideResearch } from "./inside";
 import { readLive } from "./live";
 import { readLine } from "./research-screen";
-import { ADJUST_SHAPES, readShapePanel, type ShapePanel } from "./shape-screen";
+import { readShapePanel, type ShapePanel } from "./shape-screen";
 
 export type ShapePlayerDeps = {
   game: Game;
@@ -31,7 +33,6 @@ export type ShapePlayerDeps = {
 const POLL_MS = 150;
 /** How long the screen may take to say what is expected. */
 const SHOWS_MS = 2000;
-const MODE_CLICKS = 3;
 /** The first drag and two more from where it left the shape. */
 const DRAGS = 3;
 const PRESSES = 3;
@@ -114,18 +115,12 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
   /** Turns the shapes mode on. Only then does a press on the grid select no
    *  Grid square, and without one UPGRADE is not there (game code). */
   const openShapes = async (): Promise<void> => {
-    let panel = await readShapePanel(game);
-    for (let clicks = 0; panel === null; clicks++) {
-      if (clicks === MODE_CLICKS) {
-        throw new Error(
-          `ADJUST SHAPES did not open the shapes mode in ${MODE_CLICKS} clicks: nothing on the grid was pressed`
-        );
-      }
-      await game.click(ADJUST_SHAPES);
-      // Another click too soon would close it again.
-      panel = await until(
-        () => readShapePanel(game),
-        (seen) => seen !== null
+    const { answer, tries } = await goInside(deps, insideResearch(game), {
+      mode: "shapes",
+    });
+    if (answer !== "there") {
+      throw new Error(
+        `ADJUST SHAPES did not open the shapes mode in ${tries} clicks: nothing on the grid was pressed`
       );
     }
   };

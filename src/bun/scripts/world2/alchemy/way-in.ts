@@ -19,6 +19,7 @@ import {
   type WayInDeps,
 } from "../../_shared/quick-ref-way-in";
 import { reachOrStop, reachState } from "../../_shared/reach-state";
+import { mustGoInside } from "../../_shared/route/inside";
 import {
   type AlchemyScreen,
   type AlchemyTab,
@@ -28,8 +29,8 @@ import {
   PAGE_ARROWS,
   pageOf,
   readAlchemy,
-  TAB_CLICKS,
 } from "./alchemy-screen";
+import { insideAlchemy } from "./inside";
 
 export type AlchemyLog = WayInDeps["log"];
 export type ScreenDeps = WayInDeps;
@@ -140,12 +141,14 @@ export const steady = async <T>(
 };
 
 /** The open tab, for as long as the game may take to show it. */
-export const openTab = (deps: ScreenDeps, tab: AlchemyTab): Promise<void> =>
-  reachOrStop(deps, `open the ${tab} tab`, {
-    read: async () => (await readAlchemy(deps.game)).tab,
-    isThere: (open) => open === tab,
-    click: TAB_CLICKS[tab],
+export const openTab = async (
+  deps: ScreenDeps,
+  tab: AlchemyTab
+): Promise<void> => {
+  await mustGoInside(deps, insideAlchemy(deps.game), `open the ${tab} tab`, {
+    tab,
   });
+};
 
 const openAlchemy = (deps: ScreenDeps): Promise<void> =>
   openByQuickRef(deps, {

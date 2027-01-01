@@ -6,15 +6,20 @@ import { OPPONENTS } from "@/shared/minehead/tables";
 import type { Game } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { reachState } from "../../_shared/reach-state";
+import { goInside } from "../../_shared/route/inside";
+import { closeLavaMessage } from "../../game-nav/lava-message";
+import { goTo } from "../../game-nav/location/go-to";
 import { STATION_LABEL, findTownLabel } from "../../game-nav/world-7-town";
+import { closePanels } from "../../game-nav/world-map";
 import { isGameStanding } from "./game-screen";
+import { insideMinehead } from "./inside";
 import {
   BUTTON_FROM_LABEL,
   CLOSE_POINT,
   isScreenOpen,
   readTabOpponent,
 } from "./opponent-tab";
-import { type Tab, TAB_POINTS, tabInFront } from "./tab-numbers";
+import { type Tab, TAB_POINTS } from "./tab-numbers";
 
 export type EndDeps = {
   game: Game;
@@ -48,7 +53,8 @@ export const until = async <T>(
   }
 };
 
-/** Opens the screen from the town; a reason when it does not open.
+/** Opens the screen from the town: by the game's own state (ADR 0200), else by
+ *  the images; a reason when it does not open. It uses no teleport up.
  *  @param walks - Whether to look for the button at both sides: a character
  *   that just came to the town can stand far from it. */
 export const openScreen = async (
@@ -58,6 +64,32 @@ export const openScreen = async (
   const { game, token, log } = deps;
   if (await isScreenOpen(game)) {
     return null;
+  }
+  const trip = await goTo(
+    {
+      ...deps,
+      closeMessage: () => closeLavaMessage(game, token, log),
+      closePanels: () => closePanels(game, token, log),
+    },
+    "minehead",
+    { mayUse: 0 }
+  );
+  if (trip === "barred") {
+    return "there is no way to the Minehead screen from here";
+  }
+  if (trip === "there") {
+    const isOpen = await until(
+      deps,
+      TAB_READS_MS,
+      () => isScreenOpen(game),
+      Boolean
+    );
+    return isOpen
+      ? null
+      : "the game says the Minehead screen is open, but its X is not seen";
+  }
+  if (trip === "failed") {
+    log("warn", "going by the images instead");
   }
   const label = await findTownLabel(game, token, log, { walks });
   if (typeof label === "string") {
@@ -102,12 +134,7 @@ const readOpponent = async (deps: EndDeps): Promise<number | null> => {
 
 /** Brings a tab of the open screen to the front; false when it does not come. */
 export const bringTab = async (deps: EndDeps, tab: Tab): Promise<boolean> => {
-  const { answer } = await reachState(deps, {
-    read: () => tabInFront(deps.game),
-    isThere: (inFront) => inFront === tab,
-    click: TAB_POINTS[tab],
-    options: { holdTime: 80 },
-  });
+  const { answer } = await goInside(deps, insideMinehead(deps.game), { tab });
   return answer === "there";
 };
 

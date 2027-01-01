@@ -6,7 +6,9 @@
 import type { Game, LiveSummoning, Point } from "../../../game/game";
 import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import { logger } from "../../../utils/logger";
+import { goInside } from "../../_shared/route/inside";
 import { sendUntil } from "../../_shared/send-until";
+import { insideSummoning } from "./inside";
 import {
   BEGIN_MATCH,
   CHEST_CLICK_DELAY_MS,
@@ -111,46 +113,45 @@ const mustHaveTries = ({ tries }: LiveSummoning): void => {
   }
 };
 
-const openEndless = async (deps: MatchDeps): Promise<void> => {
-  const { game } = deps;
-  const at = await readNow(deps);
-  if (!at.hasEndless) {
-    throw new Error("Endless Summoning is not unlocked");
-  }
-  mustHaveTries(at);
-  await mustBeSeen(deps, INFINITY_ICON, ENDLESS, "Endless");
-  // The first click chooses it, the second opens its board.
-  for (const isDone of [
-    (now: LiveSummoning) => now.isEndless || now.screen === "board",
-    (now: LiveSummoning) => now.screen === "board",
-  ]) {
-    const isOpen = await sendUntil(deps, {
-      send: async () => {
-        const now = await readNow(deps);
-        if (now.screen === "opponents" && !isDone(now)) {
-          await game.click(middleOf(ENDLESS));
-        }
-      },
-      isDone: async () => isDone(await readNow(deps)),
-    });
-    if (!isOpen) {
-      throw new Error("Endless did not open");
-    }
-  }
-};
-
-const leaveBoard = async (deps: MatchDeps): Promise<void> => {
-  await mustBeSeen(deps, BEGIN_MATCH, BEGIN, "Begin Match");
-  const isLeft = await sendUntil(deps, {
-    send: async () => {
+/** Each click only where the game still takes it, after the button was seen. */
+const inside = (deps: MatchDeps) =>
+  insideSummoning(() => readNow(deps), {
+    clickEndless: async () => {
+      const before = await readNow(deps);
+      if (!before.hasEndless) {
+        throw new Error("Endless Summoning is not unlocked");
+      }
+      mustHaveTries(before);
+      await mustBeSeen(deps, INFINITY_ICON, ENDLESS, "Endless");
+      const now = await readNow(deps);
+      if (now.screen === "opponents" && now.isEndless === before.isEndless) {
+        await deps.game.click(middleOf(ENDLESS));
+      }
+    },
+    clickClose: async () => {
+      await mustBeSeen(deps, BEGIN_MATCH, BEGIN, "Begin Match");
       const now = await readNow(deps);
       if (now.screen === "board" && now.phase === "ready") {
         await deps.game.click(middleOf(CLOSE));
       }
     },
-    isDone: async () => (await readNow(deps)).screen !== "board",
   });
-  if (!isLeft) {
+
+const openEndless = async (deps: MatchDeps): Promise<void> => {
+  const { answer } = await goInside(deps, inside(deps), {
+    screen: "board",
+    opponent: "Endless",
+  });
+  if (answer !== "there") {
+    throw new Error("Endless did not open");
+  }
+};
+
+const leaveBoard = async (deps: MatchDeps): Promise<void> => {
+  const { answer } = await goInside(deps, inside(deps), {
+    screen: ["closed", "opponents"],
+  });
+  if (answer !== "there") {
     throw new Error("The other opponent's board did not close");
   }
 };

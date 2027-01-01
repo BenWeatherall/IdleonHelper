@@ -40,6 +40,7 @@ import {
 import { reachState } from "../../_shared/reach-state";
 import { always, defineScript } from "../../define-script";
 import { codex } from "../../game-nav/codex";
+import { openByData } from "../../game-nav/open-by-data";
 import { openSetsPanel, pickPreset, readPresets } from "./card-screen";
 
 /** The totals: ten lines at most. */
@@ -297,10 +298,10 @@ const readAfkInfo = async (game: Game): Promise<AfkInfo | null> => {
     : null;
 };
 
-const openAfkInfo = async (
+const openAfkInfoByImages = async (
   game: Game,
   token: CancellationToken
-): Promise<AfkInfo> => {
+): Promise<boolean> => {
   const deps = { game, wait: (ms: number) => delay(ms, token), now: Date.now };
   const menu = await reachState(deps, {
     read: async () =>
@@ -320,10 +321,19 @@ const openAfkInfo = async (
     from: "closed",
     click: button.point,
   });
-  const info =
-    answer === "there"
-      ? await settled(async () => (await lookAtAfkInfo(game)).info, token)
-      : null;
+  return answer === "there";
+};
+
+const openAfkInfo = async (
+  game: Game,
+  token: CancellationToken
+): Promise<AfkInfo> => {
+  const isThere =
+    (await openByData(game, "afkInfo")) === "there" ||
+    (await openAfkInfoByImages(game, token));
+  const info = isThere
+    ? await settled(async () => (await lookAtAfkInfo(game)).info, token)
+    : null;
   const { isOpen, target } = await lookAtAfkInfo(game);
   if (info === null && target !== undefined) {
     throw new Error(

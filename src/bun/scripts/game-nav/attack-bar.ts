@@ -1,5 +1,6 @@
 import type { Game } from "../../game/game";
 import { logger } from "../../utils/logger";
+import { openByData } from "./open-by-data";
 
 const ATTACKS_ICON = "ui/attacks/attacks";
 const ARROW_DOWN = "ui/attacks/attack_arrow_down";
@@ -41,4 +42,18 @@ export const findAttackSkill = async (
   }
 
   return false;
+};
+
+/** Opens the screen of a skill: by the game's own state (ADR 0200), else by the
+ *  images. False when the character does not have the skill there. */
+export const openSkill = async (
+  screen: "grimoire" | "compass" | "tesseract" | "trap totals",
+  skillImage: string,
+  game: Game,
+  skillName: string
+): Promise<boolean> => {
+  const trip = await openByData(game, screen);
+  return trip === "there" || trip === "barred"
+    ? trip === "there"
+    : findAttackSkill(skillImage, game, skillName);
 };

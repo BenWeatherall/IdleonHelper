@@ -9,6 +9,7 @@ import {
   delay,
 } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
+import { openByData } from "../../game-nav/open-by-data";
 import { closeMenu } from "../../keys";
 
 const POLL_MS = 100;
@@ -151,9 +152,18 @@ export const toPage = (deps: TrapDeps, target: number): Promise<void> =>
     next: "trapping/trapping_trap_next",
   });
 
-/** The drone itself is on the map, so its image leads to it. */
+/** By the way to it (ADR 0200), which uses no teleport up. From the trap boxes,
+ *  and when the way is not known, by its image on the map. */
 export const toDrone = async (deps: TrapDeps): Promise<void> => {
   const { game, token } = deps;
+  const { panel: open } = await readTraps(deps);
+  if (
+    open !== "drone" &&
+    open !== "boxes" &&
+    (await openByData(game, "trap drone", { mayUse: 0 })) === "barred"
+  ) {
+    throw new Error("Traps: there is no way to the trap drone from here");
+  }
   await until(
     deps,
     "opening the drone's panel",

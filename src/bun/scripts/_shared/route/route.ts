@@ -11,6 +11,8 @@ export type Move<S> = {
   after: (at: S) => S;
   /** Makes it, and waits for what comes of it. The state is read again after. */
   make: (at: S) => Promise<void>;
+  /** How often it may change nothing; not there: `TRIES`. */
+  tries?: number;
 };
 
 /** More places than any way here needs. */
@@ -103,7 +105,7 @@ export const followRoute = async <S>({
     const progress = progressOf(at);
     const isAgain = last.move === next.name && last.progress === progress;
     last = { move: next.name, progress, tries: isAgain ? last.tries + 1 : 1 };
-    if (last.tries > TRIES || made >= MOST_MOVES) {
+    if (last.tries > (next.tries ?? TRIES) || made >= MOST_MOVES) {
       return { end: "stuck", at, move: next.name };
     }
     onMove(next, at);

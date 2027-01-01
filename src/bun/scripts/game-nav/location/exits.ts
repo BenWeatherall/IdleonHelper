@@ -5,6 +5,7 @@
 // one, which works too while the game takes no keys.
 
 import type { LiveWhereabouts, Point } from "../../../game/game";
+import { goInside } from "../../_shared/route/inside";
 import {
   lookForGame,
   UnfinishedGameStands,
@@ -14,7 +15,7 @@ import { EXIT as ALCHEMY_EXIT } from "../../world2/alchemy/alchemy-screen";
 import { CLOSE as CONSTRUCTION_CLOSE } from "../../world3/construction/construction-screen";
 import { CLOSE_POINT, isScreenOpen } from "../../world7/minehead/opponent-tab";
 import { EXIT as RESEARCH_EXIT } from "../../world7/research/research-screen";
-import { turnMoveOff } from "../../world7/sushi-station/move-mode";
+import { insideStation } from "../../world7/sushi-station/inside";
 import { giveFocus, SHOWS, TAKES_CLICKS_MS } from "../quick-ref-moves";
 import { readUntil, type TripDeps } from "../trip";
 
@@ -87,8 +88,17 @@ const summoning: Exit = async (deps, at) => {
 };
 
 const sushiStation: Exit = async (deps, at) => {
-  // It stays on while the station is shut. The Scripts look for it again.
-  await turnMoveOff(deps.game, deps.log, "the station is left");
+  // It stays on while the station is shut, and its glove is on one tab only.
+  // The Scripts look for it again.
+  const { game, log } = deps;
+  const { answer } = await goInside(
+    deps,
+    insideStation(game, log, "the station is left"),
+    { move: ["off", "absent"] }
+  );
+  if (answer !== "there") {
+    log("warn", "MOVE was not seen off in the station that is left");
+  }
   await byEscape(deps, at);
 };
 

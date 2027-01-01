@@ -94,37 +94,60 @@ describe("Summoning", () => {
 });
 
 describe("the Sushi Station", () => {
-  test("MOVE is turned off before it is left", async () => {
-    const sim = createTownSim({
-      map: TOWN_7,
-      screen: { name: "sushi station" },
-    });
-    let isMoveOn = true;
-    const { click } = sim.deps.game;
-    sim.deps.game.sushi = async (): Promise<LiveSushi> => ({
-      isOpen: true,
-      tab: "sushi",
-      isMoveOn,
-      isHolding: false,
-      isTierVisionOn: false,
-      isDoublerOn: false,
-      topRow: null,
-      research: 1,
-      sushi: [],
-    });
-    // The glove, by its pixel: pale pink while MOVE is on.
-    sim.deps.game.readSlots = (request) =>
-      readsAs([{ h: 2, s: isMoveOn ? 125 : 183, v: 240 }])(request);
-    sim.deps.game.click = async (at, options) => {
-      if (at.x === 780 && at.y === 140) {
-        isMoveOn = false;
-      }
-      await click(at, options);
-    };
-    expect(await goTo(sim.deps, "construction")).toBe("there");
-    expect(isMoveOn).toBe(false);
-    expect(sim.input.slice(0, 2)).toEqual(["click 780,140", "key escape"]);
-  });
+  test.each([
+    ["sushi", ["click 780,140", "key escape"]],
+    // The glove is not there on this one.
+    ["upgrade", ["click 787,70", "click 780,140", "key escape"]],
+  ] as const)(
+    "MOVE is turned off before the %s tab is left",
+    async (on, sent) => {
+      const sim = createTownSim({
+        map: TOWN_7,
+        screen: { name: "sushi station" },
+      });
+      let isMoveOn = true;
+      let tab: LiveSushi["tab"] = on;
+      const { click } = sim.deps.game;
+      sim.deps.game.sushi = async (): Promise<LiveSushi> => ({
+        isOpen: true,
+        tab,
+        isMoveOn,
+        isHolding: false,
+        isTierVisionOn: false,
+        isDoublerOn: false,
+        topRow: null,
+        research: 1,
+        sushi: [],
+      });
+      // The glove, by its pixel: pale pink while MOVE is on.
+      sim.deps.game.readSlots = async (request) => {
+        const read = await readsAs([{ h: 2, s: isMoveOn ? 125 : 183, v: 240 }])(
+          request
+        );
+        // All bright: no icon of the tabs shows as the one in front.
+        const { width, height } = request.region;
+        return {
+          ...read,
+          slots: read.slots.map((slot) => ({
+            ...slot,
+            bright: width * height,
+          })),
+        };
+      };
+      sim.deps.game.click = async (at, options) => {
+        if (at.x === 787 && at.y === 70) {
+          tab = "sushi";
+        }
+        if (at.x === 780 && at.y === 140) {
+          isMoveOn = false;
+        }
+        await click(at, options);
+      };
+      expect(await goTo(sim.deps, "construction")).toBe("there");
+      expect(isMoveOn).toBe(false);
+      expect(sim.input.slice(0, sent.length)).toEqual([...sent]);
+    }
+  );
 });
 
 describe("the Emperor's fight", () => {

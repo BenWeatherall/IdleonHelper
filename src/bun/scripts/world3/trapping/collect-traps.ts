@@ -26,7 +26,8 @@ export default defineScript<[string]>({
     setState("collectTraps", { endsAt: null });
 
     try {
-      const eagleEyeFound = await navigation.findAttackSkill(
+      const eagleEyeFound = await navigation.openSkill(
+        "trap totals",
         "ui/attacks/attack_eagle_eye",
         game,
         "Eagle Eye"
