@@ -1,6 +1,6 @@
 # One location machine, and each game-node knows its way out
 
-_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Built so far: `goTo` in `game-nav/location/go-to.ts`, with every way that ADR 0123 planned: the shared panels, Construction, the Sushi Station, Farming, Summoning, the Weekly Battle and Legumulyte's ledge. Not built: the **Game-nodes**' own ways out (Escape closes them all), and the ways into those marked "none yet" there._
+_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Built so far: `goTo` in `game-nav/location/go-to.ts`, with every way that ADR 0123 planned: the shared panels, Construction, the Sushi Station, Farming, Summoning, the Weekly Battle and Legumulyte's ledge; and the ways out, in `location/exits.ts`. Not built: the ways into those marked "none yet" there, and machines inside a **Game-node**._
 
 ADR 0123 gave each trip its own list of moves. A place that one trip knows is unknown to the next, AUTO is part of the state of one trip, and what is open is closed with Escape, whatever it is. One machine was rejected because "the states multiply". They do only when AUTO, the keys and the camera count as states. They do not.
 
@@ -18,10 +18,13 @@ ADR 0123 gave each trip its own list of moves. A place that one trip knows is un
 ## What follows
 
 - **What all ways share is written once**, in `location/way-in.ts`: the close, the teleport, the keys and AUTO. A way in names its map, its steps and what each step needs.
-- **Until the ways out are built, a panel that opens from anywhere takes the place of what is open**, as ADR 0123 has it.
+- **One Escape closes whatever is open, and asks nothing** (`docs/game-data/open-screen.md`). So a way out adds only what Escape does not know: what forbids it, what to put right first, and the node's own button, which needs no keys. A screen with no way out of its own, and one the helper has no name for, is left by Escape.
+- **Nobody takes a way out's word.** It sends its input, and "out" is what the next read of the **Location** says. "Blocked" and "cannot tell" both end the trip before any input, as "barred": the images are not tried then, as they would click.
+- **The Codex is not left on the way to what opens from it.**
 - **Blocked is an answer, not a failure to hide.** An unfinished Minehead game takes every click, so its way out says so and gives nothing up. A Summoning match under way and the Emperor's fight do the same.
 - **Legumulyte's ledge is a spot on a map**, not a **Game-node**: nothing opens there. The Emperor's fight is a map of its own.
-- **A mode is never left on**, such as MOVE in the Sushi Station or trash in Construction: the way out turns it off. An Escape does not.
+- **MOVE is not left on** in the Sushi Station: the way out turns it off. An Escape does not. Trash in Construction needs nothing: the game turns it off when Construction is opened again (ADR 0084).
+- **No file of the ways imports them in a circle**, or it depends on what is loaded first whether the app starts. A test looks for it.
 - Leaving first costs about one input more than letting the Codex take the open screen's place.
 
 ## Which Game-nodes start anywhere
@@ -44,3 +47,5 @@ Read in the game's code on 2027-01-01, all 14 buttons of Quick Ref: `docs/game-d
 ## Tried live
 
 On 2027-01-01, through `goTo`, with free teleports only: the Sushi Station, Construction, Farming, Summoning by the rope, Legumulyte's ledge, the Weekly Battle and Storage in one row over four maps, 34 s, no input sent twice. Alchemy, Cards, Map and Players, a teleport that uses one up, AUTO on, lost keys and lost input were tried on the simulator only.
+
+The same day the ways out, each at the first input: Items, Map, Players, the Codex, Storage, Alchemy, Construction, the Sushi Station, Farming, Summoning and the Weekly Battle, in about half a second each, where Escape with a look for the game menu took two. Research and Minehead (with no game standing) by their own buttons, as quickly. Not tried live: a blocked way out, MOVE on, the class skills, the attacks and the traps.

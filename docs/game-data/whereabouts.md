@@ -73,7 +73,7 @@ From N.js, on map 250. A press in the table's box opens Summoning at once, where
 
 The rope down is at x 609 between the platform at y 620 and the floor at y 862 (`NodeNeighborConnectorX`, `NodeY`, read live). A click within 25 px of it, from 32 under the platform to 42 over the floor and above y 470 of the window, sends the character to the other end. With the character at the farm the camera was at y 189, so only about 6 px of the rope took a click. Live on 2026-12-29 one click on the rope brought the character down in about 1 s, and one on the table opened Summoning 0.3 s later.
 
-The image `summoning.png` is of a small figure that hops at the left of the table, seen 57 px left of the middle of the box and 24 to 29 above it. That is outside the box, so by the code a click on the figure does not open Summoning.
+The image `summoning.png` is of a small figure that hops at the left of the table, seen 57 px left of the middle of the box and 24 to 29 above it. That is outside the box, so by the code a click on the figure does not open Summoning. On 2027-01-01 two of them were seen right over the table, 6 px left and 9 px right of its middle and 21 to 30 above it. What moves them is `unknown`, so the image only says that the table is near.
 
 ## The weekly boss
 

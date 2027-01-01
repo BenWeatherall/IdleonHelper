@@ -31,24 +31,18 @@ const BUTTONS = {
   codex: BOTTOM_BAR.codex,
 } as const satisfies Partial<Record<BarButton, Target>>;
 
+const isCodex = ({ screen }: LiveWhereabouts): boolean =>
+  screen?.name === "codex";
+
 /** Clicks a button of the bottom bar where the game has it, when its image is
- *  seen there. ATTACKS is closed first: it lies over the others. */
+ *  seen there. */
 const clickBar = async (
   deps: TripDeps,
   button: keyof typeof BUTTONS,
   isDone: (at: LiveWhereabouts) => boolean
 ): Promise<void> => {
   const { game, log } = deps;
-  let at = await game.whereabouts();
-  if (at?.screen?.name === "attacks" && at.bar.attacks !== null) {
-    await game.click(at.bar.attacks);
-    at = await readUntil(
-      deps,
-      ({ screen }) => screen?.name !== "attacks",
-      SHOWS.timeoutMs
-    );
-  }
-  const to = at?.bar[button];
+  const to = (await game.whereabouts())?.bar[button];
   if (!to) {
     log("warn", `no click: the game does not draw ${button} now`);
     return;
@@ -101,6 +95,7 @@ const byQuickRef = (
   name,
   isThere: ({ screen }) => screen?.name === opens.name,
   from: "anywhere",
+  passes: isCodex,
   steps: (deps) =>
     quickRefMoves(deps, { button: QUICK_REF_BUTTON[button], name, opens }),
 });
@@ -121,6 +116,7 @@ export const QUICK_REF_TAB: WayIn = {
   name: "Quick Ref",
   isThere: ({ screen }) => screen?.name === "codex" && screen.isQuickRef,
   from: "anywhere",
+  passes: isCodex,
   // Its last step opens a feature, which no way to the tab needs.
   steps: (deps) => STORAGE.steps(deps).slice(0, -1),
 };
@@ -132,6 +128,7 @@ export const CARDS: WayIn = {
   name: "Cards",
   isThere: isCards,
   from: "anywhere",
+  passes: isCodex,
   steps: (deps) => [
     ...CODEX.steps(deps),
     {

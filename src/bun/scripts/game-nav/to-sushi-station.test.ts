@@ -67,13 +67,13 @@ describe("the way to the Sushi Station", () => {
   );
 
   test.each([
-    ["Construction", { name: "construction", tab: "cogs" }],
-    ["the Codex", { name: "codex", isQuickRef: true }],
-    ["a screen that is not known", null],
-  ] as const)("closes %s first", async (_, screen) => {
+    ["Construction", { name: "construction", tab: "cogs" }, "click 732,67"],
+    ["the Codex", { name: "codex", isQuickRef: true }, "click 714,539"],
+    ["a screen that is not known", null, "key escape"],
+  ] as const)("closes %s first", async (_, screen, close) => {
     const { end, input } = await go({ map: TOWN, screen });
     expect(end).toBe("there");
-    expect(input[0]).toBe("close panels");
+    expect(input[0]).toBe(close);
   });
 
   test.each([
@@ -92,14 +92,14 @@ describe("the way to the Sushi Station", () => {
     expect(state.left).toBe(9);
   });
 
-  test("from another screen while the game drops keys: CODEX, then Escape", async () => {
+  test("from another screen while the game drops keys: CODEX, twice", async () => {
     const { end, input } = await go({
       map: TOWN,
       screen: { name: "research" },
       takesKeys: false,
     });
     expect(end).toBe("there");
-    expect(input).toEqual(["click 714,537", "close panels", ...OPENS]);
+    expect(input).toEqual(["click 714,537", "click 714,539", ...OPENS]);
   });
 
   test("an open Codex is closed by its button while the game drops keys", async () => {
@@ -109,8 +109,8 @@ describe("the way to the Sushi Station", () => {
       takesKeys: false,
     });
     expect(end).toBe("there");
-    expect(input[0]).toBe("click 714,537");
-    expect(input).not.toContain("close panels");
+    expect(input[0]).toBe("click 714,539");
+    expect(input).not.toContain("key escape");
   });
 
   test("walks only once the game takes keys", async () => {
@@ -122,7 +122,7 @@ describe("the way to the Sushi Station", () => {
     expect(end).toBe("there");
     expect(input.slice(0, 3)).toEqual([
       "click 714,537",
-      "close panels",
+      "click 714,539",
       "key left",
     ]);
   });

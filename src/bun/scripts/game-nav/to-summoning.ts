@@ -22,8 +22,9 @@ export const TABLE: Target = {
 /** The image is of a small figure that hops to the left of the table, where a
  *  click opens nothing: how far it is from the table's middle. */
 export const FIGURE_OFF: Point = { x: -57, y: -27 };
-/** Half the box around that place. The camera may still move. */
-const FIGURE_REACH = { x: 25, y: 50 } as const;
+/** How far from the table's middle a figure may be: they have stood left of it,
+ *  and right over it (live, 2027-01-01). */
+const FIGURE_REACH = { x: 90, y: 60 } as const;
 
 /** Where to click for a figure that is seen. */
 export const tableBy = (figure: Point): Point => ({
@@ -123,13 +124,11 @@ export const SUMMONING: WayIn = {
           const to = at.summoningTable!.at;
           const isElsewhere =
             seen.length > 0 &&
-            !seen.some(({ point }) => {
-              const { x, y } = tableBy(point);
-              return (
-                Math.abs(x - to.x) <= FIGURE_REACH.x &&
-                Math.abs(y - to.y) <= FIGURE_REACH.y
-              );
-            });
+            !seen.some(
+              ({ point }) =>
+                Math.abs(point.x - to.x) <= FIGURE_REACH.x &&
+                Math.abs(point.y - to.y) <= FIGURE_REACH.y
+            );
           if (isElsewhere) {
             log(
               "warn",

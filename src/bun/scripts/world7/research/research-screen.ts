@@ -17,7 +17,7 @@ const DESK_PLANT: Target = {
 };
 
 /** Above 0.999 on the Research screen, 0.76 at most in town. */
-const EXIT: Target = {
+export const EXIT: Target = {
   image: "ui/map/world-7/research/exit",
   threshold: 0.95,
 };

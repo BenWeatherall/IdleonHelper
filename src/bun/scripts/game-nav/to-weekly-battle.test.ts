@@ -40,7 +40,7 @@ describe("the way to the Weekly Battle", () => {
   test("closes what is open first", async () => {
     const { end, input } = await go({ map: TOWN, screen: { name: "items" } });
     expect(end).toBe("there");
-    expect(input).toEqual(["close panels", BOSS_CLICK]);
+    expect(input).toEqual(["click 584,539", BOSS_CLICK]);
   });
 
   test.each([0, 1952])("walks from camera %d to it", async (cameraX) => {

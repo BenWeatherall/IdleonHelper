@@ -2,12 +2,13 @@
 // what is open, to its map if it has one, and in by its own steps. Leaving,
 // the teleport, the keys and AUTO are the same for all, so they are here.
 
-import type { LiveWhereabouts } from "../../../game/game";
+import type { Game, LiveWhereabouts } from "../../../game/game";
 import type { Move } from "../../_shared/route/route";
 import { keepAuto } from "../auto";
 import { giveFocus } from "../quick-ref-moves";
 import { COST, townTeleport } from "../town-moves";
 import { followTrip, isOnMap, type TripDeps, type TripEnd } from "../trip";
+import { Blocked, type Exit, mayLeaveMap } from "./exits";
 
 /** What must hold right before a step. Attributes, not places: they never make
  *  two places out of one. */
@@ -23,8 +24,8 @@ export type WayIn = {
   /** For the log. */
   name: string;
   isThere: (at: LiveWhereabouts) => boolean;
-  /** "anywhere": by the bottom bar or the Codex, which take the place of what
-   *  is open. Else the map that it starts on. */
+  /** "anywhere": by the bottom bar or the Codex. Else the map that it starts
+   *  on. */
   from:
     | "anywhere"
     | {
@@ -34,6 +35,8 @@ export type WayIn = {
         shows: Partial<LiveWhereabouts>;
       };
   steps: (deps: TripDeps) => readonly Step[];
+  /** What is open on the way there, and so is not left first. */
+  passes?: (at: LiveWhereabouts) => boolean;
   /** Where on the map the character or the camera is, as far as a step asks. */
   spotOf?: (at: LiveWhereabouts) => string;
   /** The same, but finer: what a step that helped has changed. */
@@ -42,6 +45,9 @@ export type WayIn = {
 
 /** There is no way in, and none is to be tried. */
 export class Barred extends Error {}
+
+/** The way out of what is open there. */
+export type ExitOf = (at: LiveWhereabouts) => Exit;
 
 const meetNeeds = (deps: TripDeps, { needs = {}, ...step }: Step): Step => ({
   ...step,
@@ -60,36 +66,52 @@ const meetNeeds = (deps: TripDeps, { needs = {}, ...step }: Step): Step => ({
   },
 });
 
-/** Back to the bare map. By Escape, whatever it is: the Game-nodes' own ways
- *  out are to come (ADR 0200). */
-const leave = (deps: TripDeps, { isThere }: WayIn): Step => ({
-  name: "close what is open",
-  cost: (at) => (isOnMap(at) || isThere(at) ? null : COST.small),
+/** Back to the bare map, by the own way out of what is open. */
+const leave = (deps: TripDeps, way: WayIn, exitOf: ExitOf): Step => ({
+  name: "leave what is open",
+  cost: (at) =>
+    isOnMap(at) || way.isThere(at) || way.passes?.(at) ? null : COST.small,
   after: (at) => ({ ...at, screen: { name: "none" } }),
-  make: async (at) => {
-    if (at.takesKeys) {
-      await deps.closePanels();
-    } else {
-      await giveFocus(deps, at);
-    }
+  make: (at) => {
+    deps.log("info", `out of ${at.screen?.name ?? "a screen with no name"}`);
+    return exitOf(at)(deps, at);
+  },
+});
+
+/** Over the attacks the whereabouts name no screen: the game does when it is
+ *  asked for the screen alone. */
+const namingAll = (game: Game): Game => ({
+  ...game,
+  whereabouts: async () => {
+    const at = await game.whereabouts();
+    return at?.screen === null
+      ? { ...at, screen: await game.openScreen() }
+      : at;
   },
 });
 
 export const followWayIn = async (
-  deps: TripDeps,
+  given: TripDeps,
   way: WayIn,
+  exitOf: ExitOf,
   /** Teleports the trip may use up; free ones do not count. */
   { mayUse = 1 }: { mayUse?: number } = {}
 ): Promise<TripEnd> => {
+  const deps = { ...given, game: namingAll(given.game) };
   const { log } = deps;
   const { name, isThere, from, spotOf, progressOf } = way;
   const start = await deps.game.whereabouts();
   // Without the debug port nobody waits: the images are the way then. So they
-  // are from a screen that is not known, which may be the attacks over CODEX.
+  // are to a panel from a screen that has no name.
   if (start === null || (from === "anywhere" && start.screen === null)) {
     return "cannot tell";
   }
-  const steps = way.steps(deps).map((step) => meetNeeds(deps, step));
+  const steps = way.steps(deps).map((step) => ({
+    ...meetNeeds(deps, step),
+    cost: (at: LiveWhereabouts) =>
+      isOnMap(at) || way.passes?.(at) ? step.cost(at) : null,
+  }));
+  const out = leave(deps, way, exitOf);
   const placeOf = (at: LiveWhereabouts): string =>
     `${at.map} ${JSON.stringify(at.screen)} ${spotOf?.(at)}`;
   const trip = {
@@ -99,39 +121,49 @@ export const followWayIn = async (
     progressOf: (at: LiveWhereabouts) =>
       `${placeOf(at)} ${at.takesKeys} ${at.auto} ${progressOf?.(at)}`,
   };
-  if (from === "anywhere") {
-    const end = await followTrip(deps, {
-      ...trip,
-      isReady: ({ isChangingMap }) => !isChangingMap,
-      moves: steps,
-      onNoWay: () => {},
-    });
-    // Only from a screen that is not known, met on the way.
-    return end === "barred" ? "cannot tell" : end;
-  }
-  const isReady = ({ isSettled }: LiveWhereabouts): boolean => isSettled;
-  const teleport = townTeleport(deps, {
-    town: from,
-    mayUse,
-    start,
-    isReady: (at) => isReady(at) || isThere(at),
-    // The game closes all that is open when a map starts.
-    arrived: (at) => ({
-      ...at,
-      map: from.map,
-      screen: { name: "none" },
-      ...from.shows,
-    }),
-  });
   try {
+    if (from === "anywhere") {
+      const end = await followTrip(deps, {
+        ...trip,
+        isReady: ({ isChangingMap }) => !isChangingMap,
+        moves: [out, ...steps],
+        onNoWay: () => {},
+      });
+      // Only from a screen that has no name, met on the way.
+      return end === "barred" ? "cannot tell" : end;
+    }
+    const isReady = ({ isSettled }: LiveWhereabouts): boolean => isSettled;
+    const { move: teleport, sayNoWay } = townTeleport(deps, {
+      town: from,
+      mayUse,
+      start,
+      isReady: (at) => isReady(at) || isThere(at),
+      // The game closes all that is open when a map starts.
+      arrived: (at) => ({
+        ...at,
+        map: from.map,
+        screen: { name: "none" },
+        ...from.shows,
+      }),
+    });
     return await followTrip(deps, {
       ...trip,
       isReady,
-      moves: [leave(deps, way), teleport.move, ...steps],
-      onNoWay: (at) => teleport.sayNoWay(at, name),
+      moves: [
+        out,
+        {
+          ...teleport,
+          make: async (at) => {
+            await mayLeaveMap(deps, at);
+            await teleport.make(at);
+          },
+        },
+        ...steps,
+      ],
+      onNoWay: (at) => sayNoWay(at, name),
     });
   } catch (error) {
-    if (error instanceof Barred) {
+    if (error instanceof Barred || error instanceof Blocked) {
       log("error", error.message);
       return "barred";
     }

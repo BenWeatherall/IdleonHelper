@@ -1,5 +1,5 @@
 // The one way to go anywhere in the game (ADR 0200): every Game-node with the
-// way into it, and the spots on a map that a Script goes to.
+// way into it and out of it, and the spots on a map that a Script goes to.
 
 import type { OpenScreen } from "../../../game/game";
 import { FARMING } from "../to-farming";
@@ -8,6 +8,7 @@ import { SUSHI_STATION } from "../to-sushi-station";
 import { LEGUMULYTE_LEDGE } from "../to-trader";
 import { WEEKLY_BATTLE } from "../to-weekly-battle";
 import type { TripDeps, TripEnd } from "../trip";
+import { byEscape, type Exit, EXITS } from "./exits";
 import {
   ALCHEMY,
   CARDS,
@@ -18,7 +19,7 @@ import {
   PLAYERS,
   STORAGE,
 } from "./panels";
-import { followWayIn, type WayIn } from "./way-in";
+import { type ExitOf, followWayIn, type WayIn } from "./way-in";
 
 export type GameNodeId = Exclude<OpenScreen["name"], "none">;
 
@@ -63,6 +64,12 @@ export type Destination =
     }[GameNodeId]
   | keyof typeof SPOTS;
 
+/** The cards are a tab of the Codex, and the rest closes by Escape alone. */
+export const exitOf: ExitOf = ({ screen }) =>
+  (EXITS as Partial<Record<OpenScreen["name"], Exit>>)[
+    screen?.name ?? "none"
+  ] ?? byEscape;
+
 const WAYS = { ...GAME_NODES, ...SPOTS };
 
 export const goTo = (
@@ -70,4 +77,4 @@ export const goTo = (
   to: Destination,
   /** Teleports the trip may use up; free ones do not count. */
   options?: { mayUse?: number }
-): Promise<TripEnd> => followWayIn(deps, WAYS[to], options);
+): Promise<TripEnd> => followWayIn(deps, WAYS[to], exitOf, options);

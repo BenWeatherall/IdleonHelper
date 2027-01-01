@@ -66,7 +66,7 @@ describe("the way to Farming", () => {
       screen: { name: "construction", tab: "cogs" },
     });
     expect(end).toBe("there");
-    expect(input).toEqual(["close panels", FARM_CLICK]);
+    expect(input).toEqual(["click 732,67", FARM_CLICK]);
   });
 
   test.each([

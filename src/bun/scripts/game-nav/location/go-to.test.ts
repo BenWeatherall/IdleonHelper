@@ -88,15 +88,19 @@ describe("a change of the map", () => {
       screen: { name: "items" },
       arrivesAt: 300,
     });
-    sim.deps.closePanels = async () => {
-      sim.input.push("close panels");
+    sim.deps.game.click = async ({ x, y }) => {
+      sim.input.push(`click ${x},${y}`);
+      if (sim.input.length > 1) {
+        sim.state.screen = { name: "farming" };
+        return;
+      }
       sim.state.map = TOWN_6;
       sim.state.cameraX = 300;
       sim.state.screen = { name: "none" };
     };
     expect(await goTo(sim.deps, "farming")).toBe("there");
     expect(sim.state.left).toBe(10);
-    expect(sim.input).toEqual(["close panels", "click 237,113"]);
+    expect(sim.input).toEqual(["click 584,539", "click 237,113"]);
   });
 });
 

@@ -147,12 +147,8 @@ describe("the way in, with the game saying what is open", () => {
     }
   );
 
-  test.each([
-    { name: "sushi station" },
-    { name: "research" },
-    { name: "map" },
-  ] as const)("opens the Codex over $name, with no key", async (over) => {
-    const run = says({ over });
+  test("opens the Codex over Research, with no key", async () => {
+    const run = says({ over: { name: "research" } });
     await openConstruction(run.deps);
     expect(clicksOf(run)).toEqual(WAY_IN);
   });
@@ -174,6 +170,7 @@ describe("the way in, with the game saying what is open", () => {
       ...(await whereabouts())!,
       screen: null,
     });
+    run.deps.game.openScreen = async () => null;
     expect(await goTo(run.deps, "construction")).toBe("cannot tell");
     expect(run.state.clicks).toEqual([]);
   });

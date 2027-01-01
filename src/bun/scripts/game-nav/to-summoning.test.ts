@@ -55,7 +55,7 @@ describe("the way to Summoning", () => {
       screen: { name: "farming" },
     });
     expect(end).toBe("there");
-    expect(input).toEqual(["close panels", ROPE_CLICK, TABLE_CLICK]);
+    expect(input).toEqual(["key escape", ROPE_CLICK, TABLE_CLICK]);
   });
 
   test("walks to the rope first when it is out of the window", async () => {
@@ -109,6 +109,16 @@ describe("the way to Summoning", () => {
     });
     expect(end).toBe("failed");
     expect(input).toHaveLength(3);
+  });
+
+  test("the figures may stand right over the table", async () => {
+    const { end, input } = await go({
+      map: TOWN,
+      cameraX: NEAR,
+      tableOff: { x: 51, y: 6 },
+    });
+    expect(end).toBe("there");
+    expect(input).toEqual([TABLE_CLICK]);
   });
 
   test("no click when the table is seen elsewhere", async () => {

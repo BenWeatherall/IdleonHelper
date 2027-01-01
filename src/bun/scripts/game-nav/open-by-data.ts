@@ -3,7 +3,7 @@
 
 import type { Game } from "../../game/game";
 import { logger } from "../../utils/logger";
-import { goTo } from "./location/go-to";
+import { exitOf, goTo } from "./location/go-to";
 import { QUICK_REF_TAB } from "./location/panels";
 import { followWayIn } from "./location/way-in";
 import type { TripDeps, TripEnd } from "./trip";
@@ -31,6 +31,6 @@ export const openByData = (game: Game, panel: Panel): Promise<TripEnd> => {
     closePanels: async () => {},
   };
   return panel === "quick ref"
-    ? followWayIn(deps, QUICK_REF_TAB)
+    ? followWayIn(deps, QUICK_REF_TAB, exitOf)
     : goTo(deps, panel);
 };

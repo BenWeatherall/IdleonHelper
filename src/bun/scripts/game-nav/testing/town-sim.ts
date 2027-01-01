@@ -7,6 +7,7 @@
 import { GAME_MAPS, WORLDS, worldOf } from "../../../../shared/world-map/maps";
 import type {
   Game,
+  LiveSummoning,
   OpenScreen,
   Point,
   LiveWhereabouts,
@@ -45,10 +46,28 @@ const MOST_CAMERA_X = 1952;
 const PX_PER_MS = 0.35;
 const TITLE_BAR = 32;
 
+/** Where a screen has a button of its own that closes it. */
+const CLOSES: Partial<Record<OpenScreen["name"], Point>> = {
+  construction: { x: 732, y: 67 },
+  alchemy: { x: 741, y: 70 },
+};
+
 const QUICK_REF_OPENS: Readonly<Record<string, OpenScreen>> = {
   "561,208": { name: "storage" },
   "453,316": { name: "alchemy" },
   "777,316": { name: "construction", tab: "buildings" },
+};
+
+export const NO_MATCH: LiveSummoning = {
+  screen: "opponents",
+  opponent: null,
+  isEndless: false,
+  hasEndless: true,
+  endlessWins: 0,
+  tries: 1,
+  phase: "ready",
+  health: { mine: 0, theirs: 0 },
+  rows: { top: 0, bottom: 0 },
 };
 
 export type TownSimOptions = {
@@ -81,6 +100,10 @@ export type TownSimOptions = {
   /** The clock; by default one that only waits move on. */
   now?: () => number;
   auto?: "on" | "off";
+  /** Summoning; by default its opponents, with no match on. */
+  match?: LiveSummoning | null;
+  /** The Emperor's health, on the map of his fight. */
+  emperorHp?: number | null;
   /** False as without the debug port. */
   says?: boolean;
 };
@@ -209,6 +232,11 @@ export const createTownSim = (options: TownSimOptions) => {
         state.screen?.name === "codex"
           ? { name: "none" }
           : { name: "codex", isQuickRef: false };
+      return;
+    }
+    const close = CLOSES[state.screen?.name ?? "none"];
+    if (close && isOver(at, close)) {
+      state.screen = { name: "none" };
       return;
     }
     for (const name of ["items", "map", "players", "attacks"] as const) {
@@ -372,6 +400,16 @@ export const createTownSim = (options: TownSimOptions) => {
       }
     },
     key: async (key, more) => {
+      if (key === Key.ESCAPE) {
+        // By the game's code it closes whatever is open.
+        input.push("key escape");
+        if (takesKeys && !isLost("key")) {
+          state.screen = {
+            name: state.screen?.name === "none" ? "game menu" : "none",
+          };
+        }
+        return;
+      }
       const ms = more?.holdTime ?? 0;
       const way = key === Key.RIGHT ? 1 : -1;
       input.push(`key ${way > 0 ? "right" : "left"}`);
@@ -396,6 +434,15 @@ export const createTownSim = (options: TownSimOptions) => {
         score: 0,
         nonZeroPixels: WORLDS - i === worldOf(state.selected) ? 300 : 0,
       })),
+    summoning: async () =>
+      options.match === undefined ? NO_MATCH : options.match,
+    emperor: async () => ({
+      place: "fight",
+      kills: 0,
+      tries: 0,
+      hp: options.emperorHp ?? null,
+      player: { x: 0, y: 0 },
+    }),
     openScreen: async () => {
       walkOn();
       return options.says === false ? null : state.screen;

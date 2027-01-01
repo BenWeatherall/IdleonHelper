@@ -27,6 +27,10 @@ Which screen the game has open, by its own state. It is read from the running ga
 | `CurrentMap`                                   | int         | The map of the character in play. On the way in from the character list it changed 4.5 s before the scene did                                                                                                                                                                                                   | Live                                                                                                | verified                            | 2026-12-28 |
 | The scene's name (not a save key)              | string      | `PlayerSelect` on the character list, where both menu fields are 0 too; else the map's own, such as `uAquaaTown`                                                                                                                                                                                                | Live                                                                                                | verified                            | 2026-12-28 |
 
+## What Escape does
+
+From N.js (`_event` of `Design_23_23_EveryScene`, key 27), 2027-01-01: outside a text field, Escape sets `MenuType` and `MenuType2` to 0 whatever they are, and with both at 0 already it opens the game menu. It looks at no state of the screen it closes, such as a Minehead game or a match. Seen live it did not always close Research (#550); why is `unknown`.
+
 ## Drawn pictures
 
 Where the game's scripts keep the pictures of its controls (ADR 0123), recorded live on 2026-12-28 by `scripts/map-pictures.ts`. Boxes are on a 960x572 **Frame**: left, top, width x height. **Visits** is how often the control was seen there after another screen was open; under three it is not yet to be relied on. `Agreed` means that our image was found on the picture, `point` that the point our Scripts click lies on it.

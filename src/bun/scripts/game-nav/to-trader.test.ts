@@ -19,7 +19,7 @@ describe("the way to Legumulyte", () => {
     });
     expect(end).toBe("there");
     expect(state).toMatchObject({ map: BROODNEST, left: 9 });
-    expect(input[0]).toBe("close panels");
+    expect(input[0]).toBe("key escape");
     expect(input.slice(-2)).toEqual(["click 443,539", LEDGE_CLICK]);
     expect(log).toContain("the teleport used 1, 9 left");
   });
