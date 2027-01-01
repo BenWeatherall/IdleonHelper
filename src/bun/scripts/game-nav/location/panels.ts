@@ -29,6 +29,7 @@ const BUTTONS = {
   map: { image: "ui/map" },
   players: { image: "ui/players" },
   codex: BOTTOM_BAR.codex,
+  attacks: BOTTOM_BAR.attacks,
 } as const satisfies Partial<Record<BarButton, Target>>;
 
 const isCodex = ({ screen }: LiveWhereabouts): boolean =>
@@ -104,6 +105,9 @@ export const ITEMS = byBar("items");
 export const MAP = byBar("map");
 export const PLAYERS = byBar("players");
 export const CODEX = byBar("codex");
+export const ATTACKS = byBar("attacks");
+export const isAttacks = ({ screen }: LiveWhereabouts): boolean =>
+  screen?.name === "attacks";
 export const STORAGE = byQuickRef("storage", "Storage", { name: "storage" });
 export const ALCHEMY = byQuickRef("alchemy", "Alchemy", { name: "alchemy" });
 export const CONSTRUCTION = byQuickRef("construction", "Construction", {

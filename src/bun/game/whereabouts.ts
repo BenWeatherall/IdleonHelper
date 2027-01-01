@@ -2,7 +2,13 @@
 // (ADR 0123). Read over the debug port, and only read: see debug-port.ts. What
 // each field is: docs/game-data/whereabouts.md.
 
-import type { BarButton, LiveWhereabouts, OpenScreen, Point } from "./game";
+import type {
+  BarButton,
+  LiveWhereabouts,
+  OpenScreen,
+  Point,
+  TownMenuButton,
+} from "./game";
 
 /** The title bar of the Game window, above the game's own 960x540. */
 const TITLE_BAR = 32;
@@ -10,8 +16,20 @@ const TITLE_BAR = 32;
  *  is added; in the town's own pixels. */
 const TOWN_BUTTONS: Point = { x: 1163, y: 492 };
 const TOWN_BUTTON = { width: 100, height: 60 } as const;
-/** The Sushi Station's button is the second of four. */
+/** Mr. Minehead's button and the Sushi Station's are the first of four. */
+const MINEHEAD_BUTTON = 0;
 export const STATION_BUTTON = 1;
+/** The box of the same town that opens Research at one press. */
+const DESK_REGION = 18;
+/** The box in front of the Emperor's castle that opens his banner, and the
+ *  place the character walks to for it. */
+const BANNER_REGION = 8;
+const BANNER_NODE = 9;
+/** The same for the trap drone in the World 3 town. */
+const DRONE_REGION = 19;
+const DRONE_NODE = 22;
+/** The Trapper Drone among the buildings. */
+const DRONE_BUILDING = 6;
 /** The box of the World 6 town that opens Farming, and the place in the town
  *  that the character walks to for it, both by the game's own numbers. */
 const FARM_REGION = 11;
@@ -23,6 +41,8 @@ const BOSS_REGION = 16;
 /** The rope from the farm's platform down to the floor with the table, by the
  *  game's own places, and how far from its ends it takes no click. */
 const ROPE = { x: 609, top: 620 + 32, bottom: 862 - 42 } as const;
+/** The rope from the middle floor of the World 3 town to the drone's. */
+const DRONE_ROPE = { x: 1113, top: 260 + 32, bottom: 510 - 42 } as const;
 /** The character walks to a place by itself. */
 const HEADING = 5;
 /** Smaller than this it is still growing, or shut. */
@@ -69,10 +89,18 @@ const CLICKS_TO = 470;
 
 /** The town of World 2: the only map with the weekly boss. */
 const WORLD_2_TOWN = 50;
+/** The town of World 3: the only map with the trap drone. */
+const WORLD_3_TOWN = 100;
+/** In front of the Emperor's castle: the only map with his banner. */
+const CASTLE = 264;
 /** The town of World 6: the only map with the farm and the Summoning table. */
 const WORLD_6_TOWN = 250;
 /** The town of World 7: the only map with the station's buttons. */
 const WORLD_7_TOWN = 300;
+
+type Box = { x: number; y: number; width: number; height: number };
+/** The place of a button, as "82,23", its opacity and its size. */
+type RawButton = { place: string; alpha: number; scale: number };
 
 /** The game's own fields; null for one that is not there. */
 export type RawWhereabouts = {
@@ -90,14 +118,28 @@ export type RawWhereabouts = {
   townsFree: number | null;
   freeMaps: number[] | null;
   hasRelic: boolean | null;
-  /** The place of the button, as "82,23", its opacity and its size. */
-  button: { place: string; alpha: number; scale: number } | null;
+  /** The Sushi Station's. */
+  button: RawButton | null;
+  mineheadButton: RawButton | null;
   /** Where the farm takes a click, in the town's own pixels. */
-  farm: { x: number; y: number; width: number; height: number } | null;
+  farm: Box | null;
   /** The same for the Summoning table. */
-  table: { x: number; y: number; width: number; height: number } | null;
+  table: Box | null;
   /** The same for the weekly boss in the World 2 town. */
-  weeklyBoss: { x: number; y: number; width: number; height: number } | null;
+  weeklyBoss: Box | null;
+  /** The same for the Research desk, the Emperor's banner and the trap drone. */
+  desk: Box | null;
+  banner: Box | null;
+  drone: Box | null;
+  /** The level of the Trapper Drone. */
+  droneLevel: number | null;
+  /** The attack bar: the page it shows, how many there are, and the slots of
+   *  each, with "Null" for an empty one. */
+  attackBar: {
+    page: number | null;
+    count: number | null;
+    pages: unknown[] | null;
+  };
   /** What the character does, and the place it was last sent to. */
   walk: { kind: number; node: number } | null;
   /** Where the character stands: its middle, and the place of the map. */
@@ -137,13 +179,16 @@ export const READ_WHEREABOUTS = `function () {
       actor && !actor.dead && !actor.recycled && actor.behaviors &&
       actor.behaviors.cache.h.ActorEvents_741
   );
-  const button = ask(
-    () => town.behaviors.cache.h.ActorEvents_741.script._UIinventory17[73][${STATION_BUTTON + 1}],
-    "object"
-  );
-  const place = ask(() => String(all.CustomLists.h.Research[38][${STATION_BUTTON}]), "string");
-  const alpha = number(() => button.__alpha);
-  const scale = number(() => button.__scaleX);
+  const buttonOf = (i) => {
+    const button = ask(
+      () => town.behaviors.cache.h.ActorEvents_741.script._UIinventory17[73][i + 1],
+      "object"
+    );
+    const place = ask(() => String(all.CustomLists.h.Research[38][i]), "string");
+    const alpha = number(() => button.__alpha);
+    const scale = number(() => button.__scaleX);
+    return place === null || alpha === null || scale === null ? null : { place, alpha, scale };
+  };
   const boxOf = (map, id) => {
     const region = number(() => all.CurrentMap) === map
       ? (list(() => engine.regions.mVals) || []).find((one) => one && one.ID === id)
@@ -207,10 +252,20 @@ export const READ_WHEREABOUTS = `function () {
     townsFree: number(() => all.OptionsListAccount[95]),
     freeMaps: freeMaps && freeMaps.filter((map) => typeof map === "number"),
     hasRelic: inventory && inventory.includes("Quest105"),
-    button: place === null || alpha === null || scale === null ? null : { place, alpha, scale },
+    button: buttonOf(${STATION_BUTTON}),
+    mineheadButton: buttonOf(${MINEHEAD_BUTTON}),
     farm: boxOf(${WORLD_6_TOWN}, ${FARM_REGION}),
     table: boxOf(${WORLD_6_TOWN}, ${TABLE_REGION}),
     weeklyBoss: boxOf(${WORLD_2_TOWN}, ${BOSS_REGION}),
+    desk: boxOf(${WORLD_7_TOWN}, ${DESK_REGION}),
+    banner: boxOf(${CASTLE}, ${BANNER_REGION}),
+    drone: boxOf(${WORLD_3_TOWN}, ${DRONE_REGION}),
+    droneLevel: number(() => all.TowerInfo[${DRONE_BUILDING}]),
+    attackBar: {
+      page: number(() => all.OptionsList[1]),
+      count: number(() => all.OptionsListAccount[0]),
+      pages: list(() => all.AttackLoadout.map((slots) => slots.slice())),
+    },
     walk: walk.kind === null || walk.node === null ? null : walk,
     player: player.x === null || player.node === null ? null : player,
     quickRef: isQuickRefDrawn && quickRef ? quickRef.slice() : null,
@@ -241,22 +296,65 @@ const buttonAt = (place: string, camera: Point): Point | null => {
       };
 };
 
-/** The middle of a box of the map. */
-const middleOn = (
-  box: { x: number; y: number; width: number; height: number },
+/** The button as it is on the Frame; null off its town. */
+const townMenuOf = (
+  raw: RawButton | null,
+  map: number,
   camera: Point
-): Point => ({
+): TownMenuButton | null => {
+  const at =
+    map === WORLD_7_TOWN && raw !== null ? buttonAt(raw.place, camera) : null;
+  return (
+    at && { at, isGrown: raw!.scale >= GROWN, isUnlocked: raw!.alpha === 1 }
+  );
+};
+
+/** The middle of a box of the map. */
+const middleOn = (box: Box, camera: Point): Point => ({
   x: Math.round(box.x + box.width / 2 - camera.x),
   y: Math.round(box.y + box.height / 2 - camera.y + TITLE_BAR),
 });
 
-/** Where to click the rope: the middle of what is in the window of it. */
-const ropeOn = (camera: Point): { at: Point; takesClick: boolean } => {
-  const top = Math.max(ROPE.top + 1, camera.y + 1);
-  const bottom = Math.min(ROPE.bottom - 1, camera.y + CLICKS_TO - 1);
+/** The middle of what is in the window of it, as the window may cut off its
+ *  top; its own middle when it is above. */
+const middleSeen = (box: Box, camera: Point): Point => {
+  const top = Math.max(box.y, camera.y);
+  const bottom = box.y + box.height;
+  return middleOn(
+    bottom > top ? { ...box, y: top, height: bottom - top } : box,
+    camera
+  );
+};
+
+/** The attack bar; null when a part of it is not there. */
+const attackBarOf = ({
+  page,
+  count,
+  pages,
+}: RawWhereabouts["attackBar"]): LiveWhereabouts["attackBar"] =>
+  page === null || count === null || pages === null
+    ? null
+    : {
+        page,
+        pages: pages
+          .slice(0, count)
+          .map((slots) =>
+            (slots as unknown[]).map((skill) =>
+              typeof skill === "number" ? skill : null
+            )
+          ),
+      };
+
+/** Where to click a rope: the middle of what is in the window of it. */
+const ropeOn = (
+  rope: { x: number; top: number; bottom: number },
+  camera: Point
+): { at: Point; takesClick: boolean } => {
+  const top = Math.max(rope.top + 1, camera.y + 1);
+  const bottom = Math.min(rope.bottom - 1, camera.y + CLICKS_TO - 1);
   return {
     at: {
-      x: Math.round(ROPE.x - camera.x),
+      x: Math.round(rope.x - camera.x),
       y: Math.round((top + bottom) / 2 - camera.y + TITLE_BAR),
     },
     takesClick: bottom - top >= 2,
@@ -312,9 +410,24 @@ export const whereaboutsOf = (
   ) {
     return null;
   }
-  const at =
-    map === WORLD_7_TOWN && raw.button !== null
-      ? buttonAt(raw.button.place, camera)
+  const stationButton = townMenuOf(raw.button, map, camera);
+  const isHeadingTo = (node: number): boolean =>
+    raw.walk?.kind === HEADING && raw.walk.node === node;
+  const banner =
+    map === CASTLE && raw.banner !== null
+      ? {
+          at: middleOn(raw.banner, camera),
+          isHeading: isHeadingTo(BANNER_NODE),
+        }
+      : null;
+  const drone =
+    map === WORLD_3_TOWN && raw.drone !== null
+      ? {
+          at: middleSeen(raw.drone, camera),
+          isHeading: isHeadingTo(DRONE_NODE),
+          isBuilt: (raw.droneLevel ?? 0) >= 1,
+          rope: ropeOn(DRONE_ROPE, camera),
+        }
       : null;
   const farm =
     map === WORLD_6_TOWN && raw.farm !== null
@@ -322,7 +435,7 @@ export const whereaboutsOf = (
       : null;
   const summoningTable =
     map === WORLD_6_TOWN && raw.table !== null
-      ? { at: middleOn(raw.table, camera), rope: ropeOn(camera) }
+      ? { at: middleOn(raw.table, camera), rope: ropeOn(ROPE, camera) }
       : null;
   const weeklyBoss =
     map === WORLD_2_TOWN && raw.weeklyBoss !== null
@@ -367,7 +480,9 @@ export const whereaboutsOf = (
     isSettled:
       !raw.isChanging &&
       raw.blockMovement === 0 &&
-      (map !== WORLD_7_TOWN || at !== null) &&
+      (map !== WORLD_7_TOWN || stationButton !== null) &&
+      (map !== CASTLE || banner !== null) &&
+      (map !== WORLD_3_TOWN || drone !== null) &&
       (map !== WORLD_6_TOWN || (farm !== null && summoningTable !== null)) &&
       (map !== WORLD_2_TOWN || weeklyBoss !== null) &&
       (map !== BROODNEST || trader !== null),
@@ -378,22 +493,17 @@ export const whereaboutsOf = (
       freeMaps,
       isDeadly: hasRelic,
     },
-    stationButton:
-      at === null
-        ? null
-        : {
-            at,
-            isGrown: raw.button!.scale >= GROWN,
-            isUnlocked: raw.button!.alpha === 1,
-          },
+    stationButton,
+    mineheadButton: townMenuOf(raw.mineheadButton, map, camera),
+    desk:
+      map === WORLD_7_TOWN && raw.desk !== null
+        ? { at: middleOn(raw.desk, camera) }
+        : null,
+    banner,
+    drone,
+    attackBar: attackBarOf(raw.attackBar),
     farm:
-      farm === null
-        ? null
-        : {
-            at: farm,
-            isHeading:
-              raw.walk?.kind === HEADING && raw.walk.node === FARM_NODE,
-          },
+      farm === null ? null : { at: farm, isHeading: isHeadingTo(FARM_NODE) },
     summoningTable,
     weeklyBoss,
     trader,

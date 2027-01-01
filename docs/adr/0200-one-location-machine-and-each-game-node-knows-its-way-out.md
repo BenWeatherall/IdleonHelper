@@ -1,6 +1,6 @@
 # One location machine, and each game-node knows its way out
 
-_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Built so far: `goTo` in `game-nav/location/go-to.ts`, with every way that ADR 0123 planned: the shared panels, Construction, the Sushi Station, Farming, Summoning, the Weekly Battle and Legumulyte's ledge; and the ways out, in `location/exits.ts`. Not built: the ways into those marked "none yet" there, and machines inside a **Game-node**._
+_Replaces rule 1 of ADR 0123 (several small states, not one machine). Its other rules stand. Amends how ADR 0123's trips close a screen. Decided 2027-01-01. Built so far: `goTo` in `game-nav/location/go-to.ts`, with every way that ADR 0123 planned: the shared panels, Construction, the Sushi Station, Farming, Summoning, the Weekly Battle and Legumulyte's ledge; and the ways out, in `location/exits.ts`. Every **Game-node** the helper has a name for has a way in. Not built: machines inside a **Game-node**, and the **Scripts** for Research, Minehead, the class skills, the traps and the Emperor still open their screens themselves._
 
 ADR 0123 gave each trip its own list of moves. A place that one trip knows is unknown to the next, AUTO is part of the state of one trip, and what is open is closed with Escape, whatever it is. One machine was rejected because "the states multiply". They do only when AUTO, the keys and the camera count as states. They do not.
 
@@ -24,6 +24,8 @@ ADR 0123 gave each trip its own list of moves. A place that one trip knows is un
 - **Blocked is an answer, not a failure to hide.** An unfinished Minehead game takes every click, so its way out says so and gives nothing up. A Summoning match under way and the Emperor's fight do the same.
 - **Legumulyte's ledge is a spot on a map**, not a **Game-node**: nothing opens there. The Emperor's fight is a map of its own.
 - **MOVE is not left on** in the Sushi Station: the way out turns it off. An Escape does not. Trash in Construction needs nothing: the game turns it off when Construction is opened again (ADR 0084).
+- **The trap boxes are inside the trap drone's Game-node**: they open from its panel, once a critter is chosen there.
+- **A skill's screen opens from anywhere**, by the attack bar of the character in play. One that does not have the skill there is told so, before any input.
 - **No file of the ways imports them in a circle**, or it depends on what is loaded first whether the app starts. A test looks for it.
 - Leaving first costs about one input more than letting the Codex take the open screen's place.
 
@@ -48,4 +50,6 @@ Read in the game's code on 2027-01-01, all 14 buttons of Quick Ref: `docs/game-d
 
 On 2027-01-01, through `goTo`, with free teleports only: the Sushi Station, Construction, Farming, Summoning by the rope, Legumulyte's ledge, the Weekly Battle and Storage in one row over four maps, 34 s, no input sent twice. Alchemy, Cards, Map and Players, a teleport that uses one up, AUTO on, lost keys and lost input were tried on the simulator only.
 
-The same day the ways out, each at the first input: Items, Map, Players, the Codex, Storage, Alchemy, Construction, the Sushi Station, Farming, Summoning and the Weekly Battle, in about half a second each, where Escape with a look for the game menu took two. Research and Minehead (with no game standing) by their own buttons, as quickly. Not tried live: a blocked way out, MOVE on, the class skills, the attacks and the traps.
+The same day the ways out, each at the first input: Items, Map, Players, the Codex, Storage, Alchemy, Construction, the Sushi Station, Farming, Summoning and the Weekly Battle, in about half a second each, where Escape with a look for the game menu took two. Research and Minehead (with no game standing) by their own buttons, as quickly. Not tried live: a blocked way out, MOVE on, the Grimoire, the Compass and Eagle Eye.
+
+The same day the ways into the last ones, with free teleports: the trap drone (also from the lowest floor), the Emperor's banner (also with AUTO on), Minehead, Research, the attacks, the Tesseract (also from another page of the bar), the game menu and the AFK info, 13 in a row over three maps in 40 s. Their ways out too. Not tried live: the Grimoire, the Compass and Eagle Eye, which the character in play does not have.

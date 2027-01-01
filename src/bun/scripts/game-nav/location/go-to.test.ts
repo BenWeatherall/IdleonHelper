@@ -21,14 +21,8 @@ const go = async (
   return { ...sim, end: await goTo(sim.deps, to, more) };
 };
 
-/** As the game's whereabouts tell it: over the attacks they name none. */
-const screenOf = (node: GameNodeId): OpenScreen | null => {
+const screenOf = (node: GameNodeId): OpenScreen => {
   switch (node) {
-    case "grimoire":
-    case "compass":
-    case "tesseract":
-    case "trap totals":
-      return null;
     case "cards":
       return { name: "codex", isQuickRef: false, isCards: true };
     case "codex":
@@ -43,7 +37,7 @@ const screenOf = (node: GameNodeId): OpenScreen | null => {
 const nodes = Object.keys(GAME_NODES) as GameNodeId[];
 const ways = nodes.flatMap((id) => {
   const way = GAME_NODES[id];
-  return way === "none yet" ? [] : [{ id: id as Destination, way }];
+  return typeof way === "string" ? [] : [{ id: id as Destination, way }];
 });
 const byMap = ways.filter(({ way }) => way.from !== "anywhere");
 const anywhere = ways.filter(({ way }) => way.from === "anywhere");
@@ -64,7 +58,7 @@ describe("from every part of the game", () => {
   });
 
   test.each(anywhere)("to $id, on the map it is on", async ({ id, way }) => {
-    for (const from of nodes.filter((node) => screenOf(node) !== null)) {
+    for (const from of nodes) {
       const { end, state } = await go(
         { map: TOWN_3, screen: screenOf(from) },
         id

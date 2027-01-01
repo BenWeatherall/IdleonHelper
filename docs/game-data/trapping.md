@@ -40,7 +40,7 @@ As the game's code tests a click: left, right, top, bottom, in its own 960x540. 
 | Eagle Eye (32)                                  | Collect All or Trash All               | 613 to 740, 61 to 101                           |
 |                                                 | Collect or delete                      | 119 to 181, 389 to 463                          |
 
-- **The drone** stands in the World 3 town (map 100), in the upper part of it (told by the player, 2027-01-01). Its exact place, and whether the character must climb to it, are `unknown`.
+- **The drone** stands in the World 3 town (map 100), on the highest floor. How to get to it: [whereabouts.md](whereabouts.md#the-trap-drone).
 - On the recorded Frames each of our images lies on its button. Live the drone's panel was where these numbers and the camera put it: Delete Trap at 835, 151, its image at 837, 152.
 - **Collect All and Trash All are one button.** Only `_GenINFO[52]` and the picture tell them apart. Trash All deletes every trap of every character.
 - Our images of Collect All lit and not lit are both found when it is lit, so they do not say whether anything is full. The traps do.

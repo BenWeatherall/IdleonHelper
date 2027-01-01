@@ -134,6 +134,12 @@ test("reads the game's own fields, and no name", () => {
     farm: null,
     table: null,
     weeklyBoss: null,
+    mineheadButton: { place: "0,0", alpha: 1, scale: 0.2 },
+    desk: null,
+    banner: null,
+    drone: null,
+    droneLevel: null,
+    attackBar: { page: null, count: null, pages: null },
     player: null,
     walk: null,
     quickRef: null,
@@ -170,6 +176,12 @@ test("a game with none of it answers null for each, and does not throw", () => {
     farm: null,
     table: null,
     weeklyBoss: null,
+    mineheadButton: null,
+    desk: null,
+    banner: null,
+    drone: null,
+    droneLevel: null,
+    attackBar: { page: null, count: null, pages: null },
     player: null,
     walk: null,
     quickRef: null,
@@ -545,4 +557,98 @@ test("the Broodnest waits for the character, and others have no trader", () => {
   expect(without?.trader).toBeNull();
   expect(without?.isSettled).toBe(false);
   expect(whereaboutsOf(read(farmTown()), null)?.trader).toBeNull();
+});
+
+/** What the live game had on 2027-01-01. */
+const mapWith = (
+  map: number,
+  region: [id: number, x: number, y: number, width: number, height: number],
+  camera: { x: number; y: number },
+  walk: [kind: number, node: number] = [1, 0]
+) => {
+  const game = farmTown(...walk);
+  const [ID, realX, realY, regionWidth, regionHeight] = region;
+  const { h } = game.engine.gameAttributes;
+  return read({
+    ...game,
+    cameraX: camera.x,
+    cameraY: camera.y,
+    engine: {
+      ...game.engine,
+      regions: { mVals: [{ ID, realX, realY, regionWidth, regionHeight }] },
+      gameAttributes: {
+        h: {
+          ...h,
+          CurrentMap: map,
+          TowerInfo: [11, 199, 51, 11, 25, 60, 41, 5],
+          OptionsList: [0, 2],
+          OptionsListAccount: Object.assign([], h.OptionsListAccount, { 0: 3 }),
+          AttackLoadout: [
+            [588, 490],
+            [451, "Null"],
+            [585, 586],
+            ["Null", "Null"],
+          ],
+        },
+      },
+    },
+  });
+};
+
+test("places the trap drone by what is in the window of it", () => {
+  const at = (y: number, walk?: [number, number]) =>
+    whereaboutsOf(
+      mapWith(100, [19, 998, 131, 108, 172], { x: 352, y }, walk),
+      null
+    )?.drone;
+  // From the middle floor only its lower end is in the window. A click there
+  // opened it.
+  expect(at(201)).toEqual({
+    at: { x: 700, y: 83 },
+    isHeading: false,
+    isBuilt: true,
+    rope: { at: { x: 761, y: 211 }, takesClick: true },
+  });
+  // From the lowest it is above it, and the rope is not.
+  const low = at(356)!;
+  expect(low.at.y).toBeLessThan(32);
+  expect(low.rope).toEqual({ at: { x: 761, y: 88 }, takesClick: true });
+  expect(at(201, [5, 22])?.isHeading).toBe(true);
+  expect(at(201, [5, 3])?.isHeading).toBe(false);
+});
+
+test("places the Emperor's banner, and tells of the walk to it", () => {
+  const at = (walk?: [number, number]) =>
+    whereaboutsOf(
+      mapWith(264, [8, 563, 314, 164, 144], { x: 426, y: 178 }, walk),
+      null
+    )?.banner;
+  expect(at()).toEqual({ at: { x: 219, y: 240 }, isHeading: false });
+  expect(at([5, 9])?.isHeading).toBe(true);
+});
+
+test.each([100, 264])("map %d waits for its thing to be there", (map) => {
+  const without = mapWith(map, [1, 0, 0, 1, 1], { x: 0, y: 0 });
+  expect(whereaboutsOf(without, null)?.isSettled).toBe(false);
+});
+
+test("places the Research desk and Mr. Minehead's button", () => {
+  const at = whereaboutsOf(
+    mapWith(300, [18, 940, 509, 124, 148], { x: 768, y: 484 }),
+    null
+  );
+  expect(at?.desk).toEqual({ at: { x: 234, y: 131 } });
+  expect(at?.mineheadButton).toMatchObject({ at: { x: 445, y: 70 } });
+});
+
+test("tells the pages of the attack bar that the character has", () => {
+  const raw = mapWith(1, [1, 0, 0, 1, 1], { x: 0, y: 0 });
+  expect(whereaboutsOf(raw, null)?.attackBar).toEqual({
+    page: 2,
+    pages: [
+      [588, 490],
+      [451, null],
+      [585, 586],
+    ],
+  });
 });

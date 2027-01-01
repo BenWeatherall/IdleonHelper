@@ -38,6 +38,29 @@ const ROPE_X = 609;
 /** The weekly boss in the World 2 town. Made up. */
 const BOSS_TOWN = 50;
 const BOSS_AT: Point = { x: 1180, y: 700 };
+/** Mr. Minehead's button, the Research desk, the Emperor's banner and the trap
+ *  drone with its rope: across their maps, and where they are in the window. */
+const MINEHEAD_BUTTON: Point = { x: 1213, y: 522 };
+const DESK: Point = { x: 1002, y: 131 };
+const CASTLE = 264;
+const BANNER_AT: Point = { x: 645, y: 239 };
+const DRONE_TOWN = 100;
+const DRONE: Point = { x: 1052, y: 83 };
+const DRONE_ROPE_X = 1113;
+const AFK_INFO_BUTTON: Point = { x: 300, y: 300 };
+/** What lies over the attacks: there the whereabouts name no screen. */
+const OVER_ATTACKS: Readonly<Record<number, OpenScreen["name"]>> = {
+  196: "grimoire",
+  310: "trap totals",
+  421: "compass",
+  586: "tesseract",
+};
+const SKILL_IMAGES: Readonly<Record<string, number>> = {
+  "ui/attacks/attack_grimoire": 196,
+  "ui/attacks/attack_eagle_eye": 310,
+  "ui/attacks/attack_compass": 421,
+  "ui/attacks/attack_tesseract": 586,
+};
 const CAMERA_Y = 484;
 /** The camera while the character is on the farm's platform. */
 const UP_CAMERA_Y = 189;
@@ -100,6 +123,16 @@ export type TownSimOptions = {
   /** The clock; by default one that only waits move on. */
   now?: () => number;
   auto?: "on" | "off";
+  /** The skills on each page of the attack bar, which shows the last one. */
+  skills?: (number | null)[][];
+  /** How far a skill's image is from its slot. */
+  skillOff?: number;
+  /** The character is on a floor below the drone's rope. */
+  isLow?: boolean;
+  isDroneBuilt?: boolean;
+  /** How far the images of the banner are from it. */
+  bannerOff?: number;
+  isMineheadUnlocked?: boolean;
   /** Summoning; by default its opponents, with no match on. */
   match?: LiveSummoning | null;
   /** The Emperor's health, on the map of his fight. */
@@ -149,6 +182,26 @@ export const createTownSim = (options: TownSimOptions) => {
     x: BUTTON.x - state.cameraX,
     y: BUTTON.y - CAMERA_Y + TITLE_BAR,
   });
+  const mineheadButton = (): Point => ({
+    x: MINEHEAD_BUTTON.x - state.cameraX,
+    y: MINEHEAD_BUTTON.y - CAMERA_Y + TITLE_BAR,
+  });
+  const across = ({ x, y }: Point): Point => ({ x: x - state.cameraX, y });
+  const skills = options.skills ?? [
+    [588, 196],
+    [421, null],
+    [586, 310],
+  ];
+  let page = skills.length - 1;
+  let isLow = options.isLow ?? false;
+  /** Under the top of the window from a lower floor. */
+  const drone = (): Point => across({ x: DRONE.x, y: isLow ? -50 : DRONE.y });
+  const droneRope = (): Point => across({ x: DRONE_ROPE_X, y: 90 });
+  /** A walk that opens a panel at its end, or that only goes up the rope. */
+  let heading: { to: OpenScreen["name"] | "up"; until: number } | null = null;
+  const walkTo = (to: OpenScreen["name"] | "up") => {
+    heading ??= { to, until: clock() + (options.walksMs ?? 1500) };
+  };
   let isUp = options.isUp ?? false;
   /** When the character is down the rope; null while it is not on it. */
   let downAt: number | null = null;
@@ -170,6 +223,14 @@ export const createTownSim = (options: TownSimOptions) => {
   /** When the character gets to the farm; null while it is not on its way. */
   let arrivesAtFarm: number | null = null;
   const walkOn = () => {
+    if (heading !== null && clock() >= heading.until) {
+      if (heading.to === "up") {
+        isLow = false;
+      } else {
+        state.screen = { name: heading.to } as OpenScreen;
+      }
+      heading = null;
+    }
     if (arrivesAtFarm !== null && clock() >= arrivesAtFarm) {
       arrivesAtFarm = null;
       state.screen = { name: "farming" };
@@ -203,7 +264,8 @@ export const createTownSim = (options: TownSimOptions) => {
   const isGrown = () =>
     state.screen?.name === "none" &&
     state.mouse !== null &&
-    isOver(state.mouse.at, button()) &&
+    (isOver(state.mouse.at, button()) ||
+      isOver(state.mouse.at, mineheadButton())) &&
     clock() - state.mouse.since >= 300;
 
   const travel = () => {
@@ -220,6 +282,7 @@ export const createTownSim = (options: TownSimOptions) => {
     state.screen = { name: "none" };
     state.mouse = null;
     walkedAt = null;
+    heading = null;
     isUp = false;
     state.loadedAt = clock() + (options.loadsMs ?? 1000);
     state.cameraX = options.arrivesAt ?? 768;
@@ -227,6 +290,22 @@ export const createTownSim = (options: TownSimOptions) => {
 
   const clicked = (at: Point) => {
     takesKeys = true;
+    if (state.screen?.name === "attacks" && at.x > 552) {
+      if (at.x > 915) {
+        page = (page + skills.length - 1) % skills.length;
+        return;
+      }
+      const skill = skills[page]![Math.floor((at.x - 552) / 61)];
+      const opens = OVER_ATTACKS[skill ?? 0];
+      if (opens) {
+        state.screen = { name: opens } as OpenScreen;
+      }
+      return;
+    }
+    if (state.screen?.name === "game menu" && isOver(at, AFK_INFO_BUTTON)) {
+      state.screen = { name: "afkInfo" };
+      return;
+    }
     if (isOver(at, CODEX)) {
       state.screen =
         state.screen?.name === "codex"
@@ -288,6 +367,28 @@ export const createTownSim = (options: TownSimOptions) => {
     ) {
       state.screen = { name: "sushi station" };
     }
+    if (state.screen?.name === "none") {
+      if (state.map === TOWN && isOver(at, across(DESK))) {
+        state.screen = { name: "research" };
+      } else if (
+        state.map === TOWN &&
+        isGrown() &&
+        isOver(at, mineheadButton()) &&
+        options.isMineheadUnlocked !== false
+      ) {
+        state.screen = { name: "minehead" };
+      } else if (state.map === CASTLE && isOver(at, across(BANNER_AT))) {
+        walkTo("emperor");
+      } else if (
+        state.map === DRONE_TOWN &&
+        isOver(at, drone()) &&
+        options.isDroneBuilt !== false
+      ) {
+        walkTo("trap drone");
+      } else if (state.map === DRONE_TOWN && isLow && isOver(at, droneRope())) {
+        walkTo("up");
+      }
+    }
     if (
       state.screen?.name === "none" &&
       state.map === FARM_TOWN &&
@@ -345,26 +446,62 @@ export const createTownSim = (options: TownSimOptions) => {
     !isUp;
   const labelOff =
     options.labelOff === undefined ? { x: 0, y: 0 } : options.labelOff;
-  const fake = createFakeGame((target) =>
-    target.image === "ui/codex"
-      ? [CODEX]
-      : /^ui\/(items|map|players)$/.test(target.image)
-        ? [BAR[target.image.slice(3) as "items" | "map" | "players"]!]
-        : target.image === STATION_LABEL.image && labelOff !== null && isGrown()
-          ? [{ x: button().x + labelOff.x, y: button().y + labelOff.y }]
-          : target.image === FARM.image && isFarmSeen()
-            ? [{ x: farm().x + farmOff!.x, y: farm().y + farmOff!.y }]
-            : target.image === TABLE.image && isTableSeen()
-              ? [
-                  {
-                    x: table().x + FIGURE_OFF.x + tableOff!.x,
-                    y: table().y + FIGURE_OFF.y + tableOff!.y,
-                  },
-                ]
-              : target.image === `ui/auto/auto_${auto}` &&
-                  state.screen?.name === "none"
-                ? [BAR.auto!]
-                : []
+  const isOverBar = () =>
+    state.screen?.name === "attacks" ||
+    Object.values(OVER_ATTACKS).includes(state.screen?.name ?? "none");
+  /** What the newer ways look for; null when it is none of those. */
+  const seenOf = (image: string): Point[] | null => {
+    const skill = SKILL_IMAGES[image];
+    if (skill !== undefined) {
+      const slot = skills[page]!.indexOf(skill);
+      return state.screen?.name === "attacks" && slot >= 0
+        ? [{ x: 583 + 61 * slot + (options.skillOff ?? 0), y: 540 }]
+        : [];
+    }
+    switch (image) {
+      case "ui/attacks/attacks":
+        return [BAR.attacks!];
+      case "ui/menu/afk_info":
+        return state.screen?.name === "game menu" ? [AFK_INFO_BUTTON] : [];
+      case "world6/boss/banner_top":
+        return state.map === CASTLE && state.screen?.name === "none"
+          ? [
+              across({
+                ...BANNER_AT,
+                x: BANNER_AT.x + (options.bannerOff ?? 0),
+              }),
+            ]
+          : [];
+      default:
+        return null;
+    }
+  };
+  const fake = createFakeGame(
+    (target) =>
+      seenOf(target.image) ??
+      (target.image === "ui/codex"
+        ? isOverBar()
+          ? []
+          : [CODEX]
+        : /^ui\/(items|map|players)$/.test(target.image)
+          ? [BAR[target.image.slice(3) as "items" | "map" | "players"]!]
+          : target.image === STATION_LABEL.image &&
+              labelOff !== null &&
+              isGrown()
+            ? [{ x: button().x + labelOff.x, y: button().y + labelOff.y }]
+            : target.image === FARM.image && isFarmSeen()
+              ? [{ x: farm().x + farmOff!.x, y: farm().y + farmOff!.y }]
+              : target.image === TABLE.image && isTableSeen()
+                ? [
+                    {
+                      x: table().x + FIGURE_OFF.x + tableOff!.x,
+                      y: table().y + FIGURE_OFF.y + tableOff!.y,
+                    },
+                  ]
+                : target.image === `ui/auto/auto_${auto}` &&
+                    state.screen?.name === "none"
+                  ? [BAR.auto!]
+                  : [])
   );
   const wait = async (ms: number) => {
     waited += ms;
@@ -453,7 +590,36 @@ export const createTownSim = (options: TownSimOptions) => {
         ? null
         : {
             map: state.map,
-            screen: state.screen,
+            // As the game's whereabouts: none over the attacks.
+            screen: Object.values(OVER_ATTACKS).includes(
+              state.screen?.name ?? "none"
+            )
+              ? null
+              : state.screen,
+            mineheadButton:
+              state.map === TOWN
+                ? {
+                    at: mineheadButton(),
+                    isGrown: isGrown(),
+                    isUnlocked:
+                      !isGrown() || options.isMineheadUnlocked !== false,
+                  }
+                : null,
+            desk: state.map === TOWN ? { at: across(DESK) } : null,
+            banner:
+              state.map === CASTLE
+                ? { at: across(BANNER_AT), isHeading: heading !== null }
+                : null,
+            drone:
+              state.map === DRONE_TOWN
+                ? {
+                    at: drone(),
+                    isHeading: heading?.to === "trap drone",
+                    isBuilt: options.isDroneBuilt !== false,
+                    rope: { at: droneRope(), takesClick: true },
+                  }
+                : null,
+            attackBar: { page, pages: skills },
             isSettled: !isLoading(),
             isChangingMap: isLoading(),
             takesKeys,

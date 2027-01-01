@@ -4,13 +4,15 @@
 import type { OpenScreen } from "../../../game/game";
 import { FARMING } from "../to-farming";
 import { SUMMONING } from "../to-summoning";
-import { SUSHI_STATION } from "../to-sushi-station";
+import { MINEHEAD, SUSHI_STATION } from "../to-sushi-station";
 import { LEGUMULYTE_LEDGE } from "../to-trader";
 import { WEEKLY_BATTLE } from "../to-weekly-battle";
 import type { TripDeps, TripEnd } from "../trip";
 import { byEscape, type Exit, EXITS } from "./exits";
+import { AFK_INFO, GAME_MENU } from "./menu";
 import {
   ALCHEMY,
+  ATTACKS,
   CARDS,
   CODEX,
   CONSTRUCTION,
@@ -19,11 +21,13 @@ import {
   PLAYERS,
   STORAGE,
 } from "./panels";
+import { COMPASS, EAGLE_EYE, GRIMOIRE, TESSERACT } from "./skills";
+import { EMPEROR, RESEARCH, TRAP_DRONE } from "./things";
 import { type ExitOf, followWayIn, type WayIn } from "./way-in";
 
 export type GameNodeId = Exclude<OpenScreen["name"], "none">;
 
-/** "none yet": it is recognised and left, but nothing goes there. */
+/** "inside ...": a panel of another one, which is opened first. */
 export const GAME_NODES = {
   items: ITEMS,
   map: MAP,
@@ -37,23 +41,20 @@ export const GAME_NODES = {
   farming: FARMING,
   summoning: SUMMONING,
   "weekly battle": WEEKLY_BATTLE,
-  // By a thing on the World 7 town's map (300).
-  research: "none yet",
-  minehead: "none yet",
-  // By the banner in front of the castle (264).
-  emperor: "none yet",
-  // By the drone, in the upper part of the World 3 town (100).
-  traps: "none yet",
-  // By the attacks, from anywhere.
-  attacks: "none yet",
-  grimoire: "none yet",
-  compass: "none yet",
-  tesseract: "none yet",
-  "trap totals": "none yet",
-  // Nobody opens these by themselves.
-  afkInfo: "none yet",
-  "game menu": "none yet",
-} as const satisfies Record<GameNodeId, WayIn | "none yet">;
+  research: RESEARCH,
+  minehead: MINEHEAD,
+  emperor: EMPEROR,
+  "trap drone": TRAP_DRONE,
+  // The boxes open from the drone's panel once a critter is chosen there.
+  traps: "inside the trap drone",
+  attacks: ATTACKS,
+  grimoire: GRIMOIRE,
+  compass: COMPASS,
+  tesseract: TESSERACT,
+  "trap totals": EAGLE_EYE,
+  "game menu": GAME_MENU,
+  afkInfo: AFK_INFO,
+} as const satisfies Record<GameNodeId, WayIn | `inside ${string}`>;
 
 const SPOTS = { "Legumulyte's ledge": LEGUMULYTE_LEDGE } as const;
 

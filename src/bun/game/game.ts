@@ -248,6 +248,7 @@ export type OpenScreen =
         | "cards"
         | "afkInfo"
         | "traps"
+        | "trap drone"
         | "trap totals"
         | "farming"
         | "summoning"
@@ -262,6 +263,16 @@ export type OpenScreen =
     }
   | { name: "codex"; isQuickRef: boolean; isCards?: true }
   | { name: "construction"; tab: "buildings" | "cogs" };
+
+/** A button of the menu over the paper stack in the World 7 town. */
+export type TownMenuButton = {
+  /** Its middle; outside the Frame when the camera is elsewhere. */
+  at: Point;
+  /** Fully drawn. The game draws it only with the mouse near it. */
+  isGrown: boolean;
+  /** Only to be trusted once it is grown. */
+  isUnlocked: boolean;
+};
 
 /** Where the character is and what it could do next, by the game's own state
  *  (ADR 0123). Points are on the Frame. */
@@ -290,13 +301,34 @@ export type LiveWhereabouts = {
     isDeadly: boolean;
   };
   /** The Sushi Station's button in the World 7 town; null on another map. */
-  stationButton: {
-    /** Its middle; outside the Frame when the camera is elsewhere. */
+  stationButton: TownMenuButton | null;
+  /** Mr. Minehead's, beside it. */
+  mineheadButton: TownMenuButton | null;
+  /** The desk in the World 7 town, which opens Research at one click from
+   *  anywhere in view; null on another map. */
+  desk: { at: Point } | null;
+  /** The Emperor's banner in front of his castle; null on another map. The
+   *  character walks there by itself, and it opens when it arrives. */
+  banner: { at: Point; isHeading: boolean } | null;
+  /** The trap drone in the upper part of the World 3 town; null on another map.
+   *  The character walks there by itself, and its panel opens then. */
+  drone: {
+    /** The middle of what is in the window of it; else outside the Frame. */
     at: Point;
-    /** Fully drawn. The game draws it only with the mouse near it. */
-    isGrown: boolean;
-    /** Only to be trusted once it is grown. */
-    isUnlocked: boolean;
+    isHeading: boolean;
+    /** The account has built the Trapper Drone. */
+    isBuilt: boolean;
+    /** The rope up to its floor: a click sends the character up it, from every
+     *  floor below. */
+    rope: { at: Point; takesClick: boolean };
+  } | null;
+  /** The attack bar of the character in play; null when it cannot be told. */
+  attackBar: {
+    /** The page it shows, from 0. */
+    page: number;
+    /** The skill in each slot of each page, by the game's own number; null for
+     *  an empty slot. */
+    pages: (number | null)[][];
   } | null;
   /** The farm in the World 6 town, which opens Farming; null on another map. */
   farm: {

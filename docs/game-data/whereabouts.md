@@ -30,6 +30,10 @@ Where the character in play is, what a teleport would take, and where the Sushi 
 | `Engine.regions`, ID 11, on map 250 (not a save key) | box | What takes the click for Farming in the World 6 town: `realX`, `realY`, `regionWidth`, `regionHeight` | N.js. 485, 527, 104x76 live | game code | 2026-12-29 |
 | `Engine.regions`, ID 23, on map 250 (not a save key) | box | What takes the click for Summoning in the World 6 town, as above | N.js. 475, 734, 88x100 live | game code | 2026-12-29 |
 | `Engine.regions`, ID 16, on map 50 (not a save key) | box | What takes the click for the Weekly Battle in the World 2 town, as above | N.js. 1089, 104, 118x126 live | game code | 2026-12-29 |
+| `Engine.regions`, ID 19, on map 100 (not a save key) | box | What takes the click for the trap drone in the World 3 town, as above | N.js. 998, 131, 108x172 live | verified | 2027-01-01 |
+| `Engine.regions`, ID 8, on map 264 (not a save key) | box | What takes the click for the Emperor's banner, as above | N.js. 563, 314, 164x144 live | verified | 2027-01-01 |
+| `Engine.regions`, ID 18, on map 300 (not a save key) | box | What takes the click for Research, see [research.md](research.md) | N.js. 940, 509, 124x148 live | verified | 2027-01-01 |
+| `TowerInfo[6]` | int | The level of the Trapper Drone; below 1 the drone takes no click | N.js. 41 live | game code | 2027-01-01 |
 | `PlayerMoveMaps[0]`, `[2]` (not a save key) | int, per character name | What the character does and the place it was last sent to. 5 and 15: it walks to the farm | N.js. 1 and 15 live, standing there with Farming open | game code | 2026-12-29 |
 | `OtherPlayers[name].realX` (not a save key) | px | The middle of the character on the map | N.js | game code | 2026-12-29 |
 | `ActorEvents_20._PlayerNode` (not a save key) | int | The place of the map it stands on. In the script of `OtherPlayers[name]` | N.js. 2 live on map 256 | game code | 2026-12-29 |
@@ -61,6 +65,7 @@ From N.js, looked at every 30 ms on map 300:
 - They grow for 0.3 s while the **mouse** is over x 1083 to 1413, y 484 to 634 of the town, and the character may move. Away from there they shrink again and the bubble is back. Where the character stands does not matter by this code.
 - A button the account has not unlocked gets opacity 0 as they grow. Before that its opacity says nothing.
 - A click counts in a box of 100x60 at the button's place, with no screen of a feature open.
+- The first button is Mr. Minehead's, the second the Sushi Station's. His middle is (1213, 522) of the town; clicked there live on 2027-01-01, Minehead opened.
 - The Sushi Station's middle is so (1295, 545) of the town. With the camera at 768, 484 that is (527, 93) on a **Frame**. Clicked there live: it opened the station.
 
 ## The farm
@@ -80,6 +85,19 @@ The image `summoning.png` is of a small figure that hops at the left of the tabl
 From N.js, on map 50. A press in the box opens the Weekly Battle at once, wherever the character is, while the character may move, the mouse is above y 474 of the game, and the account's highest class level is 60 or more. The boss drawn there is another one each week. Live on 2026-12-29: after a teleport the camera was at 164, 0, so the middle of the box was at x 984, right of the window. A walk of 1.4 s brought it in, and one click opened the Weekly Battle within 0.2 s.
 
 From the lowest floor of the town, at y 422 by N.js, the boss is in the window as well: live on 2027-01-01 the camera stayed at the top of the map there, and one click opened the Weekly Battle.
+
+## The trap drone
+
+From N.js, on map 100. A click in its box counts while no screen is open, the character may move and the Trapper Drone is built. At place 22 the panel opens at once. Else the character walks there, from any floor, and it opens when it arrives. Live on 2027-01-01:
+
+- **Where it is**: on the highest of the three floors (y 260, 510 and about 700 to 740). After a teleport the character is on the middle one with the camera at 352, 201, so only the lower end of the box is in the window. A click there, at (700, 83) on a **Frame**, opened the panel in 0.9 s.
+- **From the lowest floor** the box is above the window. The rope at x 1113, from y 260 to 510, is not: one click on it brought the character all the way up, over both ropes, in under 2 s.
+- **Once, of five tries,** the character arrived and the panel did not open. The next click opened it. Why is `unknown`.
+- Our image `trapping_drone` was not found in the window where the character comes in (0.53), nor with the panel open.
+
+## The Emperor's banner
+
+From N.js, on map 264: as the drone, with place 9, and it opens 50 ms after the character is there. Live on 2027-01-01: in the window after a teleport, and open 1 s after one click. There are monsters on the map, so our way turns AUTO off first; whether AUTO disturbs the walk is `unknown`.
 
 ## Legumulyte's ledge
 

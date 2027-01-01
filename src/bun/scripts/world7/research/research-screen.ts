@@ -56,7 +56,8 @@ export const findDesk = async (
     : null;
 };
 
-const findDeskByImage = async (
+/** By its images alone; null when neither is seen. */
+export const findDeskByImage = async (
   game: Pick<Game, "look">
 ): Promise<Point | null> => {
   // One Frame tells both, so the screen cannot open in between.

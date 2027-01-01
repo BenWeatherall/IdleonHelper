@@ -149,7 +149,7 @@ describe("the way to the Sushi Station", () => {
     const { end, input, log } = await go({ map: TOWN, labelOff });
     expect(end).toBe("failed");
     expect(input.filter(isRealClick)).toEqual([]);
-    expect(log.join()).toContain("its label is not seen there");
+    expect(log.join()).toContain("label is not seen there");
   });
 
   test("a locked station is not clicked, nor tried by the images", async () => {

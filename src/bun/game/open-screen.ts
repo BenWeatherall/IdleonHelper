@@ -91,6 +91,7 @@ const PANELS = new Map<string, OpenScreen>([
   ["4 0", { name: "map" }],
   ["5 0", { name: "game menu" }],
   ["5 9", { name: "players" }],
+  ["5 10", { name: "afkInfo" }],
   ["6 0", { name: "attacks" }],
   ["0.78 21", { name: "alchemy" }],
   // Opened from the attacks, which stay open below.
@@ -106,6 +107,7 @@ const CONSTRUCTION = 28;
 const FEATURES = new Map<number, OpenScreen>([
   [25, { name: "traps" }],
   [32, { name: "trap totals" }],
+  [41, { name: "trap drone" }],
   [52, { name: "weekly battle" }],
   [54, { name: "farming" }],
   [59, { name: "summoning" }],
