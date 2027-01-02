@@ -7,7 +7,7 @@ import { COST } from "../town-moves";
 import { isOnMap, readUntil, type TripDeps } from "../trip";
 import type { WayIn } from "./way-in";
 
-const BROODNEST = { map: 258, name: "Troll Broodnest" };
+const BROODNEST = 258;
 export const LEGUMULYTE: Target = {
   image: "ui/map/world-6/troll-broodnest/legumulyte_feet",
 };
@@ -78,14 +78,14 @@ const PLANNED = {
 export const LEGUMULYTE_LEDGE: WayIn = {
   name: "Legumulyte",
   isThere: isBy,
-  from: { ...BROODNEST, shows: { trader: PLANNED } },
+  from: { map: BROODNEST, shows: { trader: PLANNED } },
   spotOf: (at) => `${canWalk(at)} ${at.trader?.isBy}`,
   progressOf: ({ trader }) => JSON.stringify(trader),
   steps: (deps) => [
     {
       // His ledge is out of the window from the right of the map.
       name: "walk nearer to Legumulyte",
-      cost: (at) => (nearerFrom(at) === null ? null : COST.walk),
+      cost: (at) => (nearerFrom(at) === null ? null : COST.ledge),
       // With AUTO on, the game takes no click for a walk.
       needs: { auto: "off" },
       after: (at) => ({ ...at, trader: PLANNED }),
@@ -98,7 +98,7 @@ export const LEGUMULYTE_LEDGE: WayIn = {
     },
     {
       name: "walk to Legumulyte",
-      cost: (at) => (canWalk(at) ? COST.walk : null),
+      cost: (at) => (canWalk(at) ? COST.ledge : null),
       needs: { auto: "off" },
       after: (at) => ({ ...at, trader: { ...at.trader!, isBy: true } }),
       make: () =>

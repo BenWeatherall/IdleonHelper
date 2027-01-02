@@ -1,85 +1,64 @@
-// The one way to go anywhere in the game (ADR 0200): every Game-node with the
-// way into it and out of it, and the spots on a map that a Script goes to.
+// The one way to go anywhere in the game (ADR 0200): it reads where the
+// character is, plans the fastest way over the one graph, makes the first move
+// of it, and starts over.
 
-import type { OpenScreen } from "../../../game/game";
-import type { TripDeps, TripEnd } from "../trip";
-import { byEscape, type Exit, EXITS } from "./exits";
-import { AFK_INFO, GAME_MENU } from "./menu";
-import {
-  ALCHEMY,
-  ATTACKS,
-  CARDS,
-  CODEX,
-  CONSTRUCTION,
-  ITEMS,
-  MAP,
-  PLAYERS,
-  STORAGE,
-} from "./panels";
-import { COMPASS, EAGLE_EYE, GRIMOIRE, TESSERACT } from "./skills";
-import {
-  EMPEROR,
-  FARMING,
-  RESEARCH,
-  SUMMONING,
-  TRAP_DRONE,
-  WEEKLY_BATTLE,
-} from "./things";
-import { MINEHEAD, SUSHI_STATION } from "./town-menu";
-import { LEGUMULYTE_LEDGE } from "./trader";
-import { type ExitOf, followWayIn, type WayIn } from "./way-in";
+import type { Game, LiveWhereabouts } from "../../../game/game";
+import { sayNoWay } from "../town-moves";
+import { followTrip, type TripDeps, type TripEnd } from "../trip";
+import { Blocked } from "./exits";
+import { type Destination, edgesOf, placeOf, PLACES } from "./graph";
+import { Barred } from "./way-in";
 
-export type GameNodeId = Exclude<OpenScreen["name"], "none">;
+/** Over the attacks the whereabouts name no screen: the game does when it is
+ *  asked for the screen alone. */
+const namingAll = (game: Game): Game => ({
+  ...game,
+  whereabouts: async () => {
+    const at = await game.whereabouts();
+    return at?.screen === null
+      ? { ...at, screen: await game.openScreen() }
+      : at;
+  },
+});
 
-/** "inside ...": a panel of another one, which is opened first. */
-export const GAME_NODES = {
-  items: ITEMS,
-  map: MAP,
-  players: PLAYERS,
-  codex: CODEX,
-  cards: CARDS,
-  storage: STORAGE,
-  alchemy: ALCHEMY,
-  construction: CONSTRUCTION,
-  "sushi station": SUSHI_STATION,
-  farming: FARMING,
-  summoning: SUMMONING,
-  "weekly battle": WEEKLY_BATTLE,
-  research: RESEARCH,
-  minehead: MINEHEAD,
-  emperor: EMPEROR,
-  "trap drone": TRAP_DRONE,
-  // The boxes open from the drone's panel once a critter is chosen there.
-  traps: "inside the trap drone",
-  attacks: ATTACKS,
-  grimoire: GRIMOIRE,
-  compass: COMPASS,
-  tesseract: TESSERACT,
-  "trap totals": EAGLE_EYE,
-  "game menu": GAME_MENU,
-  afkInfo: AFK_INFO,
-} as const satisfies Record<GameNodeId, WayIn | `inside ${string}`>;
-
-const SPOTS = { "Legumulyte's ledge": LEGUMULYTE_LEDGE } as const;
-
-/** Where a Script can go. */
-export type Destination =
-  | {
-      [Id in GameNodeId]: (typeof GAME_NODES)[Id] extends WayIn ? Id : never;
-    }[GameNodeId]
-  | keyof typeof SPOTS;
-
-/** The cards are a tab of the Codex, and the rest closes by Escape alone. */
-export const exitOf: ExitOf = ({ screen }) =>
-  (EXITS as Partial<Record<OpenScreen["name"], Exit>>)[
-    screen?.name ?? "none"
-  ] ?? byEscape;
-
-const WAYS = { ...GAME_NODES, ...SPOTS };
-
-export const goTo = (
-  deps: TripDeps,
+export const goTo = async (
+  given: TripDeps,
   to: Destination,
   /** Teleports the trip may use up; free ones do not count. */
-  options?: { mayUse?: number }
-): Promise<TripEnd> => followWayIn(deps, WAYS[to], exitOf, options);
+  { mayUse = 1 }: { mayUse?: number } = {}
+): Promise<TripEnd> => {
+  const deps = { ...given, game: namingAll(given.game) };
+  const { name, isThere, from, progressOf, check = () => {} } = PLACES[to];
+  const start = await deps.game.whereabouts();
+  // Without the debug port nobody waits: the images are the way then. So they
+  // are to a panel from a screen that has no name.
+  if (start === null || (from === "anywhere" && start.screen === null)) {
+    return "cannot tell";
+  }
+  try {
+    const end = await followTrip(deps, {
+      isThere,
+      placeOf,
+      // An attribute that changed is progress, though the place is the same.
+      progressOf: (at) => `${placeOf(at)} ${at.auto} ${progressOf?.(at)}`,
+      // A panel opens too while the game holds the character still.
+      isReady: ({ isSettled, isChangingMap }: LiveWhereabouts) =>
+        from === "anywhere" ? !isChangingMap : isSettled,
+      moves: edgesOf(deps, { start, mayUse, isThere }),
+      check,
+      onNoWay: (at) => {
+        if (from !== "anywhere") {
+          sayNoWay(deps, { at, start, mayUse, map: from.map, place: name });
+        }
+      },
+    });
+    // Only from a screen that has no name, met on the way.
+    return end === "barred" && from === "anywhere" ? "cannot tell" : end;
+  } catch (error) {
+    if (error instanceof Barred || error instanceof Blocked) {
+      deps.log("error", error.message);
+      return "barred";
+    }
+    throw error;
+  }
+};

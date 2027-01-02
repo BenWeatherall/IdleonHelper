@@ -5,12 +5,19 @@
 // mouse is over the paper stack, and take a click from anywhere in view.
 
 import type { LiveWhereabouts, OpenScreen } from "../../../game/game";
-import { COST, HARMLESS, isInView, MIDDLE_X, walkTowards } from "../town-moves";
+import {
+  COST,
+  HARMLESS,
+  isInView,
+  MIDDLE_X,
+  walkCost,
+  walkTowards,
+} from "../town-moves";
 import { isOnMap, readUntil, type TripDeps } from "../trip";
 import { STATION_LABEL } from "../world-7-town";
 import { Barred, type WayIn } from "./way-in";
 
-const TOWN = { map: 300, name: "World 7 town" };
+const TOWN = 300;
 
 /** Half the button: its label's image is on it when seen this near. */
 const BUTTON_REACH = { x: 50, y: 30 } as const;
@@ -63,7 +70,7 @@ const byTownMenu = ({
   return {
     name,
     isThere,
-    from: { ...TOWN, shows: { [id]: IN_VIEW } },
+    from: { map: TOWN, shows: { [id]: IN_VIEW } },
     spotOf: ({ [id]: button }) => `${button !== null && isInView(button.at)}`,
     progressOf: ({ [id]: button }) =>
       `${button && Math.round(button.at.x / 50)}`,
@@ -74,7 +81,7 @@ const byTownMenu = ({
           name: "walk to the paper stack",
           cost: (at) =>
             isOnMap(at) && at[id] !== null && !isInView(at[id].at)
-              ? COST.walk
+              ? walkCost(at[id].at)
               : null,
           after: (at) => ({ ...at, [id]: IN_VIEW }),
           make: (at) => walkTowards(deps, at[id]!.at),
@@ -83,7 +90,7 @@ const byTownMenu = ({
           name: `open ${name}`,
           cost: (at) =>
             isOnMap(at) && at[id] !== null && isInView(at[id].at)
-              ? COST.small
+              ? COST.townMenu
               : null,
           after: (at) => ({ ...at, screen: { name: screen } as OpenScreen }),
           make: async ({ [id]: button }) => {

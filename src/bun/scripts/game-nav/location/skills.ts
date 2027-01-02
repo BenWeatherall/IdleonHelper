@@ -4,9 +4,10 @@
 
 import type { LiveWhereabouts, OpenScreen, Point } from "../../../game/game";
 import { SHOWS, TAKES_CLICKS_MS } from "../codex-bar";
+import { COST } from "../town-moves";
 import { readUntil, type TripDeps } from "../trip";
-import { ATTACKS, isAttacks } from "./panels";
-import { Barred, type WayIn } from "./way-in";
+import { isAttacks } from "./panels";
+import { Barred, type Step, type WayIn } from "./way-in";
 
 /** The bar's first slot, and the arrow that turns it back by a page, from the
  *  first to the last. By the game's code: docs/game-data/open-screen.md. */
@@ -27,6 +28,31 @@ const placeOf = (
     : { page, slot: attackBar!.pages[page]!.indexOf(skill) };
 };
 
+/** The same arrow for every skill, so one edge: as often as it takes. */
+export const turnPage = (deps: TripDeps): Step => ({
+  name: "turn the attack bar",
+  cost: (at) =>
+    isAttacks(at) && at.attackBar !== null && at.attackBar.pages.length > 1
+      ? COST.click
+      : null,
+  after: (at) => {
+    const { page, pages } = at.attackBar!;
+    return {
+      ...at,
+      attackBar: { pages, page: (page + pages.length - 1) % pages.length },
+    };
+  },
+  make: async ({ attackBar }) => {
+    await deps.game.click(PAGE_BACK);
+    await readUntil(
+      deps,
+      (next) => next.attackBar?.page !== attackBar!.page,
+      SHOWS.timeoutMs
+    );
+    await deps.wait(TAKES_CLICKS_MS);
+  },
+});
+
 const bySkill = ({
   skill,
   name,
@@ -44,7 +70,6 @@ const bySkill = ({
     const place = placeOf(at, skill);
     return place !== null && place.page === at.attackBar!.page;
   };
-  /** Throws before any input when the character does not have it. */
   const mustHave = (at: LiveWhereabouts): void => {
     if (at.attackBar !== null && placeOf(at, skill) === null) {
       throw new Barred(
@@ -82,53 +107,13 @@ const bySkill = ({
     name,
     isThere,
     from: "anywhere",
-    passes: isAttacks,
-    spotOf: ({ attackBar }) => `${attackBar?.page}`,
+    check: mustHave,
     steps: (deps) => [
-      ...ATTACKS.steps(deps).map((step) => ({
-        ...step,
-        make: async (at: LiveWhereabouts) => {
-          mustHave(at);
-          await step.make(at);
-        },
-      })),
-      {
-        name: `turn the attack bar to ${name}`,
-        cost: (at) =>
-          isAttacks(at) && placeOf(at, skill) !== null && !isOnPage(at)
-            ? 1
-            : null,
-        after: (at) => {
-          const { page, pages } = at.attackBar!;
-          return {
-            ...at,
-            attackBar: {
-              pages,
-              page: (page + pages.length - 1) % pages.length,
-            },
-          };
-        },
-        make: async ({ attackBar }) => {
-          await deps.game.click(PAGE_BACK);
-          await readUntil(
-            deps,
-            (next) => next.attackBar?.page !== attackBar!.page,
-            SHOWS.timeoutMs
-          );
-          await deps.wait(TAKES_CLICKS_MS);
-        },
-      },
       {
         name: `open ${name}`,
-        cost: (at) =>
-          isAttacks(at) && (placeOf(at, skill) === null || isOnPage(at))
-            ? 1
-            : null,
+        cost: (at) => (isAttacks(at) && isOnPage(at) ? COST.click : null),
         after: (at) => ({ ...at, screen: { name: screen } as OpenScreen }),
-        make: async (at) => {
-          mustHave(at);
-          await clickIt(deps);
-        },
+        make: () => clickIt(deps),
       },
     ],
   };

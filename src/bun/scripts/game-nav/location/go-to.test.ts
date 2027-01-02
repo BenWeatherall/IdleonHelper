@@ -4,7 +4,8 @@
 import { describe, expect, test } from "bun:test";
 import type { OpenScreen } from "../../../game/game";
 import { createTownSim, type TownSimOptions } from "../testing/town-sim";
-import { type Destination, GAME_NODES, type GameNodeId, goTo } from "./go-to";
+import { goTo } from "./go-to";
+import { type Destination, GAME_NODES, type GameNodeId } from "./graph";
 
 const MUSHROOMS = 1;
 const TOWN_3 = 100;
@@ -71,6 +72,42 @@ describe("from every part of the game", () => {
       });
       expect(way.from).toBe("anywhere");
     }
+  });
+});
+
+describe("the fastest way from where it is", () => {
+  const TOWN_1 = 0;
+  const costsOne = { freeMaps: [TOWN_1], townsFree: true };
+
+  test("by a town that is free, where the straight way uses up a teleport", async () => {
+    const { end, state, log } = await go(
+      { map: MUSHROOMS, teleport: costsOne },
+      "sushi station"
+    );
+    expect({ end, left: state.left }).toEqual({ end: "there", left: 10 });
+    expect(log.filter((line) => line.startsWith("teleport to"))).toEqual([
+      "teleport to the World 1 town, from map 1",
+      "teleport to the World 7 town, from map 0",
+    ]);
+  });
+
+  test("a row of teleports uses up no more than the trip may", async () => {
+    const { end, input } = await go(
+      { map: MUSHROOMS, teleport: { townsFree: true } },
+      "sushi station",
+      { mayUse: 0 }
+    );
+    expect(end).toBe("barred");
+    expect(input).toEqual([]);
+  });
+
+  test("from one tab of the Codex to another, which stays open", async () => {
+    const { end, input } = await go(
+      { map: MUSHROOMS, screen: { name: "codex", isQuickRef: true } },
+      "cards"
+    );
+    expect(end).toBe("there");
+    expect(input).toEqual(["click 671,132"]);
   });
 });
 

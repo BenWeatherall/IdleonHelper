@@ -17,7 +17,8 @@ import {
   SHOWS,
   TAKES_CLICKS_MS,
 } from "../codex-bar";
-import { readUntil, type TripDeps } from "../trip";
+import { COST } from "../town-moves";
+import { isOnMap, readUntil, type TripDeps } from "../trip";
 import type { WayIn } from "./way-in";
 
 /** The Codex' fourth tab; they are 78 apart from Quick Ref, the third. */
@@ -75,7 +76,7 @@ const byBar = (button: keyof typeof BUTTONS): WayIn => {
     steps: (deps) => [
       {
         name: `open ${button}`,
-        cost: (at) => (isThere(at) ? null : 1),
+        cost: (at) => (isOnMap(at) ? COST.click : null),
         after: (at) => ({
           ...at,
           screen:
@@ -107,12 +108,10 @@ const byTab = (
   name,
   isThere,
   from: "anywhere",
-  passes: isCodex,
   steps: (deps) => [
-    ...CODEX.steps(deps),
     {
       name: `open the ${name} tab`,
-      cost: (now) => (isCodex(now) && !isThere(now) ? 1 : null),
+      cost: (now) => (isCodex(now) && !isThere(now) ? COST.click : null),
       after: (now) => ({ ...now, screen: opens }),
       make: async () => {
         await deps.wait(TAKES_CLICKS_MS);
@@ -151,12 +150,10 @@ const byQuickRef = (
     name,
     isThere,
     from: "anywhere",
-    passes: isCodex,
     steps: (deps) => [
-      ...QUICK_REF_TAB.steps(deps),
       {
         name: `open ${name}`,
-        cost: (at) => (QUICK_REF_TAB.isThere(at) ? 1 : null),
+        cost: (at) => (QUICK_REF_TAB.isThere(at) ? COST.click : null),
         after: (at) => ({ ...at, screen: opens }),
         make: async () => {
           const at = await readUntil(deps, takes, SHOWS.timeoutMs);

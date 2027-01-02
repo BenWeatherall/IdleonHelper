@@ -16,7 +16,7 @@ export type Move<S> = {
 };
 
 /** More places than any way here needs. */
-const MOST_PLACES = 200;
+const MOST_PLACES = 2000;
 
 /** The cheapest row of moves to a state that is wanted; null when there is
  *  none. `placeOf` names a state: two of the same name are one place. */
@@ -32,27 +32,33 @@ export const planRoute = <S>(
     placeOf: (at: S) => string;
   }
 ): Move<S>[] | null => {
-  const open = [{ at: from, cost: 0, way: [] as Move<S>[] }];
+  const open = [
+    { at: from, place: placeOf(from), cost: 0, way: [] as Move<S>[] },
+  ];
   const done = new Set<string>();
+  /** The cheapest way to each place so far. */
+  const best = new Map<string, number>();
   while (open.length > 0 && done.size < MOST_PLACES) {
     const cheapest = open.reduce((a, b) => (b.cost < a.cost ? b : a));
     open.splice(open.indexOf(cheapest), 1);
     if (isThere(cheapest.at)) {
       return cheapest.way;
     }
-    const place = placeOf(cheapest.at);
-    if (done.has(place)) {
+    if (done.has(cheapest.place)) {
       continue;
     }
-    done.add(place);
+    done.add(cheapest.place);
     for (const move of moves) {
-      const cost = move.cost(cheapest.at);
-      if (cost !== null) {
-        open.push({
-          at: move.after(cheapest.at),
-          cost: cheapest.cost + cost,
-          way: [...cheapest.way, move],
-        });
+      const takes = move.cost(cheapest.at);
+      if (takes === null) {
+        continue;
+      }
+      const at = move.after(cheapest.at);
+      const place = placeOf(at);
+      const cost = cheapest.cost + takes;
+      if (cost < (best.get(place) ?? Infinity)) {
+        best.set(place, cost);
+        open.push({ at, place, cost, way: [...cheapest.way, move] });
       }
     }
   }

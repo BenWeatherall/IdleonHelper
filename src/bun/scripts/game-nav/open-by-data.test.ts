@@ -6,7 +6,8 @@ import { describe, expect, test } from "bun:test";
 import type { Game, LiveWhereabouts, OpenScreen } from "../../game/game";
 import { BAR, createFakeGame } from "../_shared/testing/fake-game";
 import { navigation } from "./index";
-import { openByData, type Panel } from "./open-by-data";
+import type { Destination } from "./location/graph";
+import { openByData } from "./open-by-data";
 import { openPlayers } from "./players";
 
 type Options = {
@@ -154,7 +155,7 @@ describe("openByData", () => {
     ["quick ref", [CODEX, "593,132"]],
     ["storage", [CODEX, "593,132", "561,208"]],
     ["alchemy", [CODEX, "593,132", "453,316"]],
-  ] as [Panel, string[]][])("%s from the map", async (panel, input) => {
+  ] as [Destination, string[]][])("%s from the map", async (panel, input) => {
     const sim = createGame();
     expect(await openByData(sim.game, panel)).toBe("there");
     expect(sim.input).toEqual(input);

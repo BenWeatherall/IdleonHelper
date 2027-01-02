@@ -175,7 +175,9 @@ export const createTownSim = (options: TownSimOptions) => {
     ...options.teleport,
   };
   const isFree = () =>
-    rules.companion === 1 || (rules.townsFree && state.map % 50 === 0);
+    rules.companion === 1 ||
+    rules.freeMaps.includes(state.selected) ||
+    (rules.townsFree && state.map % 50 === 0 && state.selected % 50 === 0);
   const isLoading = () => clock() < state.loadedAt;
   const button = (): Point => ({
     x: BUTTON.x - state.cameraX,

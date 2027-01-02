@@ -15,7 +15,7 @@ import {
   BANNER as BANNER_IMAGE,
 } from "../../world6/boss/constants";
 import { findDeskByImage } from "../../world7/research/research-screen";
-import { COST, isInView, MIDDLE_X, walkTowards } from "../town-moves";
+import { COST, isInView, MIDDLE_X, walkCost, walkTowards } from "../town-moves";
 import { isOnMap, readUntil, type TripDeps } from "../trip";
 import { Barred, type Needs, type Step, type WayIn } from "./way-in";
 
@@ -45,7 +45,7 @@ const byThing = <Id extends ThingId>({
   name,
   thing: called = name,
   screen,
-  town,
+  map,
   inMiddle,
   needs = {},
   see,
@@ -59,7 +59,7 @@ const byThing = <Id extends ThingId>({
   /** The same for the thing itself, when it has another name. */
   thing?: string;
   screen: OpenScreen["name"];
-  town: { map: number; name: string };
+  map: number;
   /** As it is planned to be after a teleport or a walk. */
   inMiddle: NonNullable<LiveWhereabouts[Id]>;
   needs?: Needs;
@@ -83,7 +83,7 @@ const byThing = <Id extends ThingId>({
   return {
     name,
     isThere,
-    from: { ...town, shows: { [id]: inMiddle } },
+    from: { map, shows: { [id]: inMiddle } },
     spotOf: (at) => `${canClick(at)}`,
     progressOf: (at) => {
       const to = thingOf(at)?.at;
@@ -92,14 +92,17 @@ const byThing = <Id extends ThingId>({
     steps: (deps) => [
       {
         name: `walk towards ${called}`,
-        cost: (at) => (walkFrom(at) === null ? null : COST.walk),
+        cost: (at) => {
+          const to = walkFrom(at);
+          return to === null ? null : walkCost(to);
+        },
         after: (at) => ({ ...at, [id]: inMiddle }),
         make: (at) => walkTowards(deps, walkFrom(at)!),
       },
       ...more(deps),
       {
         name: `open ${name}`,
-        cost: (at) => (canClick(at) ? COST.small : null),
+        cost: (at) => (canClick(at) ? COST.click : null),
         needs,
         after: (at) => ({ ...at, screen: { name: screen } as OpenScreen }),
         make: async () => {
@@ -157,7 +160,7 @@ const see = (target: Target, reach: Point) => ({
   reach,
 });
 
-const WORLD_6_TOWN = { map: 250, name: "World 6 town" };
+const WORLD_6_TOWN = 250;
 
 /** The trowel, the sack and the sprout. The character hides them when it
  *  stands at the farm, as it does once Farming was closed. */
@@ -168,7 +171,7 @@ export const FARMING = byThing({
   name: "Farming",
   thing: "the farm",
   screen: "farming",
-  town: WORLD_6_TOWN,
+  map: WORLD_6_TOWN,
   inMiddle: { at: { x: MIDDLE_X, y: 113 }, isHeading: false },
   walksTo: ({ at }) => (isInView(at) ? null : at),
   // Half the box that takes the click.
@@ -182,7 +185,7 @@ export const WEEKLY_BATTLE = byThing({
   name: "the Weekly Battle",
   thing: "the weekly boss",
   screen: "weekly battle",
-  town: { map: 50, name: "World 2 town" },
+  map: 50,
   inMiddle: { at: { x: MIDDLE_X, y: MIDDLE_Y } },
 });
 
@@ -230,7 +233,7 @@ export const SUMMONING = byThing({
   name: "Summoning",
   thing: "the Summoning table",
   screen: "summoning",
-  town: WORLD_6_TOWN,
+  map: WORLD_6_TOWN,
   inMiddle: TABLE_IN_MIDDLE,
   walksTo: (table) =>
     isAbove(table)
@@ -246,7 +249,7 @@ export const SUMMONING = byThing({
   more: (deps) => [
     {
       name: "go down the rope",
-      cost: (at) => (canGoDown(at) ? COST.walk : null),
+      cost: (at) => (canGoDown(at) ? COST.rope : null),
       after: (at) => ({ ...at, summoningTable: TABLE_IN_MIDDLE }),
       make: async () => {
         // Brings the Game window to its size, which the point is for. A click
@@ -271,7 +274,7 @@ export const RESEARCH = byThing({
   id: "desk",
   name: "the Research desk",
   screen: "research",
-  town: { map: 300, name: "World 7 town" },
+  map: 300,
   inMiddle: { at: { x: MIDDLE_X, y: 131 } },
   see: {
     look: async ({ game }) => {
@@ -287,7 +290,7 @@ export const EMPEROR = byThing({
   id: "banner",
   name: "the Emperor's banner",
   screen: "emperor",
-  town: { map: 264, name: "Emperor's castle" },
+  map: 264,
   inMiddle: { at: { x: MIDDLE_X, y: 239 }, isHeading: false },
   // There are monsters: with AUTO on the character goes for them.
   needs: { auto: "off" },
@@ -316,7 +319,7 @@ export const TRAP_DRONE = byThing({
   id: "drone",
   name: "the trap drone",
   screen: "trap drone",
-  town: { map: 100, name: "World 3 town" },
+  map: 100,
   inMiddle: DRONE,
   check: ({ isBuilt }) => {
     if (!isBuilt) {
@@ -326,7 +329,7 @@ export const TRAP_DRONE = byThing({
   more: (deps) => [
     {
       name: "go up the rope to the trap drone",
-      cost: (at) => (canClimb(at) ? COST.walk : null),
+      cost: (at) => (canClimb(at) ? COST.rope : null),
       after: (at) => ({ ...at, drone: DRONE }),
       make: async () => {
         await deps.game.look({ image: "ui/codex" });

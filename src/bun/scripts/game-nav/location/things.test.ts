@@ -3,7 +3,8 @@
 
 import { describe, expect, test } from "bun:test";
 import { createTownSim, type TownSimOptions } from "../testing/town-sim";
-import { type Destination, goTo } from "./go-to";
+import { goTo } from "./go-to";
+import type { Destination } from "./graph";
 
 const TOWN_3 = 100;
 const CASTLE = 264;

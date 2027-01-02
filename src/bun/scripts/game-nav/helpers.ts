@@ -1,6 +1,7 @@
 import type { Game, Hsv, Matcher, Target } from "../../game/game";
 import { logger } from "../../utils/logger";
-import { openByData, type Panel } from "./open-by-data";
+import type { Destination } from "./location/graph";
+import { openByData } from "./open-by-data";
 
 /** Opens a screen; true once it is open. */
 export type Navigate = (game: Game) => Promise<boolean>;
@@ -64,7 +65,7 @@ const navigate = async (
  * for and never clicked again, as a second click on its button would close it.
  */
 export const openPanel = async (
-  panel: Panel,
+  panel: Destination,
   confirmationImage: string,
   game: Game,
   byImages: Navigate

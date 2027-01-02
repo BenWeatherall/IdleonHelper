@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createTownSim, type TownSimOptions } from "../testing/town-sim";
-import { type Destination, goTo } from "./go-to";
+import { goTo } from "./go-to";
+import type { Destination } from "./graph";
 
 const MUSHROOMS = 1;
 const ATTACKS = "click 508,539";

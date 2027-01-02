@@ -79,18 +79,21 @@ export const followTrip = async (
     moves: readonly Move<LiveWhereabouts>[];
     placeOf: (at: LiveWhereabouts) => string;
     progressOf: (at: LiveWhereabouts) => string;
+    /** Asked before each move; throws when there is no way in. */
+    check: (at: LiveWhereabouts) => void;
     /** Says why there is no way from here. */
     onNoWay: (at: LiveWhereabouts) => void;
   }
 ): Promise<TripEnd> => {
   const { log, closeMessage } = deps;
-  const { isThere, isReady, onNoWay, ...plan } = trip;
+  const { isThere, isReady, check, onNoWay, ...plan } = trip;
   const route = await followRoute({
     ...plan,
     isThere,
     read: async () => {
       const at = await readReady(deps, (now) => isThere(now) || isReady(now));
       if (at !== null && !isThere(at)) {
+        check(at);
         await closeMessage();
       }
       return at;

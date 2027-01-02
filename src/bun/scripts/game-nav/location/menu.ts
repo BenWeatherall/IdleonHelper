@@ -5,6 +5,7 @@
 import type { LiveWhereabouts, Target } from "../../../game/game";
 import { Key } from "../../keys";
 import { SHOWS, TAKES_CLICKS_MS } from "../codex-bar";
+import { COST } from "../town-moves";
 import { isOnMap, readUntil } from "../trip";
 import type { WayIn } from "./way-in";
 
@@ -22,7 +23,7 @@ export const GAME_MENU: WayIn = {
   steps: (deps) => [
     {
       name: "open the game menu",
-      cost: (at) => (isOnMap(at) ? 1 : null),
+      cost: (at) => (isOnMap(at) ? COST.click : null),
       after: (at) => ({ ...at, screen: { name: "game menu" } }),
       make: async () => {
         await deps.game.key(Key.ESCAPE);
@@ -36,12 +37,10 @@ export const AFK_INFO: WayIn = {
   name: "the AFK info",
   isThere: isAfkInfo,
   from: "anywhere",
-  passes: isMenu,
   steps: (deps) => [
-    ...GAME_MENU.steps(deps),
     {
       name: "open the AFK info",
-      cost: (at) => (isMenu(at) ? 1 : null),
+      cost: (at) => (isMenu(at) ? COST.click : null),
       after: (at) => ({ ...at, screen: { name: "afkInfo" } }),
       make: async () => {
         await deps.wait(TAKES_CLICKS_MS);

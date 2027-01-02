@@ -1,6 +1,7 @@
 // The moves that every way to a place in a town shares (ADR 0123): the teleport
 // to the town, and the walk until the place is in the window.
 
+import { mapName, worldOf } from "../../../shared/world-map/maps";
 import type { LiveWhereabouts, Point } from "../../game/game";
 import type { Move } from "../_shared/route/route";
 import { Key } from "../keys";
@@ -25,9 +26,22 @@ const WALK_MS = { min: 150, max: 2500 } as const;
 /** The camera comes to rest after a walk. */
 const CAMERA_SETTLE_MS = 600;
 
-/** What a move costs, in about the seconds it takes. A teleport that uses one
- *  up is worth a long way round. */
-export const COST = { small: 1, walk: 3, teleport: 8, spent: 600 } as const;
+/** What a move costs, in seconds: what it took live on 2027-01-01, from the
+ *  input until the next one can be made. A teleport that uses one up is worth a
+ *  long way round, so `spent` is no time. */
+export const COST = {
+  /** A button or a thing in view that opens something. */
+  click: 0.3,
+  /** Any way out of a Game-node. */
+  leave: 0.5,
+  /** A button of the menu over the paper stack, which has to grow first. */
+  townMenu: 0.9,
+  rope: 1.3,
+  /** The character's way to a ledge. */
+  ledge: 2,
+  teleport: 3.7,
+  spent: 600,
+} as const;
 
 /** What a teleport to a map takes: 0 or 1 of the character's teleports, or
  *  null when the game would not let it, or it would kill the character. By the
@@ -59,94 +73,126 @@ export const isInView = ({ x, y }: Point): boolean =>
   y >= IN_VIEW.top &&
   y <= IN_VIEW.bottom;
 
-/** The teleport to a town, and why there is no way when it cannot be made. */
-export const townTeleport = (
+/** As the log calls a map. */
+const named = (map: number): string =>
+  map % MAPS_PER_WORLD === 0 ? `the World ${worldOf(map)} town` : mapName(map);
+
+/** By the game's own count, so that one that lands late counts too. */
+const usedSince = (start: LiveWhereabouts, at: LiveWhereabouts): number =>
+  Math.max(0, start.teleport.left - at.teleport.left);
+
+/** The teleport to a map. */
+export const teleportEdge = (
   deps: TripDeps,
   {
-    town,
+    map,
     mayUse,
     start,
-    isReady,
-    arrived,
+    isThere,
+    after,
   }: {
-    town: { map: number; name: string };
+    map: number;
     /** Teleports the trip may use up; free ones do not count. */
     mayUse: number;
     start: LiveWhereabouts;
-    isReady: (at: LiveWhereabouts) => boolean;
+    /** The end of the trip. */
+    isThere: (at: LiveWhereabouts) => boolean;
     /** The state it should lead to; only planned with. */
-    arrived: (at: LiveWhereabouts) => LiveWhereabouts;
+    after: (at: LiveWhereabouts) => LiveWhereabouts;
   }
-): {
-  move: Move<LiveWhereabouts>;
-  /** Says why there is no way to the place in the town. */
-  sayNoWay: (at: LiveWhereabouts, place: string) => void;
-} => {
+): Move<LiveWhereabouts> => {
   const { log } = deps;
-  /** By the game's own count, so that one that lands late counts too. */
-  const usedBy = ({ teleport }: LiveWhereabouts): number =>
-    Math.max(0, start.teleport.left - teleport.left);
-  const teleporter = teleporterOf(deps);
   return {
-    move: {
-      name: `teleport to the ${town.name}`,
-      cost: (at) => {
-        const takes = teleportsFor(at, town.map);
-        return !isOnMap(at) ||
-          at.map === town.map ||
-          takes === null ||
-          usedBy(at) + takes > mayUse
-          ? null
-          : COST.teleport + takes * COST.spent;
-      },
-      after: arrived,
-      make: async (at) => {
-        const result = await teleportTo(teleporter, town.map);
-        const after = await readReady(deps, isReady);
-        if (after === null) {
-          log("warn", "cannot tell where the teleport led");
-          return;
-        }
-        const spent = at.teleport.left - after.teleport.left;
-        log(
-          after.map === town.map ? "info" : "warn",
-          after.map === town.map
-            ? spent > 0
-              ? `the teleport used ${spent}, ${after.teleport.left} left`
-              : "the teleport was free"
-            : `the teleport did not go: ${result}`
-        );
-      },
+    name: `teleport to ${named(map)}`,
+    cost: (at) => {
+      const takes = teleportsFor(at, map);
+      return !isOnMap(at) ||
+        at.map === map ||
+        takes === null ||
+        usedSince(start, at) + takes > mayUse
+        ? null
+        : COST.teleport + takes * COST.spent;
     },
-    sayNoWay: (at, place) => {
-      const takes = teleportsFor(at, town.map);
+    after: (at) => {
+      const takes = teleportsFor(at, map) ?? 0;
+      return {
+        ...after(at),
+        teleport: { ...at.teleport, left: at.teleport.left - takes },
+      };
+    },
+    make: async (at) => {
+      const result = await teleportTo(teleporterOf(deps), map);
+      const then = await readReady(
+        deps,
+        (now) => now.isSettled || isThere(now)
+      );
+      if (then === null) {
+        log("warn", "cannot tell where the teleport led");
+        return;
+      }
+      const spent = at.teleport.left - then.teleport.left;
       log(
-        "error",
-        at.map === town.map
-          ? `no way to ${place} from here in the ${town.name}`
-          : at.teleport.isDeadly
-            ? "no teleport: the character carries a relic that a teleport destroys, which kills the character"
-            : takes === null
-              ? `no teleport left to get to the ${town.name}`
-              : `no way to ${place} with ${mayUse - usedBy(at)} more teleports to use`
+        then.map === map ? "info" : "warn",
+        then.map === map
+          ? spent > 0
+            ? `the teleport used ${spent}, ${then.teleport.left} left`
+            : "the teleport was free"
+          : `the teleport did not go: ${result}`
       );
     },
   };
 };
+
+/** Says why there is no way to a place on a map. */
+export const sayNoWay = (
+  { log }: Pick<TripDeps, "log">,
+  {
+    at,
+    start,
+    mayUse,
+    map,
+    place,
+  }: {
+    at: LiveWhereabouts;
+    start: LiveWhereabouts;
+    mayUse: number;
+    map: number;
+    /** For the log. */
+    place: string;
+  }
+): void => {
+  log(
+    "error",
+    at.map === map
+      ? `no way to ${place} from here in ${named(map)}`
+      : at.teleport.isDeadly
+        ? "no teleport: the character carries a relic that a teleport destroys, which kills the character"
+        : teleportsFor(at, map) === null
+          ? `no teleport left to get to ${named(map)}`
+          : `no way to ${place} with ${mayUse - usedSince(start, at)} more teleports to use`
+  );
+};
+
+/** How long the key is held to bring a place to the middle of the window. */
+const walkMs = ({ x }: Point): number =>
+  Math.round(
+    Math.min(
+      WALK_MS.max,
+      Math.max(WALK_MS.min, Math.abs(x - MIDDLE_X) / WALK_PX_PER_MS)
+    )
+  );
+
+/** What a walk there costs: all of the way, though one walk may not do it. */
+export const walkCost = ({ x }: Point): number =>
+  (Math.abs(x - MIDDLE_X) / WALK_PX_PER_MS + CAMERA_SETTLE_MS) / 1000;
 
 /** Walks until the place is near the middle of the window. */
 export const walkTowards = async (
   { game, wait }: Pick<TripDeps, "game" | "wait">,
   to: Point
 ): Promise<void> => {
-  const way = to.x - MIDDLE_X;
-  await game.key(way > 0 ? Key.RIGHT : Key.LEFT, {
-    holdTime: Math.round(
-      Math.min(
-        WALK_MS.max,
-        Math.max(WALK_MS.min, Math.abs(way) / WALK_PX_PER_MS)
-      )
-    ),
+  await game.key(to.x > MIDDLE_X ? Key.RIGHT : Key.LEFT, {
+    holdTime: walkMs(to),
   });
   await wait(CAMERA_SETTLE_MS);
 };
